@@ -125,8 +125,9 @@ describe('calcularCarrito', () => {
     const publico = carritoPublico(r);
     expect(publico.paquetes).toBe(2);
     expect(publico.plazo).toEqual({ min: 1, max: 4 });
-    expect(publico.envios.map((e) => e.nombre)).toEqual(['Dropea', 'BigBuy']);
-    expect(JSON.stringify(publico)).not.toMatch(/coste|refProveedor|ref-|ajuste/i);
+    // Regla de marca: el cliente no ve el nombre del proveedor
+    expect(publico.envios.map((e) => e.nombre)).toEqual(['Envío (paquete 1)', 'Envío (paquete 2)']);
+    expect(JSON.stringify(publico)).not.toMatch(/coste|refProveedor|ref-|ajuste|dropea|bigbuy|proveedor/i);
   });
 });
 

@@ -7,7 +7,7 @@
 //   IMAGENES_REGION            o REGION            (por defecto 'auto')
 //   IMAGENES_ACCESS_KEY_ID     o ACCESS_KEY_ID
 //   IMAGENES_SECRET_ACCESS_KEY o SECRET_ACCESS_KEY
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export interface ConfigAlmacen {
@@ -53,6 +53,20 @@ export class Almacen {
         CacheControl: 'public, max-age=31536000, immutable',
       }),
     );
+  }
+
+  /** Cambia de clave una imagen ya copiada (sin volver a pedirla al proveedor). */
+  async mover(de: string, a: string) {
+    await this.s3.send(
+      new CopyObjectCommand({
+        Bucket: this.c.bucket,
+        Key: a,
+        CopySource: `${this.c.bucket}/${de.split('/').map(encodeURIComponent).join('/')}`,
+        CacheControl: 'public, max-age=31536000, immutable',
+        MetadataDirective: 'COPY',
+      }),
+    );
+    await this.s3.send(new DeleteObjectCommand({ Bucket: this.c.bucket, Key: de })).catch(() => undefined);
   }
 
   /** URL firmada para leerla (el bucket es privado). */

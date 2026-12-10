@@ -1,5 +1,6 @@
-// Totales del carrito: productos, un envío por proveedor ("Envío Dropea",
-// "Envío BigBuy") y lo que falta en cada uno para su envío gratis.
+// Totales del carrito: productos, el envío ("Envío", o "Envío (paquete N)"
+// si sale de almacenes distintos) y lo que falta para el envío gratis. Nunca
+// el nombre de un proveedor: la etiqueta ya viene así de la API.
 import { Text, View } from 'react-native';
 import type { ResumenCarrito } from '../lib/api';
 import { euros } from '../lib/dinero';
@@ -20,13 +21,13 @@ export function ResumenTotales({ r }: { r: ResumenCarrito }) {
   return (
     <View style={{ gap: 8 }}>
       {fila('Productos', euros(r.subtotalCent))}
-      {r.envios.map((e) => fila(`Envío ${e.nombre}`, e.envioCent ? euros(e.envioCent) : 'Gratis'))}
+      {r.envios.map((e) => fila(e.nombre, e.envioCent ? euros(e.envioCent) : 'Gratis'))}
       {fila('Total', euros(r.totalCent), true)}
       {pendientes.map((e) => (
         <View key={e.nombre} style={{ gap: 6, marginTop: 6 }}>
           <Texto apagado estilo={{ fontSize: 13 }}>
             {r.envios.length > 1
-              ? `Te faltan ${euros(e.faltaParaEnvioGratisCent)} de productos de ${e.nombre} para su envío gratis`
+              ? `${e.nombre}: te faltan ${euros(e.faltaParaEnvioGratisCent)} para que sea gratis`
               : `Te faltan ${euros(e.faltaParaEnvioGratisCent)} para el envío gratis`}
           </Texto>
           <View style={{ height: 8, backgroundColor: colors.linea, borderRadius: 99, overflow: 'hidden' }}>

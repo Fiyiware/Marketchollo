@@ -1,7 +1,9 @@
 // Lo que ve el cliente de un producto. Sin coste, sin proveedor, sin margen:
 // eso no sale nunca de la API pública.
+import { imagenParaCliente } from '../imagenes/rutas';
 import type { Categoria, Producto } from '@prisma/client';
 import type { Bloque } from './descripcion';
+import { sinProveedor } from '../common/marca';
 import { precioAntes } from './precios';
 
 export interface ProductoPublico {
@@ -37,17 +39,17 @@ export interface FichaPublica extends ProductoPublico {
     disponible: boolean;
     imagen: string | null;
   }[];
-  // El envío de su proveedor: "Envío Dropea 5,99 €, gratis desde 29 €"
-  envio: { nombre: string; envioCent: number; envioGratisDesdeCent: number };
+  // Su envío: "5,99 €, gratis desde 29 €". Sin nombre de proveedor (regla de marca)
+  envio: { envioCent: number; envioGratisDesdeCent: number };
 }
 
 export function productoPublico(p: Producto & { categoria: Categoria }): ProductoPublico {
   const antes = precioAntes(p.pvpCent, p.pvrCent);
   return {
     id: p.id,
-    nombre: p.nombre,
+    nombre: sinProveedor(p.nombre),
     categoria: { id: p.categoria.id, nombre: p.categoria.nombre, color: p.categoria.color },
-    imagen: p.imagenes[0] ?? null,
+    imagen: imagenParaCliente(p.imagenes[0]),
     precioCent: p.pvpCent,
     antesCent: antes,
     descuentoPct: antes ? p.descuentoPct : 0,

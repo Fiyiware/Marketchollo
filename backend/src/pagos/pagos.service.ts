@@ -14,6 +14,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import Stripe from 'stripe';
+import { etiquetaEnvio, sinProveedor } from '../common/marca';
 import { enviosDe, PedidosService, numeroPedido } from '../pedidos/pedidos.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -78,18 +79,20 @@ export class PagosService {
             price_data: {
               currency: 'eur',
               unit_amount: l.precioUnidadCent,
-              product_data: { name: l.opcion ? `${l.nombre} (${l.opcion})` : l.nombre },
+              product_data: { name: l.opcion ? `${sinProveedor(l.nombre)} (${sinProveedor(l.opcion)})` : sinProveedor(l.nombre) },
             },
           })),
-          // Una línea por envío de proveedor ("Envío Dropea", "Envío BigBuy")
+          // Una línea por envío: "Envío" o "Envío (paquete N)". Nunca el
+          // nombre del proveedor (regla de marca, common/marca.ts).
           ...enviosDe(pedido.envios)
+            .map((e, i, todos) => ({ ...e, etiqueta: etiquetaEnvio(i, todos.length) }))
             .filter((e) => e.envioCent > 0)
             .map((e) => ({
               quantity: 1,
               price_data: {
                 currency: 'eur',
                 unit_amount: e.envioCent,
-                product_data: { name: `Envío ${e.nombre}` },
+                product_data: { name: e.etiqueta },
               },
             })),
         ],

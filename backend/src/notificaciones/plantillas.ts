@@ -2,6 +2,7 @@
 // correo ignoran casi todo lo demás). Colores de la marca: amarillo etiqueta
 // #ffd60a sobre tinta #141414.
 import { euros } from '../common/dinero';
+import { etiquetaEnvio, sinProveedor, urlSeguimientoPublica } from '../common/marca';
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -19,7 +20,7 @@ export interface DatosCorreoPedido {
   numero: string;
   nombre: string;
   lineas: { nombre: string; opcion: string | null; cantidad: number; totalCent: number }[];
-  envios: { nombre: string; envioCent: number }[];
+  envios: { envioCent: number }[];
   totalCent: number;
   paquetes: number;
 }
@@ -28,7 +29,7 @@ export function correoPedidoConfirmado(d: DatosCorreoPedido) {
   const filas = d.lineas
     .map(
       (l) =>
-        `<tr><td style="padding:6px 0">${l.cantidad} × ${esc(l.nombre)}${l.opcion ? ` <span style="color:#5d5b55">(${esc(l.opcion)})</span>` : ''}</td><td style="text-align:right;white-space:nowrap">${euros(l.totalCent)}</td></tr>`,
+        `<tr><td style="padding:6px 0">${l.cantidad} × ${esc(sinProveedor(l.nombre))}${l.opcion ? ` <span style="color:#5d5b55">(${esc(sinProveedor(l.opcion))})</span>` : ''}</td><td style="text-align:right;white-space:nowrap">${euros(l.totalCent)}</td></tr>`,
     )
     .join('');
   return {
@@ -39,8 +40,8 @@ export function correoPedidoConfirmado(d: DatosCorreoPedido) {
 <table style="width:100%;border-collapse:collapse;font-size:15px">${filas}
 ${d.envios
   .map(
-    (e) =>
-      `<tr><td style="padding:6px 0;color:#5d5b55">Envío ${esc(e.nombre)}</td><td style="text-align:right">${e.envioCent ? euros(e.envioCent) : 'Gratis'}</td></tr>`,
+    (e, i) =>
+      `<tr><td style="padding:6px 0;color:#5d5b55">${etiquetaEnvio(i, d.envios.length)}</td><td style="text-align:right">${e.envioCent ? euros(e.envioCent) : 'Gratis'}</td></tr>`,
   )
   .join('')}
 <tr><td style="padding:8px 0;font-weight:900;border-top:1px solid #e4e2d9">Total</td><td style="text-align:right;font-weight:900;border-top:1px solid #e4e2d9">${euros(d.totalCent)}</td></tr></table>
@@ -49,7 +50,8 @@ ${d.paquetes > 1 ? `<p style="color:#5d5b55">Tu pedido llegará en ${d.paquetes}
   };
 }
 
-export function correoPaqueteEnviado(numero: string, seguimiento?: string | null, url?: string | null) {
+export function correoPaqueteEnviado(numero: string, seguimiento?: string | null, urlProveedor?: string | null) {
+  const url = urlSeguimientoPublica(urlProveedor);
   return {
     asunto: `Tu pedido ${numero} va de camino`,
     html: marco(

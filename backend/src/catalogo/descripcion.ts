@@ -149,11 +149,11 @@ export function desdeTexto(texto: string): Bloque[] {
 
 /** Un título así abre una sección para vendedores: se quita entera, hasta el siguiente título. */
 export const TITULO_DE_VENDEDOR =
-  /dropship|vendedor|revend|reventa|para (tu|su) (tienda|negocio|e-?commerce)|tus (clientes|ventas)|nicho|rotaci[oó]n|margen|mayorista|proveedor|ideal para vender|por qu[eé] vender|oportunidad de (negocio|venta)|beneficios? para (ti|tu|el vendedor)|potencial de venta/i;
+  /dropea|big\s?-?buy|aliexpress|autods|dropship|drop shipping|vendedor|revend|reventa|para (tu|su) (tienda|negocio|e-?commerce)|tus (clientes|ventas)|nicho|rotaci[oó]n|margen|mayorista|proveedor|ideal para vender|por qu[eé] vender|oportunidad de (negocio|venta)|beneficios? para (ti|tu|el vendedor)|potencial de venta/i;
 
 /** Una frase, elemento de lista o fila con esto se quita. */
 export const FRASE_DE_VENDEDOR =
-  /dropship|revend|reventa|mayorista|proveedor|\bm[aá]rgen(es)?\b|nicho|alta rotaci[oó]n|alta demanda en|tu tienda|tus clientes|tu negocio|tu e-?commerce|vender(lo|los)? (en|online)|precio de venta recomendado|\bPVP recomendado|\bPVR\b|stock (garantizado|en espa[nñ]a para)|env[ií]o (directo|en 24 ?h) (a|al) (tu|el) cliente/i;
+  /dropea|big\s?-?buy|aliexpress|autods|dropship|drop shipping|revend|reventa|mayorista|proveedor|\bm[aá]rgen(es)?\b|nicho|alta rotaci[oó]n|alta demanda en|tu tienda|tus clientes|tu negocio|tu e-?commerce|vender(lo|los)? (en|online)|precio de venta recomendado|\bPVP recomendado|\bPVR\b|stock (garantizado|en espa[nñ]a para)|env[ií]o (directo|en 24 ?h) (a|al) (tu|el) cliente/i;
 
 export function sinTextoDeVendedor(bloques: Bloque[]): Bloque[] {
   const salida: Bloque[] = [];
