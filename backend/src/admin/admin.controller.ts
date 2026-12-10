@@ -115,6 +115,12 @@ export class AdminController {
     return this.sincronizacion.sincronizar(proveedor as IdProveedor);
   }
 
+  /** Primera página de Dropea tal cual llega (para ver el formato real). */
+  @Get('proveedores/dropea/muestra')
+  muestraDropea() {
+    return (this.proveedores.de('dropea') as unknown as { muestra: () => Promise<unknown> }).muestra();
+  }
+
   @Get('productos')
   async productos(@Query('q') q?: string, @Query('proveedor') proveedor?: string) {
     const ajustes = await this.ajustes.leer();

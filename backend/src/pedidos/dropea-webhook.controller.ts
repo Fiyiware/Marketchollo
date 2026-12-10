@@ -7,7 +7,7 @@
 import { Controller, Headers, HttpCode, Logger, Post, RawBodyRequest, Req, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
-import { firmaDropeaValida } from '../proveedores/dropea/firma';
+import { firmaDropeaValidaAlguna } from '../proveedores/dropea/firma';
 import { PedidosService } from './pedidos.service';
 
 @Controller('webhooks/dropea')
@@ -28,7 +28,7 @@ export class DropeaWebhookController {
     @Headers('x-dropea-topic') tema?: string,
   ) {
     const cuerpo = req.rawBody ?? Buffer.alloc(0);
-    if (!firmaDropeaValida(cuerpo, firma, process.env.DROPEA_WEBHOOK_SECRET?.trim())) {
+    if (!firmaDropeaValidaAlguna(cuerpo, firma, process.env.DROPEA_WEBHOOK_SECRET)) {
       throw new UnauthorizedException('Firma no válida.');
     }
     if (eventoId) {
