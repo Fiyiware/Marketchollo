@@ -102,6 +102,8 @@ export interface Ficha extends Producto {
   maxCantidad: number;
   opciones: { id: string; opcion: string | null; precioCent: number; antesCent: number | null; disponible: boolean; imagen: string | null }[];
   envio: EnvioProveedor;
+  // Se puede pagar al recibir (contra reembolso)
+  pagoAlRecibir: boolean;
 }
 
 /** Tarifa de envío: "5,99 €, gratis desde 29 €". Sin proveedor (regla de marca). */
@@ -113,7 +115,10 @@ export interface EnvioProveedor {
 export interface Tienda {
   plazoDevolucionDias: number;
   envios: EnvioProveedor[];
+  pagos: { tarjeta: boolean; contraReembolso: boolean; recargoReembolsoCent: number; reembolsoMaxCent: number };
 }
+
+export type MetodoPago = 'tarjeta' | 'contra_reembolso';
 
 export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion' | 'ventas';
 
@@ -137,7 +142,14 @@ export interface ResumenCarrito {
   }[];
   subtotalCent: number;
   envioCent: number;
+  // Recargo de "Pago al recibir" (ya incluido en totalCent)
+  recargoPagoCent: number;
   totalCent: number;
+  pago?: {
+    metodo: MetodoPago;
+    tarjeta: boolean;
+    contraReembolso: { disponible: boolean; motivo: string | null; recargoCent: number };
+  };
   // Un envío por almacén, cada uno con su mínimo para envío gratis. `nombre`
   // es la etiqueta que se enseña tal cual: "Envío" o "Envío (paquete N)".
   envios: { nombre: string; subtotalCent: number; envioCent: number; faltaParaEnvioGratisCent: number; envioGratisDesdeCent: number }[];
@@ -177,13 +189,18 @@ export interface Pedido {
   subtotalCent: number;
   envioCent: number;
   envios: { nombre: string; envioCent: number }[];
+  metodoPago: MetodoPago;
+  recargoPagoCent: number;
   totalCent: number;
+  // Contra reembolso pendiente: lo que se paga al repartidor
+  pagoAlRecibirCent: number | null;
   direccion: string;
   paquetes: {
     numero: number;
     estado: string;
     seguimiento: string | null;
     urlSeguimiento: string | null;
+    cobroCent: number | null;
     lineas: { productoId: string; nombre: string; opcion: string | null; cantidad: number; totalCent: number }[];
   }[];
 }
@@ -258,6 +275,9 @@ export interface Umbrales {
   revisarIncidenciasMin: number;
   revisarIncidenciasPct: number;
   revisarDiasSinVenta: number;
+  contraReembolso: boolean;
+  recargoReembolsoCent: number;
+  reembolsoMaxCent: number;
 }
 
 export const admin = {
@@ -299,17 +319,18 @@ export const api = {
   miResena: (token: string, id: string) => pedir<MiResena>(`/productos/${id}/resenas/mia`, { token }),
   escribirResena: (token: string, id: string, d: { estrellas: number; comentario: string }) =>
     pedir<{ id: string; estado: string }>(`/productos/${id}/resenas`, { method: 'POST', token, body: d }),
-  carrito: (lineas: LineaCarrito[]) => pedir<ResumenCarrito>('/carrito/resumen', { method: 'POST', body: { lineas } }),
+  carrito: (lineas: LineaCarrito[], metodoPago?: MetodoPago) =>
+    pedir<ResumenCarrito>('/carrito/resumen', { method: 'POST', body: { lineas, metodoPago } }),
 
   registro: (d: { email: string; password: string; nombre: string }) =>
     pedir<Sesion>('/auth/registro', { method: 'POST', body: d }),
   login: (d: { email: string; password: string }) => pedir<Sesion>('/auth/login', { method: 'POST', body: d }),
 
-  crearPedido: (token: string, lineas: LineaCarrito[], envio: Direccion) =>
-    pedir<{ id: string; numero: string; totalCent: number; avisos: string[] }>('/pedidos', {
+  crearPedido: (token: string, lineas: LineaCarrito[], envio: Direccion, metodoPago: MetodoPago) =>
+    pedir<{ id: string; numero: string; totalCent: number; metodoPago: MetodoPago; avisos: string[] }>('/pedidos', {
       method: 'POST',
       token,
-      body: { lineas, envio },
+      body: { lineas, envio, metodoPago },
     }),
   pagar: (token: string, pedidoId: string, origen: 'web' | 'app') =>
     pedir<{ url: string } | { pagado: true; simulado?: boolean }>(`/pagos/pedido/${pedidoId}`, {

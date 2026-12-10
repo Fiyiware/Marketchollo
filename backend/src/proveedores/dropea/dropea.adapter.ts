@@ -33,6 +33,8 @@ import { catalogoEjemplo } from '../ejemplo/catalogo-ejemplo';
 import { crearPedidoSimulado, estadoSimulado } from '../ejemplo/pedidos-ejemplo';
 import { costeEnvioDropea, pesoTotal } from '../envios';
 import { imagenesParaTienda } from '../../imagenes/rutas';
+import { lineasParaCobrar } from '../../pagos/contra-reembolso';
+import { ErrorTransitorio } from '../adaptador';
 import { ErrorProveedor, esperar, peticionJson } from '../http';
 
 const POR_PAGINA = 100;
@@ -369,13 +371,22 @@ export class DropeaAdapter implements AdaptadorProveedor {
     if (b.lineas.length > 10) {
       throw new Error('Dropea no admite más de 10 productos por pedido: el reparto debía haberlo partido.');
     }
+    // Con tarjeta, el cliente ya ha pagado (Stripe): pedido prepagado; Dropea
+    // lo cobra del monedero al confirmar. Contra reembolso (COD): el
+    // repartidor cobra la suma de las líneas, así que el envío y el recargo
+    // van repartidos en los precios (Dropea no tiene campo de envío).
+    const contraReembolso = b.cobroReembolsoCent != null;
+    let lineas = b.lineas.map((l) => ({ refProveedor: l.refProveedor, cantidad: l.cantidad, precioUnidadCent: l.precioUnidadCent }));
+    if (contraReembolso) {
+      const r = lineasParaCobrar(lineas, b.cobroReembolsoCent!);
+      if (r.faltaCent) this.logger.warn(`${b.referenciaInterna}: el repartidor cobrará ${r.faltaCent} céntimos menos (reparto por unidades)`);
+      lineas = r.lineas;
+    }
     const cuerpo = {
       store_id: this.tienda,
-      // El cliente ya ha pagado con Stripe: es un pedido prepagado. Dropea lo
-      // cobra del monedero al confirmar.
-      payment_method: 'STRIPE',
+      payment_method: contraReembolso ? 'COD' : 'STRIPE',
       external_order_id: b.referenciaInterna,
-      line_items: b.lineas.map((l) => ({
+      line_items: lineas.map((l) => ({
         variant_id: l.refProveedor,
         quantity: l.cantidad,
         unit_price: l.precioUnidadCent / 100,
@@ -406,7 +417,7 @@ export class DropeaAdapter implements AdaptadorProveedor {
     } catch (e) {
       // 504: Dropea sigue creándolo por detrás. Se consulta la operación con
       // la misma clave (operation_id = Idempotency-Key).
-      if (e instanceof ErrorProveedor && e.status === 504) {
+      if ((e instanceof ErrorProveedor && e.status === 504) || (e instanceof ErrorTransitorio && /Error 504/.test(e.message))) {
         pedido = await this.esperarOperacion(b.claveIdempotencia);
       } else {
         throw e;

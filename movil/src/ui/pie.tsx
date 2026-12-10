@@ -5,7 +5,7 @@ import { colors, font } from '../theme/tokens';
 import { Envoltorio } from './primitivos';
 
 export function Pie() {
-  const { plazoDevolucionDias } = useTienda();
+  const { plazoDevolucionDias, pagos } = useTienda();
   const estiloLinea = { color: '#cccccc', fontFamily: font.texto, fontSize: 14 } as const;
   return (
     <View style={{ backgroundColor: colors.tinta, paddingVertical: 32, paddingBottom: 96 }}>
@@ -20,7 +20,8 @@ export function Pie() {
           <Link href="/devoluciones" style={estiloLinea}>
             Devoluciones en {plazoDevolucionDias} días
           </Link>
-          <Text style={estiloLinea}>Pago seguro con tarjeta</Text>
+          {pagos.contraReembolso ? <Text style={estiloLinea}>Paga cuando lo recibas</Text> : null}
+          {pagos.tarjeta ? <Text style={estiloLinea}>Pago seguro con tarjeta</Text> : null}
         </View>
         <View style={{ minWidth: 200, flex: 1, gap: 4 }}>
           <Text style={{ color: colors.blanco, fontFamily: font.semi, marginBottom: 4 }}>Ayuda</Text>

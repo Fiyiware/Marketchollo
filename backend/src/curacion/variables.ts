@@ -17,6 +17,10 @@ export const VARIABLES: Partial<Record<Clave, { env: string; tipo: 'entero' | 'd
   revisarIncidenciasMin: { env: 'REVISAR_INCIDENCIAS_MIN', tipo: 'entero' },
   revisarIncidenciasPct: { env: 'REVISAR_INCIDENCIAS_PCT', tipo: 'decimal' },
   revisarDiasSinVenta: { env: 'REVISAR_DIAS_SIN_VENTA', tipo: 'entero' },
+  // Pagos (panel → Pagos)
+  contraReembolso: { env: 'CONTRA_REEMBOLSO', tipo: 'si_no' },
+  recargoReembolsoCent: { env: 'RECARGO_REEMBOLSO_CENT', tipo: 'entero' },
+  reembolsoMaxCent: { env: 'REEMBOLSO_MAX_CENT', tipo: 'entero' },
 };
 
 function leerValor(texto: string, tipo: 'entero' | 'decimal' | 'si_no'): number | boolean | undefined {

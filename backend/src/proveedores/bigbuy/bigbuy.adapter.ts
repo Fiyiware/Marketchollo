@@ -145,6 +145,8 @@ export class BigBuyAdapter implements AdaptadorProveedor {
   }
 
   async crearPedido(b: BorradorPedidoProveedor): Promise<ResultadoPedidoProveedor> {
+    // BigBuy no admite contra reembolso: el checkout no lo ofrece para sus productos.
+    if (b.cobroReembolsoCent != null) throw new Error('BigBuy no admite pedidos contra reembolso.');
     if (this.modo === 'ejemplo') return crearPedidoSimulado('BIGBUY');
     const productos = b.lineas.map((l) => ({ reference: l.refProveedor, quantity: l.cantidad }));
 

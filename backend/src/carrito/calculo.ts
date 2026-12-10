@@ -208,7 +208,16 @@ export function beneficioCarrito(r: ResumenCarrito, ivaDeducible: boolean): numb
  * Lo que ve el cliente: sin coste, sin margen y sin proveedor. Cada envío se
  * llama "Envío" o "Envío (paquete N)" (regla de marca, common/marca.ts).
  */
-export function carritoPublico(r: ResumenCarrito) {
+export function carritoPublico(
+  r: ResumenCarrito,
+  pago?: {
+    metodo: 'tarjeta' | 'contra_reembolso';
+    tarjeta: boolean;
+    recargoCent: number;
+    totalCent: number;
+    contraReembolso: { disponible: boolean; motivo: string | null; recargoCent: number };
+  },
+) {
   return {
     lineas: r.lineas.map((l) => ({
       productoId: l.productoId,
@@ -224,7 +233,9 @@ export function carritoPublico(r: ResumenCarrito) {
     })),
     subtotalCent: r.subtotalCent,
     envioCent: r.envioCent,
-    totalCent: r.totalCent,
+    // Con el recargo de "Pago al recibir" si es el método elegido
+    recargoPagoCent: pago?.recargoCent ?? 0,
+    totalCent: pago?.totalCent ?? r.totalCent,
     envios: r.envios.map((e, i) => ({
       nombre: etiquetaEnvio(i, r.envios.length),
       subtotalCent: e.subtotalCent,
@@ -235,5 +246,14 @@ export function carritoPublico(r: ResumenCarrito) {
     paquetes: r.paquetes.length,
     plazo: r.plazo,
     avisos: r.avisos,
+    pago: pago && {
+      metodo: pago.metodo,
+      tarjeta: pago.tarjeta,
+      contraReembolso: {
+        disponible: pago.contraReembolso.disponible,
+        motivo: pago.contraReembolso.motivo,
+        recargoCent: pago.contraReembolso.recargoCent,
+      },
+    },
   };
 }

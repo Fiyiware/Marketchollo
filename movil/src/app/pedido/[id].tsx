@@ -42,10 +42,22 @@ export default function PantallaPedido() {
   return (
     <Pantalla atras>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20 }}>
-        {pago === 'ok' ? (
+        {pago === 'ok' || pago === 'recibir' ? (
           <View style={{ backgroundColor: colors.amarillo, borderRadius: radius.md, padding: 20, gap: 6 }}>
             <Titulo nivel={2}>¡Gracias por tu compra!</Titulo>
             <Texto>Te hemos mandado un correo con el resumen. Te avisaremos cuando salga cada paquete.</Texto>
+          </View>
+        ) : null}
+        {p?.pagoAlRecibirCent ? (
+          <View style={{ backgroundColor: colors.tinta, borderRadius: radius.md, padding: 16, gap: 4 }}>
+            <Text style={{ fontFamily: font.tituloBold, fontSize: 19, color: colors.amarillo }}>
+              Pagarás {euros(p.pagoAlRecibirCent)} al repartidor
+            </Text>
+            <Text style={{ fontFamily: font.texto, fontSize: 14, color: '#dddddd' }}>
+              {p.paquetes.length > 1
+                ? `Llega en ${p.paquetes.length} paquetes: pagas lo de cada uno cuando lo recibas.`
+                : 'Cuando recibas tu pedido. Tenlo preparado.'}
+            </Text>
           </View>
         ) : null}
         {!sesion && !cargando ? (
@@ -83,6 +95,9 @@ export default function PantallaPedido() {
                     <Texto>{euros(l.totalCent)}</Texto>
                   </View>
                 ))}
+                {p.pagoAlRecibirCent && paq.cobroCent && p.paquetes.length > 1 ? (
+                  <Texto estilo={{ fontFamily: font.semi }}>Al recibirlo pagas {euros(paq.cobroCent)}</Texto>
+                ) : null}
                 {paq.seguimiento ? <Texto apagado>Seguimiento: {paq.seguimiento}</Texto> : null}
                 {paq.urlSeguimiento ? (
                   <Boton variante="fantasma" onPress={() => Linking.openURL(paq.urlSeguimiento!)} estilo={{ alignSelf: 'flex-start' }}>
@@ -98,6 +113,12 @@ export default function PantallaPedido() {
                   <Texto>{e.envioCent ? euros(e.envioCent) : 'Gratis'}</Texto>
                 </View>
               ))}
+              {p.recargoPagoCent ? (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Texto>Pago al recibir</Texto>
+                  <Texto>{euros(p.recargoPagoCent)}</Texto>
+                </View>
+              ) : null}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ fontFamily: font.titulo, fontSize: 22 }}>Total</Text>
                 <Text style={{ fontFamily: font.titulo, fontSize: 22 }}>{euros(p.totalCent)}</Text>

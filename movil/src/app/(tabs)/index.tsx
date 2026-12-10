@@ -73,6 +73,15 @@ export default function Inicio() {
                 {maxDescuento ? `Hasta un ${maxDescuento} % menos en todas las categorías. ` : ''}
                 Cada producto sale de un almacén en España y llega en 24–72 horas.
               </Texto>
+              {tienda.pagos.contraReembolso ? (
+                <View
+                  style={{ alignSelf: 'flex-start', backgroundColor: colors.tinta, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 }}
+                >
+                  <Text style={{ fontFamily: font.semi, fontSize: 15, color: colors.amarillo }}>
+                    💶 Paga cuando lo recibas: al repartidor, sin tarjeta
+                  </Text>
+                </View>
+              ) : null}
             </View>
             <CuentaAtras />
           </View>

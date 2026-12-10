@@ -1,0 +1,158 @@
+import { calcularCarrito, ContextoCarrito, ProductoParaCarrito } from '../carrito/calculo';
+import { textoPagoAlRecibir, correoPedidoConfirmado } from '../notificaciones/plantillas';
+import { costeEnvioBigBuy, costeEnvioDropea, pesoTotal } from '../proveedores/envios';
+import { cobrosPorPaquete, esTotalBajoCoste, evaluarReembolso, lineasParaCobrar, repartir, tarjetaDisponible } from './contra-reembolso';
+
+const producto = (id: string, extra: Partial<ProductoParaCarrito> = {}): ProductoParaCarrito => ({
+  id,
+  nombre: `Producto ${id}`,
+  opcion: null,
+  imagen: null,
+  categoriaId: 'hogar',
+  categoriaColor: '#fff',
+  proveedorId: 'dropea',
+  subproveedor: 'a',
+  refProveedor: `ref-${id}`,
+  pvpCent: 1390,
+  costeCent: 700,
+  pesoGramos: 300,
+  stock: 50,
+  activo: true,
+  plazoMinDias: 1,
+  plazoMaxDias: 3,
+  ...extra,
+});
+const ctx: ContextoCarrito = {
+  envios: new Map([
+    ['dropea', { nombre: 'Dropea', envioCent: 599, envioGratisDesdeCent: 2900 }],
+    ['bigbuy', { nombre: 'BigBuy', envioCent: 599, envioGratisDesdeCent: 4900 }],
+  ]),
+  ivaDeducible: false,
+  costeEnvioPaquete: (proveedorId, lineas) => (proveedorId === 'bigbuy' ? costeEnvioBigBuy : costeEnvioDropea)(pesoTotal(lineas)),
+};
+const carrito = (lineas: { id: string; cantidad: number }[], ...ps: ProductoParaCarrito[]) =>
+  calcularCarrito(
+    lineas.map((l) => ({ productoId: l.id, cantidad: l.cantidad })),
+    new Map(ps.map((p) => [p.id, p])),
+    ctx,
+  );
+const reglas = { activo: true, recargoCent: 0, maxCent: 15000, ivaDeducible: false };
+
+describe('contra reembolso', () => {
+  it('reparte importes sin perder céntimos', () => {
+    expect(repartir(100, [1, 1, 1])).toEqual([34, 33, 33]);
+    expect(repartir(599, [1390, 2490]).reduce((a, b) => a + b)).toBe(599);
+    expect(repartir(5, [0, 0])).toEqual([3, 2]);
+  });
+
+  it('disponible para un carrito normal, con el recargo como línea aparte', () => {
+    const r = carrito([{ id: 'a', cantidad: 1 }], producto('a'));
+    const e = evaluarReembolso(r, { ...reglas, recargoCent: 150 });
+    expect(e.disponible).toBe(true);
+    expect(e.recargoCent).toBe(150);
+    expect(e.totalCent).toBe(r.totalCent + 150);
+    expect(e.cobros.reduce((a, b) => a + b)).toBe(e.totalCent);
+  });
+
+  it('se puede desactivar', () => {
+    const r = carrito([{ id: 'a', cantidad: 1 }], producto('a'));
+    expect(evaluarReembolso(r, { ...reglas, activo: false })).toMatchObject({ disponible: false });
+  });
+
+  it('respeta el importe máximo', () => {
+    const r = carrito([{ id: 'a', cantidad: 10 }], producto('a', { pvpCent: 1990, costeCent: 1000 }));
+    const e = evaluarReembolso(r, { ...reglas, maxCent: 15000 });
+    expect(e.disponible).toBe(false);
+    expect(e.motivo).toMatch(/hasta 150,00/);
+  });
+
+  it('no se ofrece con productos que no lo admiten, y lo explica sin nombrar al proveedor', () => {
+    const r = carrito(
+      [
+        { id: 'a', cantidad: 1 },
+        { id: 'b', cantidad: 1 },
+      ],
+      producto('a'),
+      producto('b', { proveedorId: 'bigbuy', nombre: 'Taladro' }),
+    );
+    const e = evaluarReembolso(r, reglas);
+    expect(e.disponible).toBe(false);
+    expect(e.motivo).toContain('«Taladro» no se puede pagar al recibir');
+    expect(e.motivo).not.toMatch(/bigbuy|dropea|proveedor/i);
+  });
+
+  it('valida antes lo que rechazaría el proveedor (ORDER_TOTAL_BELOW_COST)', () => {
+    // En conjunto hay margen, pero un paquete no cubre su propio coste (un
+    // producto mal sincronizado, p. ej.): ese pedido el proveedor lo rechazaría.
+    const r = carrito(
+      [
+        { id: 'a', cantidad: 1 },
+        { id: 'b', cantidad: 1 },
+      ],
+      producto('a', { pvpCent: 300, costeCent: 900, subproveedor: 'x' }),
+      producto('b', { pvpCent: 6000, costeCent: 1000, subproveedor: 'y' }),
+    );
+    const e = evaluarReembolso(r, reglas);
+    expect(e.disponible).toBe(false);
+    expect(e.motivo).toMatch(/importe mínimo/);
+    expect(esTotalBajoCoste('Error 400 en /dropshipper/orders: {"code":"ORDER_TOTAL_BELOW_COST"}')).toBe(true);
+  });
+
+  it('cada paquete cobra sus productos y su parte del envío y del recargo', () => {
+    const r = carrito(
+      [
+        { id: 'a', cantidad: 1 },
+        { id: 'b', cantidad: 2 },
+      ],
+      producto('a', { subproveedor: 'x' }),
+      producto('b', { subproveedor: 'y', pvpCent: 990, costeCent: 400 }),
+    );
+    expect(r.paquetes).toHaveLength(2);
+    const cobros = cobrosPorPaquete(r, 100);
+    expect(cobros.reduce((a, b) => a + b)).toBe(r.totalCent + 100);
+    expect(cobros[0]).toBeGreaterThan(1390);
+    expect(cobros[1]).toBeGreaterThan(1980);
+  });
+
+  it('los precios enviados al proveedor suman exactamente lo que cobra el repartidor', () => {
+    const lineas = [
+      { refProveedor: 'v1', cantidad: 3, precioUnidadCent: 990 },
+      { refProveedor: 'v2', cantidad: 2, precioUnidadCent: 1390 },
+    ];
+    for (const cobro of [5750, 5751, 5752, 6333, 7000]) {
+      const r = lineasParaCobrar(lineas, cobro);
+      expect(r.faltaCent).toBe(0);
+      expect(r.lineas.reduce((s, l) => s + l.precioUnidadCent * l.cantidad, 0)).toBe(cobro);
+      expect(r.lineas.every((l) => l.cantidad > 0)).toBe(true);
+    }
+    // Con una línea de 1 unidad, el resto va ahí sin partir líneas
+    const una = lineasParaCobrar([{ refProveedor: 'v1', cantidad: 3, precioUnidadCent: 990 }, { refProveedor: 'v2', cantidad: 1, precioUnidadCent: 500 }], 4071);
+    expect(una.lineas).toHaveLength(2);
+    expect(una.lineas.reduce((s, l) => s + l.precioUnidadCent * l.cantidad, 0)).toBe(4071);
+    expect(() => lineasParaCobrar(lineas, 100)).toThrow();
+  });
+
+  it('el pago simulado nunca está en producción', () => {
+    expect(tarjetaDisponible({ NODE_ENV: 'production' })).toBe(false);
+    expect(tarjetaDisponible({ NODE_ENV: 'production', STRIPE_SECRET_KEY: 'sk_x' })).toBe(true);
+    expect(tarjetaDisponible({ NODE_ENV: 'development' })).toBe(true);
+  });
+
+  it('correo: «Pagarás X € al repartidor»', () => {
+    expect(textoPagoAlRecibir({ totalCent: 1989, porPaquete: [1989] })).toMatch(/^Pagarás 19,89\s€ al repartidor cuando recibas tu pedido\.$/);
+    expect(textoPagoAlRecibir({ totalCent: 3000, porPaquete: [1000, 2000] })).toMatch(/en total: 10,00\s€ con el primer paquete y 20,00\s€ con el segundo paquete\./);
+    const c = correoPedidoConfirmado({
+      numero: 'MC-000009',
+      nombre: 'Ana',
+      lineas: [{ nombre: 'Lámpara', opcion: null, cantidad: 1, totalCent: 1390 }],
+      envios: [{ envioCent: 599 }],
+      recargoPagoCent: 100,
+      totalCent: 2089,
+      paquetes: 1,
+      pagoAlRecibir: { totalCent: 2089, porPaquete: [2089] },
+    });
+    expect(c.html).toMatch(/Pagarás 20,89\s€ al repartidor/);
+    expect(c.html).toContain('Pago al recibir');
+    expect(c.html).not.toContain('recibido el pago');
+  });
+});

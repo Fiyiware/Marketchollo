@@ -6,7 +6,18 @@ import { Injectable } from '@nestjs/common';
 import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProveedoresService } from '../proveedores/proveedores.service';
-import { calcularCarrito, ContextoCarrito, LineaPedida, ProductoParaCarrito } from './calculo';
+import { evaluarReembolso, EvaluacionReembolso, MetodoPago, tarjetaDisponible } from '../pagos/contra-reembolso';
+import { calcularCarrito, ContextoCarrito, LineaPedida, ProductoParaCarrito, ResumenCarrito } from './calculo';
+
+/** Cómo se pagará el carrito: método elegido, si se puede y cuánto. */
+export interface PagoCarrito {
+  metodo: MetodoPago;
+  tarjeta: boolean;
+  contraReembolso: EvaluacionReembolso;
+  /** Recargo del método elegido (solo contra reembolso) */
+  recargoCent: number;
+  totalCent: number;
+}
 
 @Injectable()
 export class CarritoService {
@@ -58,5 +69,20 @@ export class CarritoService {
       ]),
     );
     return { resumen: calcularCarrito(lineas, productos, ctx), ivaDeducible: ctx.ivaDeducible };
+  }
+
+  /** Métodos de pago para este carrito. Sin método pedido: tarjeta si la hay; si no, al recibir. */
+  async pago(r: ResumenCarrito, pedido?: MetodoPago): Promise<PagoCarrito> {
+    const a = await this.ajustes.leer();
+    const contraReembolso = evaluarReembolso(r, {
+      activo: a.contraReembolso,
+      recargoCent: a.recargoReembolsoCent,
+      maxCent: a.reembolsoMaxCent,
+      ivaDeducible: a.ivaDeducible,
+    });
+    const tarjeta = tarjetaDisponible();
+    const metodo: MetodoPago = pedido ?? (tarjeta ? 'tarjeta' : 'contra_reembolso');
+    const recargoCent = metodo === 'contra_reembolso' && contraReembolso.disponible ? contraReembolso.recargoCent : 0;
+    return { metodo, tarjeta, contraReembolso, recargoCent, totalCent: r.totalCent + recargoCent };
   }
 }
