@@ -11,7 +11,7 @@ function marco(titulo: string, cuerpo: string): string {
 <div style="max-width:560px;margin:0 auto;background:#fff">
 <div style="background:#141414;padding:16px 20px;font:900 22px Arial,sans-serif;color:#fff">Market<span style="background:#ffd60a;color:#141414;padding:2px 8px;border-radius:4px">chollo</span></div>
 <div style="padding:24px 20px"><h1 style="font-size:22px;margin:0 0 12px">${esc(titulo)}</h1>${cuerpo}</div>
-<div style="padding:16px 20px;font-size:12px;color:#5d5b55;border-top:1px solid #e4e2d9">Marketchollo · Envíos a España peninsular · hola@marketchollo.es</div>
+<div style="padding:16px 20px;font-size:12px;color:#5d5b55;border-top:1px solid #e4e2d9">Marketchollo · Envíos a España peninsular · hola@marketchollo.com</div>
 </div></body></html>`;
 }
 
@@ -19,7 +19,7 @@ export interface DatosCorreoPedido {
   numero: string;
   nombre: string;
   lineas: { nombre: string; opcion: string | null; cantidad: number; totalCent: number }[];
-  envioCent: number;
+  envios: { nombre: string; envioCent: number }[];
   totalCent: number;
   paquetes: number;
 }
@@ -37,7 +37,12 @@ export function correoPedidoConfirmado(d: DatosCorreoPedido) {
       `¡Gracias, ${d.nombre}!`,
       `<p>Hemos recibido el pago de tu pedido <b>${d.numero}</b> y ya lo estamos preparando.</p>
 <table style="width:100%;border-collapse:collapse;font-size:15px">${filas}
-<tr><td style="padding:6px 0;color:#5d5b55">Envío</td><td style="text-align:right">${d.envioCent ? euros(d.envioCent) : 'Gratis'}</td></tr>
+${d.envios
+  .map(
+    (e) =>
+      `<tr><td style="padding:6px 0;color:#5d5b55">Envío ${esc(e.nombre)}</td><td style="text-align:right">${e.envioCent ? euros(e.envioCent) : 'Gratis'}</td></tr>`,
+  )
+  .join('')}
 <tr><td style="padding:8px 0;font-weight:900;border-top:1px solid #e4e2d9">Total</td><td style="text-align:right;font-weight:900;border-top:1px solid #e4e2d9">${euros(d.totalCent)}</td></tr></table>
 ${d.paquetes > 1 ? `<p style="color:#5d5b55">Tu pedido llegará en ${d.paquetes} paquetes, porque sale de almacenes distintos. Te avisaremos de cada uno.</p>` : ''}`,
     ),

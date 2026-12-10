@@ -47,8 +47,21 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
   (`Ajustes.ivaDeducible = false`). El cálculo del beneficio cambia al activarlo.
 - El precio tachado es el PVR del proveedor, y solo si es mayor que el nuestro
   (un "antes" inventado es publicidad engañosa).
-- Margen, envío y envío gratis se cambian en `PUT /api/admin/ajustes` sin
-  desplegar, y se recalcula todo el catálogo.
+- Margen y plazo de devolución se cambian en `PUT /api/admin/ajustes`; el envío
+  de cada proveedor en `PUT /api/admin/proveedores/:id`. Sin desplegar.
+
+### Envío por proveedor y margen nunca negativo (decisión del 10/12/2026)
+
+- Cada proveedor tiene su envío y su mínimo para envío gratis (Dropea 3,99 €,
+  gratis desde 29 €; BigBuy 5,99 €, gratis desde 49 €). Si el carrito mezcla
+  los dos, el cliente ve "Envío Dropea" y "Envío BigBuy" por separado, y el
+  envío gratis de cada uno solo cuenta su parte del carrito.
+- Con el envío que nos cobran de verdad (uno por paquete), se calcula el
+  beneficio de la parte de cada proveedor. Si sale negativo, la diferencia se
+  suma a su envío (`carrito/calculo.ts`, `ajusteParaMargen`). Al crear el
+  pedido se comprueba otra vez y, si aun así fuera negativo, no se crea.
+- El test "auriculares + comedero" (`carrito/calculo.spec.ts`) es el caso que
+  daba −0,88 € con un solo envío gratis por pedido.
 
 ## Flujo de un pedido
 
@@ -57,8 +70,8 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
 2. `POST /api/pedidos` (con cuenta): se guarda `pendiente_pago`, ya partido en
    **sub-pedidos**: uno por proveedor, y en Dropea uno por almacén interno
    (Dropea no deja mezclarlos) y como mucho 10 productos.
-3. `POST /api/pagos/pedido/:id` abre Stripe Checkout. Al cliente se le cobra
-   un solo envío aunque lleguen varios paquetes.
+3. `POST /api/pagos/pedido/:id` abre Stripe Checkout, con una línea de envío
+   por proveedor.
 4. El **webhook de Stripe** marca el pedido pagado, descuenta stock, manda el
    correo y crea cada sub-pedido en su proveedor con su clave de idempotencia.
    En Dropea además se confirma (si no, lo cancelan a los 10 días).

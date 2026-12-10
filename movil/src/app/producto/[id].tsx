@@ -6,6 +6,7 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { capturar } from '../../lib/analytics';
 import { api, Ficha, Producto } from '../../lib/api';
 import { useCarrito } from '../../lib/carrito';
+import { useTienda } from '../../lib/tienda';
 import { enDiasLaborables, euros, fechaCorta } from '../../lib/dinero';
 import { colors, font, radius } from '../../theme/tokens';
 import { Arte } from '../../ui/arte';
@@ -14,13 +15,13 @@ import { Pantalla } from '../../ui/pantalla';
 import { Paso } from '../../ui/paso';
 import { Aviso, Boton, Cargando, Envoltorio, Estrellas, Precio, Texto, Titulo } from '../../ui/primitivos';
 
-const ENVIO_GRATIS_DESDE = 2900;
 
 export default function PantallaProducto() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width } = useWindowDimensions();
   const ancha = width >= 820;
   const { anadir } = useCarrito();
+  const { plazoDevolucionDias } = useTienda();
   const [p, setP] = useState<Ficha | null>(null);
   const [relacionados, setRelacionados] = useState<Producto[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -150,15 +151,18 @@ export default function PantallaProducto() {
                 <Text style={{ fontFamily: font.tituloBold }}>{fechaCorta(hasta)}</Text>.
               </Texto>
               <Texto>
-                {p.precioCent >= ENVIO_GRATIS_DESDE
-                  ? 'Envío gratis.'
-                  : `Envío ${euros(399)}, gratis si el pedido supera ${euros(ENVIO_GRATIS_DESDE)}.`}
+                {p.precioCent >= p.envio.envioGratisDesdeCent
+                  ? `Envío gratis. Lo envía ${p.envio.nombre}.`
+                  : `Envío ${p.envio.nombre}: ${euros(p.envio.envioCent)}, gratis si tus productos de ${p.envio.nombre} suman ${euros(p.envio.envioGratisDesdeCent)}.`}
               </Texto>
             </View>
             <View style={{ gap: 4 }}>
-              {['Devolución durante 14 días.', 'Te devolvemos el dinero si no llega.', 'Seguimiento del envío desde que sale del almacén.'].map((t) => (
+              {[`Devolución durante ${plazoDevolucionDias} días.`, 'Te devolvemos el dinero si no llega.', 'Seguimiento del envío desde que sale del almacén.'].map((t) => (
                 <Texto key={t}>• {t}</Texto>
               ))}
+              <Link href="/devoluciones" style={{ color: colors.apagado, textDecorationLine: 'underline', fontSize: 14 }}>
+                Cómo funcionan las devoluciones
+              </Link>
             </View>
             {p.descripcion ? <Texto apagado>{p.descripcion}</Texto> : null}
           </View>

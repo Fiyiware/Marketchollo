@@ -62,6 +62,8 @@ interface StockBB {
 export class BigBuyAdapter implements AdaptadorProveedor {
   readonly id = 'bigbuy' as const;
   readonly nombre = 'BigBuy';
+  // Su envío nos cuesta ~7 €: más caro y con un mínimo más alto que Dropea
+  readonly envioPorDefecto = { envioCent: 599, envioGratisDesdeCent: 4900 };
   private readonly logger = new Logger(BigBuyAdapter.name);
 
   private get token() {

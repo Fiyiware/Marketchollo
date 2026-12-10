@@ -14,7 +14,7 @@ export class CorreoService {
 
   async enviar(para: string, asunto: string, html: string): Promise<void> {
     const clave = process.env.RESEND_API_KEY?.trim();
-    const de = process.env.CORREO_REMITENTE?.trim() || 'Marketchollo <hola@marketchollo.es>';
+    const de = process.env.CORREO_REMITENTE?.trim() || 'Marketchollo <hola@marketchollo.com>';
     if (!clave) {
       this.logger.log(`[correo sin enviar: falta RESEND_API_KEY] a ${para}: ${asunto}`);
       return;

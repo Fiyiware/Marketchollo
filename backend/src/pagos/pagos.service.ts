@@ -14,7 +14,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import Stripe from 'stripe';
-import { PedidosService, numeroPedido } from '../pedidos/pedidos.service';
+import { enviosDe, PedidosService, numeroPedido } from '../pedidos/pedidos.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type Origen = 'web' | 'app';
@@ -81,18 +81,17 @@ export class PagosService {
               product_data: { name: l.opcion ? `${l.nombre} (${l.opcion})` : l.nombre },
             },
           })),
-          ...(pedido.envioCent > 0
-            ? [
-                {
-                  quantity: 1,
-                  price_data: {
-                    currency: 'eur',
-                    unit_amount: pedido.envioCent,
-                    product_data: { name: 'Envío' },
-                  },
-                },
-              ]
-            : []),
+          // Una línea por envío de proveedor ("Envío Dropea", "Envío BigBuy")
+          ...enviosDe(pedido.envios)
+            .filter((e) => e.envioCent > 0)
+            .map((e) => ({
+              quantity: 1,
+              price_data: {
+                currency: 'eur',
+                unit_amount: e.envioCent,
+                product_data: { name: `Envío ${e.nombre}` },
+              },
+            })),
         ],
         metadata: { pedidoId: pedido.id, numero: numeroPedido(pedido.numero) },
         payment_intent_data: { metadata: { pedidoId: pedido.id } },

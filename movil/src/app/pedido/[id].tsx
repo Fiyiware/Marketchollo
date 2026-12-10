@@ -92,10 +92,12 @@ export default function PantallaPedido() {
               </View>
             ))}
             <View style={{ backgroundColor: colors.suave, borderRadius: radius.md, padding: 16, gap: 6 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Texto>Envío</Texto>
-                <Texto>{p.envioCent ? euros(p.envioCent) : 'Gratis'}</Texto>
-              </View>
+              {(p.envios.length ? p.envios : [{ nombre: '', envioCent: p.envioCent }]).map((e) => (
+                <View key={e.nombre} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Texto>{e.nombre ? `Envío ${e.nombre}` : 'Envío'}</Texto>
+                  <Texto>{e.envioCent ? euros(e.envioCent) : 'Gratis'}</Texto>
+                </View>
+              ))}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ fontFamily: font.titulo, fontSize: 22 }}>Total</Text>
                 <Text style={{ fontFamily: font.titulo, fontSize: 22 }}>{euros(p.totalCent)}</Text>

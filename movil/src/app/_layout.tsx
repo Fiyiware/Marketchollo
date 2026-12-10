@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnalyticsProvider } from '../lib/analytics';
 import { CarritoProvider } from '../lib/carrito';
 import { SesionProvider } from '../lib/sesion';
+import { TiendaProvider } from '../lib/tienda';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -29,12 +30,14 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AnalyticsProvider>
-        <SesionProvider>
-          <CarritoProvider>
-            <Stack screenOptions={{ headerShown: false }} />
-            <StatusBar style="light" />
-          </CarritoProvider>
-        </SesionProvider>
+        <TiendaProvider>
+          <SesionProvider>
+            <CarritoProvider>
+              <Stack screenOptions={{ headerShown: false }} />
+              <StatusBar style="light" />
+            </CarritoProvider>
+          </SesionProvider>
+        </TiendaProvider>
       </AnalyticsProvider>
     </SafeAreaProvider>
   );

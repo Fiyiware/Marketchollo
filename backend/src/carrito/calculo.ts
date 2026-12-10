@@ -1,10 +1,17 @@
 // El resumen del carrito: precios de verdad (los de la base de datos, nunca
 // los que mande la app), envío al cliente y cuántos paquetes van a llegar.
 //
-// Al cliente se le cobra UN envío por pedido (o ninguno si pasa del mínimo
-// para envío gratis), aunque por detrás lleguen varios paquetes. Lo que nos
-// cuesta a nosotros cada paquete se mira en pedidos/margen.ts.
-import { repartirPorProveedor } from '../pedidos/reparto';
+// ENVÍO POR PROVEEDOR (decisión del 10/12/2026): cada proveedor tiene su
+// envío y su mínimo para envío gratis. Si el carrito mezcla Dropea y BigBuy,
+// el cliente ve "Envío Dropea" y "Envío BigBuy" por separado, y el envío
+// gratis de cada uno solo se aplica cuando SU parte llega a SU mínimo.
+//
+// MARGEN NUNCA NEGATIVO: con el envío que pagamos de verdad (uno por paquete)
+// se calcula el beneficio de la parte de cada proveedor. Si queda por debajo
+// de 0, la diferencia se suma al envío de ese proveedor (ajusteMargenCent).
+// pedidos.service vuelve a comprobarlo antes de crear el pedido.
+import { beneficioPedido } from '../pedidos/margen';
+import { Grupo, repartirPorProveedor } from '../pedidos/reparto';
 
 export const MAX_UNIDADES_POR_LINEA = 10;
 
@@ -27,21 +34,64 @@ export interface ProductoParaCarrito {
   plazoMaxDias: number;
 }
 
+export interface LineaCalculada {
+  productoId: string;
+  nombre: string;
+  opcion: string | null;
+  imagen: string | null;
+  categoriaId: string;
+  categoriaColor: string;
+  cantidad: number;
+  precioUnidadCent: number;
+  totalCent: number;
+  plazo: { min: number; max: number };
+  proveedorId: string;
+  subproveedor: string | null;
+  refProveedor: string;
+  costeUnidadCent: number;
+  pesoGramos: number;
+}
+
 export interface LineaPedida {
   productoId: string;
   cantidad: number;
 }
 
-export interface ReglaEnvio {
+/** Lo que se le cobra al cliente de envío por la parte de un proveedor. */
+export interface EnvioProveedor {
+  nombre: string; // "Dropea": se enseña como "Envío Dropea"
   envioCent: number;
   envioGratisDesdeCent: number;
 }
 
-export function calcularCarrito(
-  pedidas: LineaPedida[],
-  productos: Map<string, ProductoParaCarrito>,
-  regla: ReglaEnvio,
-) {
+export interface ContextoCarrito {
+  envios: Map<string, EnvioProveedor>;
+  ivaDeducible: boolean;
+  /** Lo que NOS cuesta enviar un paquete (tabla del adaptador), sin IVA. */
+  costeEnvioPaquete: (proveedorId: string, lineas: { pesoGramos: number; cantidad: number; precioUnidadCent: number; refProveedor: string }[]) => number;
+}
+
+/**
+ * Céntimos que hay que sumar al envío para que el beneficio de esta parte no
+ * sea negativo (0 si ya no lo es).
+ */
+export function ajusteParaMargen(
+  ventaCent: number,
+  paquetes: { costeProductosCent: number; costeEnvioEstimadoCent: number }[],
+  ivaDeducible: boolean,
+): number {
+  const subs = paquetes.map((p) => ({ ...p, costeRealCent: null, estado: 'pendiente' }));
+  const beneficio = (extra: number) => beneficioPedido(ventaCent + extra, subs, ivaDeducible).beneficioCent;
+  const b = beneficio(0);
+  if (b >= 0) return 0;
+  // Cada céntimo de más deja (1 o 1/1,21) − 1,5 % de Stripe
+  const porCentimo = (ivaDeducible ? 1 / 1.21 : 1) - 0.015;
+  let extra = Math.ceil(-b / porCentimo);
+  while (beneficio(extra) < 0) extra++; // por los redondeos
+  return extra;
+}
+
+export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, ProductoParaCarrito>, ctx: ContextoCarrito) {
   const avisos: string[] = [];
   // Juntar líneas repetidas del mismo producto
   const cantidades = new Map<string, number>();
@@ -49,7 +99,7 @@ export function calcularCarrito(
     cantidades.set(l.productoId, (cantidades.get(l.productoId) ?? 0) + Math.max(0, Math.floor(l.cantidad)));
   }
 
-  const lineas = [];
+  const lineas: LineaCalculada[] = [];
   for (const [productoId, pedida] of cantidades) {
     const p = productos.get(productoId);
     if (!p || !p.activo) {
@@ -74,7 +124,7 @@ export function calcularCarrito(
       precioUnidadCent: p.pvpCent,
       totalCent: p.pvpCent * cantidad,
       plazo: { min: p.plazoMinDias, max: p.plazoMaxDias },
-      // Para el reparto (no se devuelve al cliente: ver `publico`)
+      // Para el reparto (no se devuelve al cliente: ver `carritoPublico`)
       proveedorId: p.proveedorId,
       subproveedor: p.subproveedor,
       refProveedor: p.refProveedor,
@@ -83,17 +133,41 @@ export function calcularCarrito(
     });
   }
 
+  const paquetes = repartirPorProveedor(lineas).map((g: Grupo<LineaCalculada>) => ({
+    ...g,
+    costeProductosCent: g.lineas.reduce((s, l) => s + l.costeUnidadCent * l.cantidad, 0),
+    costeEnvioEstimadoCent: ctx.costeEnvioPaquete(g.proveedorId, g.lineas),
+  }));
+
+  // Envío al cliente: uno por proveedor (no por paquete)
+  const proveedores = [...new Set(lineas.map((l) => l.proveedorId))];
+  const envios = proveedores.map((proveedorId) => {
+    const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 399, envioGratisDesdeCent: 2900 };
+    const subtotalCent = lineas.filter((l) => l.proveedorId === proveedorId).reduce((s, l) => s + l.totalCent, 0);
+    const gratis = subtotalCent >= regla.envioGratisDesdeCent;
+    const base = gratis ? 0 : regla.envioCent;
+    const suyos = paquetes.filter((p) => p.proveedorId === proveedorId);
+    const ajusteMargenCent = ajusteParaMargen(subtotalCent + base, suyos, ctx.ivaDeducible);
+    return {
+      proveedorId,
+      nombre: regla.nombre,
+      subtotalCent,
+      envioCent: base + ajusteMargenCent,
+      ajusteMargenCent,
+      faltaParaEnvioGratisCent: gratis ? 0 : regla.envioGratisDesdeCent - subtotalCent,
+      envioGratisDesdeCent: regla.envioGratisDesdeCent,
+    };
+  });
+
   const subtotalCent = lineas.reduce((s, l) => s + l.totalCent, 0);
-  const envioCent = subtotalCent === 0 || subtotalCent >= regla.envioGratisDesdeCent ? 0 : regla.envioCent;
-  const paquetes = repartirPorProveedor(lineas);
+  const envioCent = envios.reduce((s, e) => s + e.envioCent, 0);
 
   return {
     lineas,
     subtotalCent,
     envioCent,
     totalCent: subtotalCent + envioCent,
-    faltaParaEnvioGratisCent: subtotalCent > 0 ? Math.max(0, regla.envioGratisDesdeCent - subtotalCent) : 0,
-    envioGratisDesdeCent: regla.envioGratisDesdeCent,
+    envios,
     paquetes,
     plazo: lineas.length
       ? { min: Math.max(...lineas.map((l) => l.plazo.min)), max: Math.max(...lineas.map((l) => l.plazo.max)) }
@@ -104,7 +178,17 @@ export function calcularCarrito(
 
 export type ResumenCarrito = ReturnType<typeof calcularCarrito>;
 
-/** Lo que ve el cliente: sin proveedor, sin coste. */
+/** Beneficio estimado del carrito entero (para la comprobación final). */
+export function beneficioCarrito(r: ResumenCarrito, ivaDeducible: boolean): number {
+  return r.envios.reduce((t, e) => {
+    const suyos = r.paquetes
+      .filter((p) => p.proveedorId === e.proveedorId)
+      .map((p) => ({ ...p, costeRealCent: null, estado: 'pendiente' }));
+    return t + beneficioPedido(e.subtotalCent + e.envioCent, suyos, ivaDeducible).beneficioCent;
+  }, 0);
+}
+
+/** Lo que ve el cliente: sin coste ni margen. Del proveedor, solo el nombre del envío. */
 export function carritoPublico(r: ResumenCarrito) {
   return {
     lineas: r.lineas.map((l) => ({
@@ -122,8 +206,13 @@ export function carritoPublico(r: ResumenCarrito) {
     subtotalCent: r.subtotalCent,
     envioCent: r.envioCent,
     totalCent: r.totalCent,
-    faltaParaEnvioGratisCent: r.faltaParaEnvioGratisCent,
-    envioGratisDesdeCent: r.envioGratisDesdeCent,
+    envios: r.envios.map((e) => ({
+      nombre: e.nombre,
+      subtotalCent: e.subtotalCent,
+      envioCent: e.envioCent,
+      faltaParaEnvioGratisCent: e.faltaParaEnvioGratisCent,
+      envioGratisDesdeCent: e.envioGratisDesdeCent,
+    })),
     paquetes: r.paquetes.length,
     plazo: r.plazo,
     avisos: r.avisos,

@@ -25,7 +25,8 @@ dudosos están marcados con `VERIFICAR` en `dropea/dropea.adapter.ts`.
    en el DNS del dominio). Sin tienda verificada no se pueden crear pedidos.
 2. Crear una **clave de API** con permisos `dp:products:read`,
    `dp:orders:create`, `dp:orders:read` y `dp:webhooks:write`. Se ve una sola vez.
-3. Dar de alta el webhook a `https://<dominio>/api/webhooks/dropea` y guardar
+3. Dar de alta el webhook a `https://marketchollo.com/api/webhooks/dropea`
+   (temas `order.status.changed`, `order.cancelled`, `issue.created`) y guardar
    su secreto de firma (también se ve una sola vez).
 4. **Saldo en el monedero**: los pedidos prepagados (los nuestros, cobrados
    con Stripe) se pagan del monedero al confirmar. El margen de 300 € solo vale

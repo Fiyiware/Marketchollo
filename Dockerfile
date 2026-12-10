@@ -9,12 +9,12 @@
 #    JWT_SECRET             secreto propio, 32+ caracteres (openssl rand -hex 32).
 #                           OBLIGATORIA: sin ella la aplicación no arranca.
 #    ADMIN_TOKEN            llave del panel /api/admin (cabecera x-admin-token)
-#    URL_PUBLICA            https://marketchollo.es (cuando haya dominio)
+#    URL_PUBLICA            https://marketchollo.com (cuando haya dominio)
 #    STRIPE_SECRET_KEY      cobro con tarjeta. Sin ella, en producción no se
 #    STRIPE_WEBHOOK_SECRET  puede pagar (nunca se simula en producción).
 #                           Webhook: https://<dominio>/api/pagos/webhook
 #    RESEND_API_KEY         correos de pedido. Sin ella, solo se escriben en el log.
-#    CORREO_REMITENTE       "Marketchollo <pedidos@marketchollo.es>"
+#    CORREO_REMITENTE       "Marketchollo <pedidos@marketchollo.com>"
 #    DROPEA_API_KEY         sin ella, Dropea va en modo ejemplo (catálogo de
 #    DROPEA_STORE_ID        prueba y pedidos simulados). Con ella, de verdad.
 #    DROPEA_WEBHOOK_SECRET  Webhook: https://<dominio>/api/webhooks/dropea

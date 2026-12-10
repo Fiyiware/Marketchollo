@@ -15,6 +15,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { Pedido, SubPedido } from '@prisma/client';
+import { beneficioCarrito } from '../carrito/calculo';
 import { CarritoService } from '../carrito/carrito.service';
 import { correoPaqueteEnviado, correoPedidoConfirmado } from '../notificaciones/plantillas';
 import { CorreoService } from '../notificaciones/correo.service';
@@ -29,6 +30,18 @@ const ABIERTOS: EstadoSubPedido[] = ['enviado_a_proveedor', 'confirmado', 'en_tr
 
 export const numeroPedido = (n: number) => `MC-${String(n).padStart(6, '0')}`;
 
+export interface EnvioPedido {
+  proveedorId: string;
+  nombre: string;
+  envioCent: number;
+  ajusteMargenCent: number;
+}
+
+/** El desglose de envíos guardado en el pedido (JSON). */
+export function enviosDe(valor: unknown): EnvioPedido[] {
+  return Array.isArray(valor) ? (valor as EnvioPedido[]) : [];
+}
+
 @Injectable()
 export class PedidosService {
   private readonly logger = new Logger(PedidosService.name);
@@ -42,9 +55,16 @@ export class PedidosService {
 
   async crear(usuarioId: string, dto: CrearPedidoDto) {
     const usuario = await this.prisma.usuario.findUniqueOrThrow({ where: { id: usuarioId } });
-    const resumen = await this.carrito.calcular(dto.lineas);
+    const { resumen, ivaDeducible } = await this.carrito.calcular(dto.lineas);
     if (!resumen.lineas.length) {
       throw new BadRequestException(resumen.avisos[0] ?? 'Tu carrito está vacío.');
+    }
+    // Red de seguridad: el cálculo del carrito ya sube el envío para que el
+    // margen no sea negativo. Si aun así lo fuera (un error de cálculo), el
+    // pedido NO se crea.
+    if (beneficioCarrito(resumen, ivaDeducible) < 0) {
+      this.logger.error(`Pedido bloqueado por margen negativo: ${JSON.stringify(dto.lineas)}`);
+      throw new BadRequestException('No podemos tramitar este pedido ahora mismo. Escríbenos a hola@marketchollo.com.');
     }
 
     const pedido = await this.prisma.pedido.create({
@@ -53,6 +73,12 @@ export class PedidosService {
         email: usuario.email,
         subtotalCent: resumen.subtotalCent,
         envioCent: resumen.envioCent,
+        envios: resumen.envios.map((e) => ({
+          proveedorId: e.proveedorId,
+          nombre: e.nombre,
+          envioCent: e.envioCent,
+          ajusteMargenCent: e.ajusteMargenCent,
+        })),
         totalCent: resumen.totalCent,
         ...dto.envio,
         pais: 'ES',
@@ -61,14 +87,7 @@ export class PedidosService {
             proveedorId: g.proveedorId,
             subproveedor: g.subproveedor,
             costeProductosCent: g.lineas.reduce((s, l) => s + l.costeUnidadCent * l.cantidad, 0),
-            costeEnvioEstimadoCent: this.proveedores.de(g.proveedorId).costeEnvio(
-              g.lineas.map((l) => ({
-                refProveedor: l.refProveedor,
-                cantidad: l.cantidad,
-                precioUnidadCent: l.precioUnidadCent,
-                pesoGramos: l.pesoGramos,
-              })),
-            ),
+            costeEnvioEstimadoCent: g.costeEnvioEstimadoCent,
             lineas: {
               create: g.lineas.map((l) => ({
                 productoId: l.productoId,
@@ -260,7 +279,7 @@ export class PedidosService {
       lineas: p.subpedidos.flatMap((s) =>
         s.lineas.map((l) => ({ ...l, totalCent: l.precioUnidadCent * l.cantidad })),
       ),
-      envioCent: p.envioCent,
+      envios: enviosDe(p.envios),
       totalCent: p.totalCent,
       paquetes: p.subpedidos.length,
     });
@@ -299,6 +318,7 @@ export class PedidosService {
       fecha: p.createdAt,
       subtotalCent: p.subtotalCent,
       envioCent: p.envioCent,
+      envios: enviosDe(p.envios).map((e) => ({ nombre: e.nombre, envioCent: e.envioCent })),
       totalCent: p.totalCent,
       direccion: `${p.direccion}, ${p.codigoPostal} ${p.ciudad} (${p.provincia})`,
       paquetes: p.subpedidos.map((s, i) => ({

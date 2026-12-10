@@ -81,6 +81,19 @@ export interface Ficha extends Producto {
   imagenes: string[];
   opcion: string | null;
   opciones: { id: string; opcion: string | null; precioCent: number; disponible: boolean }[];
+  envio: EnvioProveedor;
+}
+
+/** Envío al cliente de un proveedor: "Envío Dropea 3,99 €, gratis desde 29 €". */
+export interface EnvioProveedor {
+  nombre: string;
+  envioCent: number;
+  envioGratisDesdeCent: number;
+}
+
+export interface Tienda {
+  plazoDevolucionDias: number;
+  envios: EnvioProveedor[];
 }
 
 export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion';
@@ -106,8 +119,8 @@ export interface ResumenCarrito {
   subtotalCent: number;
   envioCent: number;
   totalCent: number;
-  faltaParaEnvioGratisCent: number;
-  envioGratisDesdeCent: number;
+  // Un envío por proveedor, cada uno con su mínimo para envío gratis
+  envios: { nombre: string; subtotalCent: number; envioCent: number; faltaParaEnvioGratisCent: number; envioGratisDesdeCent: number }[];
   paquetes: number;
   plazo: { min: number; max: number } | null;
   avisos: string[];
@@ -143,6 +156,7 @@ export interface Pedido {
   fecha: string;
   subtotalCent: number;
   envioCent: number;
+  envios: { nombre: string; envioCent: number }[];
   totalCent: number;
   direccion: string;
   paquetes: {
@@ -157,6 +171,7 @@ export interface Pedido {
 // ---------- Llamadas ----------
 
 export const api = {
+  tienda: () => pedir<Tienda>('/tienda'),
   portada: () => pedir<{ chollos: Producto[]; masVendidos: Producto[]; categorias: Categoria[] }>('/portada'),
   categorias: () => pedir<Categoria[]>('/categorias'),
   productos: (f: { categoria?: string; q?: string; max?: number; orden?: Orden; pagina?: number }) => {

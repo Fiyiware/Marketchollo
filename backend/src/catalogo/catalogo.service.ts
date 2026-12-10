@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { FichaPublica, productoPublico, ProductoPublico } from './vista';
 
@@ -24,7 +25,26 @@ const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> = {
 
 @Injectable()
 export class CatalogoService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ajustes: AjustesService,
+  ) {}
+
+  /** Datos de la tienda que enseña la app: envíos de cada proveedor y plazo de devolución. */
+  async tienda() {
+    const [ajustes, proveedores] = await Promise.all([
+      this.ajustes.leer(),
+      this.prisma.proveedor.findMany({ where: { activo: true }, orderBy: { envioGratisDesdeCent: 'asc' } }),
+    ]);
+    return {
+      plazoDevolucionDias: ajustes.plazoDevolucionDias,
+      envios: proveedores.map((p) => ({
+        nombre: p.nombre,
+        envioCent: p.envioCent,
+        envioGratisDesdeCent: p.envioGratisDesdeCent,
+      })),
+    };
+  }
 
   async categorias() {
     const [categorias, cuentas] = await Promise.all([
@@ -83,7 +103,7 @@ export class CatalogoService {
   }
 
   async ficha(id: string): Promise<FichaPublica> {
-    const p = await this.prisma.producto.findUnique({ where: { id }, include: { categoria: true } });
+    const p = await this.prisma.producto.findUnique({ where: { id }, include: { categoria: true, proveedor: true } });
     if (!p) throw new NotFoundException('Este producto ya no está disponible.');
     const hermanas = p.grupo
       ? await this.prisma.producto.findMany({
@@ -96,6 +116,11 @@ export class CatalogoService {
       descripcion: p.descripcion,
       imagenes: p.imagenes,
       opcion: p.opcion,
+      envio: {
+        nombre: p.proveedor.nombre,
+        envioCent: p.proveedor.envioCent,
+        envioGratisDesdeCent: p.proveedor.envioGratisDesdeCent,
+      },
       opciones: hermanas.map((h) => ({
         id: h.id,
         opcion: h.opcion,

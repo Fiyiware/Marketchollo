@@ -8,6 +8,11 @@ const ORDENES: Orden[] = ['relevancia', 'precio_asc', 'precio_desc', 'descuento'
 export class CatalogoController {
   constructor(private readonly catalogo: CatalogoService) {}
 
+  @Get('tienda')
+  tienda() {
+    return this.catalogo.tienda();
+  }
+
   @Get('portada')
   portada() {
     return this.catalogo.portada();

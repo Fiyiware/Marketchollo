@@ -63,7 +63,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
       await this.prisma.proveedor.upsert({
         where: { id: a.id },
         update: {},
-        create: { id: a.id, nombre: a.nombre },
+        create: { id: a.id, nombre: a.nombre, ...a.envioPorDefecto },
       });
     }
   }

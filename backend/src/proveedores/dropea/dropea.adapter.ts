@@ -108,6 +108,7 @@ export function estadoDropeaUnificado(status = '', subStatus = ''): EstadoUnific
 export class DropeaAdapter implements AdaptadorProveedor {
   readonly id = 'dropea' as const;
   readonly nombre = 'Dropea';
+  readonly envioPorDefecto = { envioCent: 399, envioGratisDesdeCent: 2900 };
   private readonly logger = new Logger(DropeaAdapter.name);
 
   private get token() {

@@ -4,20 +4,33 @@
 import { Injectable } from '@nestjs/common';
 import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { calcularCarrito, LineaPedida, ProductoParaCarrito } from './calculo';
+import { ProveedoresService } from '../proveedores/proveedores.service';
+import { calcularCarrito, ContextoCarrito, LineaPedida, ProductoParaCarrito } from './calculo';
 
 @Injectable()
 export class CarritoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ajustes: AjustesService,
+    private readonly proveedores: ProveedoresService,
   ) {}
+
+  async contexto(): Promise<ContextoCarrito> {
+    const [ajustes, proveedores] = await Promise.all([this.ajustes.leer(), this.prisma.proveedor.findMany()]);
+    return {
+      ivaDeducible: ajustes.ivaDeducible,
+      envios: new Map(
+        proveedores.map((p) => [p.id, { nombre: p.nombre, envioCent: p.envioCent, envioGratisDesdeCent: p.envioGratisDesdeCent }]),
+      ),
+      costeEnvioPaquete: (proveedorId, lineas) => this.proveedores.de(proveedorId).costeEnvio(lineas),
+    };
+  }
 
   async calcular(lineas: LineaPedida[]) {
     const ids = [...new Set(lineas.map((l) => l.productoId))];
-    const [filas, ajustes] = await Promise.all([
+    const [filas, ctx] = await Promise.all([
       this.prisma.producto.findMany({ where: { id: { in: ids } }, include: { categoria: true } }),
-      this.ajustes.leer(),
+      this.contexto(),
     ]);
     const productos = new Map<string, ProductoParaCarrito>(
       filas.map((p) => [
@@ -42,6 +55,6 @@ export class CarritoService {
         },
       ]),
     );
-    return calcularCarrito(lineas, productos, ajustes);
+    return { resumen: calcularCarrito(lineas, productos, ctx), ivaDeducible: ctx.ivaDeducible };
   }
 }

@@ -1,4 +1,6 @@
-import { calcularCarrito, carritoPublico, ProductoParaCarrito } from './calculo';
+import { beneficioPedido } from '../pedidos/margen';
+import { costeEnvioBigBuy, costeEnvioDropea, pesoTotal } from '../proveedores/envios';
+import { ajusteParaMargen, beneficioCarrito, calcularCarrito, carritoPublico, ContextoCarrito, ProductoParaCarrito } from './calculo';
 
 const producto = (id: string, extra: Partial<ProductoParaCarrito> = {}): ProductoParaCarrito => ({
   id,
@@ -20,20 +22,29 @@ const producto = (id: string, extra: Partial<ProductoParaCarrito> = {}): Product
   ...extra,
 });
 
-const regla = { envioCent: 399, envioGratisDesdeCent: 2900 };
+// Los mismos valores que pone la tienda por defecto
+const ctx = (ivaDeducible = false): ContextoCarrito => ({
+  envios: new Map([
+    ['dropea', { nombre: 'Dropea', envioCent: 399, envioGratisDesdeCent: 2900 }],
+    ['bigbuy', { nombre: 'BigBuy', envioCent: 599, envioGratisDesdeCent: 4900 }],
+  ]),
+  ivaDeducible,
+  costeEnvioPaquete: (proveedorId, lineas) =>
+    (proveedorId === 'bigbuy' ? costeEnvioBigBuy : costeEnvioDropea)(pesoTotal(lineas)),
+});
 const mapa = (...ps: ProductoParaCarrito[]) => new Map(ps.map((p) => [p.id, p]));
 
 describe('calcularCarrito', () => {
-  it('cobra envío por debajo del mínimo y dice cuánto falta', () => {
-    const r = calcularCarrito([{ productoId: 'a', cantidad: 2 }], mapa(producto('a')), regla);
+  it('cobra el envío del proveedor por debajo de su mínimo y dice cuánto falta', () => {
+    const r = calcularCarrito([{ productoId: 'a', cantidad: 2 }], mapa(producto('a')), ctx());
     expect(r.subtotalCent).toBe(1980);
     expect(r.envioCent).toBe(399);
     expect(r.totalCent).toBe(2379);
-    expect(r.faltaParaEnvioGratisCent).toBe(920);
+    expect(r.envios[0]).toMatchObject({ nombre: 'Dropea', faltaParaEnvioGratisCent: 920, ajusteMargenCent: 0 });
   });
 
-  it('envío gratis desde el mínimo', () => {
-    const r = calcularCarrito([{ productoId: 'a', cantidad: 3 }], mapa(producto('a')), regla);
+  it('envío gratis desde el mínimo del proveedor', () => {
+    const r = calcularCarrito([{ productoId: 'a', cantidad: 3 }], mapa(producto('a')), ctx());
     expect(r.subtotalCent).toBe(2970);
     expect(r.envioCent).toBe(0);
   });
@@ -45,7 +56,7 @@ describe('calcularCarrito', () => {
         { productoId: 'a', cantidad: 2 },
       ],
       mapa(producto('a', { stock: 3 })),
-      regla,
+      ctx(),
     );
     expect(r.lineas).toHaveLength(1);
     expect(r.lineas[0].cantidad).toBe(3);
@@ -59,25 +70,98 @@ describe('calcularCarrito', () => {
         { productoId: 'b', cantidad: 1 },
       ],
       mapa(producto('a', { stock: 0 })),
-      regla,
+      ctx(),
     );
     expect(r.lineas).toHaveLength(0);
     expect(r.envioCent).toBe(0);
     expect(r.avisos).toHaveLength(2);
   });
 
-  it('cuenta los paquetes y no enseña coste ni proveedor', () => {
+  it('el envío gratis de un proveedor no cuenta lo de otro', () => {
+    // 25 € de Dropea + 30 € de BigBuy = 55 €, pero ninguno llega a su mínimo
+    const r = calcularCarrito(
+      [
+        { productoId: 'd', cantidad: 1 },
+        { productoId: 'b', cantidad: 1 },
+      ],
+      mapa(
+        producto('d', { pvpCent: 2500, costeCent: 1200 }),
+        producto('b', { proveedorId: 'bigbuy', subproveedor: null, pvpCent: 3000, costeCent: 1400 }),
+      ),
+      ctx(),
+    );
+    expect(r.envios.map((e) => [e.nombre, e.envioCent])).toEqual([
+      ['Dropea', 399],
+      ['BigBuy', 599],
+    ]);
+    expect(r.envioCent).toBe(998);
+  });
+
+  it('enseña el nombre del envío pero no el coste ni las referencias del proveedor', () => {
     const r = calcularCarrito(
       [
         { productoId: 'a', cantidad: 1 },
         { productoId: 'b', cantidad: 1 },
       ],
       mapa(producto('a'), producto('b', { proveedorId: 'bigbuy', subproveedor: null, plazoMaxDias: 4 })),
-      regla,
+      ctx(),
     );
     const publico = carritoPublico(r);
     expect(publico.paquetes).toBe(2);
     expect(publico.plazo).toEqual({ min: 1, max: 4 });
-    expect(JSON.stringify(publico)).not.toMatch(/coste|proveedor|bigbuy|dropea/i);
+    expect(publico.envios.map((e) => e.nombre)).toEqual(['Dropea', 'BigBuy']);
+    expect(JSON.stringify(publico)).not.toMatch(/coste|refProveedor|ref-|ajuste/i);
+  });
+});
+
+describe('margen nunca negativo', () => {
+  // El caso que salió en la primera prueba: con un envío gratis por pedido,
+  // pagábamos dos envíos y el cliente ninguno: −0,88 €.
+  const auriculares = producto('auriculares', { pvpCent: 690, costeCent: 415, pesoGramos: 200, subproveedor: 'almacen-1' });
+  const comedero = producto('comedero', { proveedorId: 'bigbuy', subproveedor: null, pvpCent: 4290, costeCent: 2590, pesoGramos: 2200 });
+  const pedido = [
+    { productoId: 'auriculares', cantidad: 1 },
+    { productoId: 'comedero', cantidad: 1 },
+  ];
+
+  it('con la regla vieja (un envío gratis para todo el pedido) se perdía dinero', () => {
+    const subs = [
+      { costeProductosCent: 415, costeEnvioEstimadoCent: costeEnvioDropea(200), costeRealCent: null, estado: 'pendiente' },
+      { costeProductosCent: 2590, costeEnvioEstimadoCent: costeEnvioBigBuy(2200), costeRealCent: null, estado: 'pendiente' },
+    ];
+    expect(beneficioPedido(690 + 4290, subs, false).beneficioCent).toBeLessThan(0);
+  });
+
+  it('auriculares + comedero: cada proveedor cobra su envío y el beneficio no baja de 0', () => {
+    for (const ivaDeducible of [false, true]) {
+      const r = calcularCarrito(pedido, mapa(auriculares, comedero), ctx(ivaDeducible));
+      const [dropea, bigbuy] = r.envios;
+      expect(dropea.nombre).toBe('Dropea');
+      expect(bigbuy.nombre).toBe('BigBuy');
+      // Ninguno llega a su mínimo de envío gratis
+      expect(dropea.envioCent).toBeGreaterThanOrEqual(399);
+      expect(bigbuy.envioCent).toBeGreaterThanOrEqual(599);
+      expect(beneficioCarrito(r, ivaDeducible)).toBeGreaterThanOrEqual(0);
+      // Y cada parte por separado tampoco pierde
+      for (const e of r.envios) {
+        const suyos = r.paquetes.filter((p) => p.proveedorId === e.proveedorId);
+        expect(ajusteParaMargen(e.subtotalCent + e.envioCent, suyos, ivaDeducible)).toBe(0);
+      }
+    }
+  });
+
+  it('sin ser autónomo, los auriculares solos pierden unos céntimos y se suman al envío', () => {
+    // 6,90 + 3,99 = 10,89 €; coste (4,15 + 4,86) × 1,21 = 10,90 €; Stripe 0,41 €
+    const r = calcularCarrito([{ productoId: 'auriculares', cantidad: 1 }], mapa(auriculares), ctx(false));
+    expect(r.envios[0].ajusteMargenCent).toBeGreaterThan(0);
+    expect(r.envios[0].envioCent).toBe(399 + r.envios[0].ajusteMargenCent);
+    expect(beneficioCarrito(r, false)).toBeGreaterThanOrEqual(0);
+    expect(beneficioCarrito(r, false)).toBeLessThan(5); // se sube lo justo
+  });
+
+  it('también con envío gratis alcanzado', () => {
+    // 5 auriculares = 34,50 € > 29 €: envío gratis, pero nosotros pagamos el paquete
+    const r = calcularCarrito([{ productoId: 'auriculares', cantidad: 5 }], mapa(auriculares), ctx(false));
+    expect(beneficioCarrito(r, false)).toBeGreaterThanOrEqual(0);
   });
 });

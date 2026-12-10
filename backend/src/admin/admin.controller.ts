@@ -10,7 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { IdProveedor } from '../proveedores/adaptador';
 import { ProveedoresService } from '../proveedores/proveedores.service';
 import { SincronizacionService } from '../sincronizacion/sincronizacion.service';
-import { AjustesDto, MargenDto } from './dto/ajustes.dto';
+import { AjustesDto, MargenDto, ProveedorDto } from './dto/ajustes.dto';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -51,6 +51,8 @@ export class AdminController {
         activo: p.activo,
         modo: this.proveedores.de(p.id).modo,
         margenPct: p.margenPct,
+        envioCent: p.envioCent,
+        envioGratisDesdeCent: p.envioGratisDesdeCent,
         productosActivos: p._count.productos,
         ultimaSincronizacion: p.sincronizaciones[0] ?? null,
       })),
@@ -99,7 +101,7 @@ export class AdminController {
   }
 
   @Put('proveedores/:id')
-  async proveedor(@Param('id') id: string, @Body() dto: MargenDto) {
+  async proveedor(@Param('id') id: string, @Body() dto: ProveedorDto) {
     this.proveedores.de(id); // 404 si no existe
     const p = await this.prisma.proveedor.update({ where: { id }, data: dto });
     await this.sincronizacion.recalcularPrecios();

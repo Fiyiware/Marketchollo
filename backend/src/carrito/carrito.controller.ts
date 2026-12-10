@@ -11,6 +11,6 @@ export class CarritoController {
   @Post('resumen')
   @HttpCode(200)
   async resumen(@Body() dto: CarritoDto) {
-    return carritoPublico(await this.carrito.calcular(dto.lineas));
+    return carritoPublico((await this.carrito.calcular(dto.lineas)).resumen);
   }
 }

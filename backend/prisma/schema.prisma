@@ -51,6 +51,11 @@ model Proveedor {
   activo                Boolean   @default(true)
   // Margen propio de este proveedor; si es null se usa el general (Ajustes)
   margenPct             Float?
+  // Envío que se le cobra al cliente por la parte del carrito de este
+  // proveedor, y desde cuánto es gratis. Cada proveedor tiene los suyos: un
+  // pedido mixto paga "Envío Dropea" y "Envío BigBuy" por separado.
+  envioCent             Int       @default(399)
+  envioGratisDesdeCent  Int       @default(2900)
   ultimaSincronizacion  DateTime?
 
   productos     Producto[]
@@ -118,8 +123,8 @@ model Ajustes {
   margenMinCent        Int     @default(150)
   // Terminación del precio: 90 → 14,90 €; 99 → 14,99 €
   terminacionCent      Int     @default(90)
-  envioCent            Int     @default(399)
-  envioGratisDesdeCent Int     @default(2900)
+  // Días para devolver un pedido desde que se recibe (14 = mínimo legal)
+  plazoDevolucionDias  Int     @default(14)
   // false mientras el fundador no sea autónomo: el IVA del proveedor es coste
   ivaDeducible         Boolean @default(false)
   updatedAt            DateTime @updatedAt
@@ -135,7 +140,9 @@ model Pedido {
   // 'pendiente_pago' | 'pagado' | 'en_preparacion' | 'enviado' | 'entregado' | 'cancelado' | 'incidencia'
   estado        String   @default("pendiente_pago")
   subtotalCent  Int
-  envioCent     Int
+  envioCent     Int      // suma de los envíos de cada proveedor
+  // Desglose: [{ proveedorId, nombre, envioCent, ajusteMargenCent }]
+  envios        Json     @default("[]")
   totalCent     Int
   // Dirección de envío (copiada: si el cliente la cambia luego, el pedido no)
   nombre        String

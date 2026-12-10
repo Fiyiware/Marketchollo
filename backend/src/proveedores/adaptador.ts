@@ -91,6 +91,8 @@ export interface EstadoPedidoProveedor {
 export interface AdaptadorProveedor {
   readonly id: IdProveedor;
   readonly nombre: string;
+  /** Envío al cliente por defecto (se puede cambiar en el panel). */
+  readonly envioPorDefecto: { envioCent: number; envioGratisDesdeCent: number };
   /** 'api' si tiene credenciales; 'ejemplo' si no. */
   readonly modo: 'api' | 'ejemplo';
 

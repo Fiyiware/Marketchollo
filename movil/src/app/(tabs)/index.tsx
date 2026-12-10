@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { api, Categoria, Producto } from '../../lib/api';
 import { euros } from '../../lib/dinero';
+import { envioMasBarato, useTienda } from '../../lib/tienda';
 import { colors, font, radius } from '../../theme/tokens';
 import { Arte } from '../../ui/arte';
 import { Cuadricula } from '../../ui/cuadricula';
@@ -58,6 +59,8 @@ export default function Inicio() {
   };
 
   const maxDescuento = datos?.chollos[0]?.descuentoPct ?? 0;
+  const tienda = useTienda();
+  const envio = envioMasBarato(tienda);
 
   return (
     <Pantalla alRefrescar={refrescar} refrescando={refrescando}>
@@ -119,9 +122,9 @@ export default function Inicio() {
       <View style={{ backgroundColor: colors.suave, paddingVertical: 32 }}>
         <Envoltorio estilo={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
           {[
-            ['Envío gratis desde 29 €', `Por debajo, ${euros(399)} por pedido.`],
+            [`Envío gratis desde ${euros(envio.envioGratisDesdeCent)}`, `Por debajo, ${euros(envio.envioCent)}. Cada almacén tiene su mínimo.`],
             ['Entrega en 24–72 horas', 'Sale de almacenes en España.'],
-            ['Devolución en 14 días', 'Tienes 14 días para cambiar de opinión.'],
+            [`Devolución en ${tienda.plazoDevolucionDias} días`, `Tienes ${tienda.plazoDevolucionDias} días desde que lo recibes.`],
             ['Pago protegido', 'Te devolvemos el dinero si el pedido no llega.'],
           ].map(([t, d]) => (
             <View key={t} style={{ minWidth: 220, flex: 1, borderLeftWidth: 4, borderLeftColor: colors.amarillo, paddingLeft: 14 }}>
