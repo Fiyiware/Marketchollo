@@ -14,6 +14,7 @@ import { Cron } from '@nestjs/schedule';
 import { AjustesService } from '../common/ajustes.service';
 import { margenAplicable, precioDeProducto } from '../catalogo/precios';
 import { evaluarRentabilidad, ReglasRentabilidad } from '../curacion/rentabilidad';
+import { ImagenesService } from '../imagenes/imagenes.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdaptadorProveedor, IdProveedor } from '../proveedores/adaptador';
 import { CATEGORIAS } from '../proveedores/categorias';
@@ -42,6 +43,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly proveedores: ProveedoresService,
     private readonly ajustes: AjustesService,
+    private readonly imagenes: ImagenesService,
   ) {}
 
   /** Con la base vacía (primer arranque, local) se carga el catálogo ya. */
@@ -213,6 +215,8 @@ export class SincronizacionService implements OnApplicationBootstrap {
           });
           r.creados++;
         }
+        // Las de Dropea se copian a nuestro bucket (si lo hay), primero la de los listados
+        await this.imagenes.registrar(p.imagenes, principal && rentable.publicable);
       }
     }
   }

@@ -322,3 +322,22 @@ model Incidencia {
   @@index([productoId, createdAt])
   @@index([origen, refProveedor])
 }
+
+// Imágenes de proveedores que piden token (Dropea): la tienda las sirve desde
+// /api/imagenes/... y aquí se apunta si ya están copiadas en nuestro bucket.
+model Imagen {
+  // Ruta en el proveedor, p. ej. 'dropea/product/123/456'. Es también la clave en el bucket.
+  clave     String   @id
+  // 'pendiente' | 'copiada' | 'error'
+  estado    String   @default("pendiente")
+  // 0 = primera imagen de un producto publicado (la de los listados), 1 = el resto
+  prioridad Int      @default(1)
+  intentos  Int      @default(0)
+  error     String?
+  tipo      String?
+  bytes     Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([estado, prioridad, createdAt])
+}

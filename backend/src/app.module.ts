@@ -10,6 +10,7 @@ import { ComunModule } from './common/comun.module';
 import { CuracionModule } from './curacion/curacion.module';
 import { VersionController } from './common/version.controller';
 import { IdentidadModule } from './identidad/identidad.module';
+import { ImagenesModule } from './imagenes/imagenes.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { PagosModule } from './pagos/pagos.module';
 import { PedidosModule } from './pedidos/pedidos.module';
@@ -26,6 +27,7 @@ import { SincronizacionModule } from './sincronizacion/sincronizacion.module';
     ScheduleModule.forRoot(),
     PrismaModule,
     ComunModule,
+    ImagenesModule,
     NotificacionesModule,
     ProveedoresModule,
     IdentidadModule,
