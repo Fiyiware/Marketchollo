@@ -52,6 +52,7 @@ export const ARBOL: CategoriaArbol[] = [
       { id: 'belleza-maquillaje', nombre: 'Maquillaje' },
       { id: 'belleza-perfumes', nombre: 'Perfumes' },
       { id: 'belleza-piel', nombre: 'Cuidado de la piel y uñas' },
+      { id: 'belleza-bucal', nombre: 'Higiene bucal' },
     ],
   },
   {
@@ -133,14 +134,17 @@ export function normalizar(t: string): string {
     .replace(/\s+/g, ' ');
 }
 
-type Regla = [categoria: string, sub: string | null, re: RegExp];
+// El 4.º campo, si está, exige que la categoría del proveedor sea esa (la nuestra que le corresponde)
+type Regla = [categoria: string, sub: string | null, re: RegExp, soloSiProveedor?: string];
 
 /**
  * Productos para adultos. Van a Salud › Masaje y relajación y, además, el
  * panel los marca para revisar (curacion/calidad.ts usa esta misma lista).
+ * «Para adultos» suelto no basta (puzzles, juegos de mesa...): tiene que
+ * venir con una palabra del ámbito íntimo.
  */
 export const RE_ADULTOS =
-  /\b(sensual(es)?|erotic\w*|sexual(es)?|sexo|vibrador(es|a|as)?|succionador(es|a|as)? (de clitoris|clitorial|para mujer)|succionador(es)? sexual(es)?|consolador(es)?|masturbador(es)?|plug anal|bolas chinas|lubricantes? (intimos?|sexual(es)?|anal(es)?)|juguetes? (sexual(es)?|eroticos?|para adultos)|para adultos|satisfyer|lenceria erotica|estimulador(es)? (de clitoris|clitorial|del punto g)|punto g)\b/;
+  /\b(sensual(es)?|erotic\w*|sexual(es)?|sexo|vibrador(es|a|as)?|succionador(es|a|as)? (de clitoris|clitorial|para mujer)|succionador(es)? sexual(es)?|consolador(es)?|masturbador(es)?|plug anal|bolas chinas|lubricantes? (intimos?|sexual(es)?|anal(es)?)|juguetes? (sexual(es)?|eroticos?)|satisfyer|lenceria erotica|estimulador(es)? (de clitoris|clitorial|del punto g)|punto g)\b|(?=.*\b(intim[oa]s?|parejas?|placer|estimulacion|clitoris|lenceria)\b).*\bpara adultos\b/;
 
 // Reglas por nombre del producto, EN ORDEN: la primera que coincide manda.
 // Texto ya normalizado (sin tildes). Siempre con \b: nada de trozos de palabra.
@@ -151,8 +155,15 @@ const REGLAS_NOMBRE: Regla[] = [
   // Casos que alguna regla posterior cogería mal
   ['coche', null, /\bgato hidraulico\b/],
   // Coches de juguete (Coche Stunt, Coche Aire, por gestos, RC...): Juguetes, no Coche y moto
-  ['juguetes', 'juguetes-drones', /\b(coches?|camion(es)?|barcos?|helicopteros?|avion(es)?|vehiculos?|todoterreno)\b.{0,60}\b(teledirigid\w*|radiocontrol|rc|control remoto|mando a distancia|gestos?|sensor de gestos|laser|stunt|drift|acrobati\w*|acrobacias|anticaidas?|giros? (de )?360)\b|\bteledirigid\w*|\bradiocontrol\b|\bdron(es)?\b|\bdrones?\b/],
+  ['juguetes', 'juguetes-drones', /\b(coches?|camion(es)?|barcos?|helicopteros?|avion(es)?|vehiculos?|todoterreno)\b.{0,60}\b(teledirigid\w*|radiocontrol|rc|gestos?|stunt|drift|acrobati\w*|acrobacias|anticaidas?|giros? (de )?360)\b|\bteledirigid\w*|\bradiocontrol\b|\bdron(es)?\b|\bdrones?\b/],
+  // Láser, control remoto o mando a distancia también los tienen soportes, cargadores o parasoles
+  // de coche: solo cuentan como juguete si Dropea dice Juguetes
+  ['juguetes', 'juguetes-drones', /\b(coches?|vehiculos?|todoterreno)\b.{0,60}\b(laser|control remoto|mando a distancia)\b/, 'juguetes'],
   ['juguetes', 'juguetes-juguetes', /^coches? (aire|stunt|drift|robot|tipcart|anticaidas?|transforma\w*)\b|\bcoches? (de juguete|para (ninos|ninas|bebes?))\b|\bcoches? .{0,40}\b(para ninos|para ninas|infantil(es)?)\b/],
+  // Corrector postural: Salud (si no, "corrector" lo mandaría a Maquillaje)
+  ['salud', 'salud-masaje', /\bcorrector(es)? (de )?postur\w*|\bpostural(es)?\b/],
+  // Higiene bucal: Belleza (no Hogar › Baño)
+  ['belleza', 'belleza-bucal', /\b(cepillos? (de )?dientes|cepillos? dental(es)?|irrigador(es)? dental(es)?|limpiador(es)? dental(es)?|blanqueamiento dental|blanqueador(es)? dental(es)?|hilo dental|higiene (bucal|dental))\b/],
   // Brochas y rodillos de pintar: Bricolaje (las de maquillaje, más abajo)
   ['bricolaje', null, /\b(brochas?|rodillos?|pincel(es)?) (de |para )?(pintar|pintura|pared(es)?|barniz|esmalte de pared)\b|\bpintura (de|para) (pared(es)?|exterior(es)?|interior(es)?)\b|\bpintura plastica\b/],
   ['belleza', 'belleza-piel', /\b(masajead\w*|masaje|limpiador|cepillo) (facial|de cara|de ojos|para (la )?cara|para (los )?ojos)\b|\blimpieza facial\b/],
@@ -169,7 +180,7 @@ const REGLAS_NOMBRE: Regla[] = [
   ['belleza', 'belleza-perfumes', /\b(perfumes?|eau de (parfum|toilette|cologne)|fragancias?|colonias?|pour (femme|homme))\b/],
   ['belleza', 'belleza-maquillaje', /\b(maquillaje|maquillar|pintalabios|labial(es)?|sombras? de ojos|paletas? de (sombras|maquillaje)|brochas? (de |para )?(maquillaje|maquillar|base|polvos|colorete|sombras?|ojos|cara|cejas|kabuki)|kabuki|(set|kit|juego) de (\d+ )?brochas|limpia ?brochas|pestanas?|rimel|mascara de pestanas|corrector|colorete|delineador|esmalte)\b/],
   ['belleza', 'belleza-depilacion', /\b(depilad\w*|depilacion|afeitad\w*|\bipl\b|cera (caliente|depilatoria)|calentador(es)? de cera|barbas?|maquinillas? de afeitar|recortador(a|as|es)?)\b/],
-  ['belleza', 'belleza-cabello', /\b(rizador(a|es)?|alisador(a|es)?|planchas? (para|de) (el )?(cabello|pelo)|secador(es)? (de|para) (el )?(pelo|cabello)|cepillos? (alisador|secador|moldeador|de pelo|para el pelo)|moldeador(es)? (de |para )?(el )?(pelo|cabello|rizos)|estilismo|estilizador|cortapelos?|maquinillas? (de )?cortapelos?|maquinas? (de )?cortar (el )?pelo|maquina cortapelos?|corte de pelo|champu|tinte|cabello|pelo)\b/],
+  ['belleza', 'belleza-cabello', /\b(rizador(a|es)?|alisador(a|es)?|planchas? (para|de) (el )?(cabello|pelo)|secador(es)? (de|para) (el )?(pelo|cabello)|secador(es)? (ionicos?|supersonicos?)|cepillos? (alisador|secador|moldeador|de pelo|para el pelo)|moldeador(es)? (de |para )?(el )?(pelo|cabello|rizos)|estilismo|estilizador|cortapelos?|maquinillas? (de )?cortapelos?|maquinas? (de )?cortar (el )?pelo|maquina cortapelos?|corte de pelo|champu|tinte|cabello|pelo)\b/],
   ['belleza', 'belleza-piel', /\b(cosmetic\w*|serum|cremas? (facial|solar|hidratante|antiarrugas|corporal|de manos|de ojos|antiedad)|protector(es)? solar(es)?|spf ?\d+|mascarillas? (facial|de cara)|facial(es)?|unas|manicura|pedicura|lima de unas|exfoliante|antiarrugas|antimanchas)\b/],
 
   // Salud y bienestar
@@ -208,7 +219,7 @@ const REGLAS_NOMBRE: Regla[] = [
   ['hogar', 'hogar-electro', /\b(air ?fryers?|freidoras?|batidoras?|picador(a|es)?|molinillos?|sandwicheras?|tostadoras?|cafeteras?|hervidor(es)?|cocedor(es)?|robots? de cocina|licuadoras?|exprimidor(es)?|yogurteras?|envasadoras?|empaquetadoras? (al|de) vacio|gofreras?|creperas?|hornos?|microondas|vaporeras?|basculas? de cocina)\b/],
   ['hogar', 'hogar-limpieza', /\b(mopas?|fregonas?|aspirador(a|as|es)?|robots? aspirador(es)?|plumeros?|limpiacristales|escobas?|limpieza|vaporetas?|recogedor(es)?|cubos? de (la )?basura|papeleras?)\b/],
   ['hogar', 'hogar-clima', /\b(calefactor(es)?|estufas?|radiador(es)?|ventilador(es)?|aire acondicionado|climatizador(es)?|humidificador(es)?|deshumidificador(es)?|difusor(es)?|ambientador(es)?|mantas? (electricas?|termicas?)|bolsas? de agua caliente|calientapies)\b/],
-  ['hogar', 'hogar-bano', /\b(duchas?|alcachofas?|mamparas?|inodoros?|\bwc\b|bano|toallas?|alfombrillas? de bano|dispensador(es)? (automatico )?(de )?(jabon|pasta de dientes|gel|champu)|cepillos? de dientes)\b/],
+  ['hogar', 'hogar-bano', /\b(duchas?|alcachofas?|mamparas?|inodoros?|\bwc\b|bano|toallas?|alfombrillas? de bano|dispensador(es)? (automatico )?(de )?(jabon|pasta de dientes|gel|champu))\b/],
   ['hogar', 'hogar-iluminacion', /\b(lamparas?|bombillas?|tiras? led|luz led|luces led|plafon(es)?|apliques?|flexos?|luz nocturna|luces nocturnas|sensor(es)? de movimiento)\b/],
   ['hogar', 'hogar-cocina', /\b(sarten(es)?|ollas?|cazos?|cuchillos?|tablas? de cortar|menaje|utensilios de cocina|cocina|vasos?|tazas?|termos?|fiambreras?|tuppers?|dispensador(es)?)\b/],
 
@@ -224,7 +235,7 @@ const REGLAS_NOMBRE: Regla[] = [
   // Electrónica general
   ['electronica', 'electronica-movil', /\b(cargador(es)?|cables? (usb|de carga|lightning|tipo c)|fundas? (de|para) (movil|iphone|samsung)|protector(es)? de pantalla|soportes? (de|para) (movil|telefono|tablet)|magsafe|(para|de|del|con) (el |tu )?movil|smartphone)\b/],
   ['electronica', 'electronica-informatica', /\b(teclados?|raton|ratones|router(s|es)?|repetidor(es)?|wifi|hub usb|pendrives?|discos? duros?|tarjetas? (sd|de memoria)|ordenador(es)?|webcams?|monitor(es)?|impresoras?|alfombrillas? de raton)\b/],
-  ['electronica', 'electronica-gadgets', /\b(camaras?|gps|walkies?|radios?|mp3|enchufes? inteligentes?|tomas? de corriente|regletas?|localizador(es)?|bluetooth|usb|electronic\w*)\b/],
+  ['electronica', 'electronica-gadgets', /\b(despertador(es)?|timbres?|camaras?|gps|walkies?|radios?|mp3|enchufes? inteligentes?|tomas? de corriente|regletas?|localizador(es)?|bluetooth|usb|electronic\w*)\b/],
 
   // Papelería y manualidades
   ['papeleria', null, /\b(rotulador(es)?|marcador(es)?|boligrafos?|lapices|lapiz|cuadernos?|libretas?|agendas?|pegatinas?|manualidades|acuarelas?|pinturas? acrilicas?|papeleria|oficina|grapadoras?|calculadoras?|pizarras?)\b/],
@@ -280,7 +291,7 @@ export interface Clasificacion {
 export function clasificar(nombre: string, categoriaProveedor?: string | null): Clasificacion {
   const n = normalizar(nombre ?? '');
   const prov = categoriaProveedor ? PROVEEDOR.find(([re]) => re.test(normalizar(categoriaProveedor))) : undefined;
-  const regla = REGLAS_NOMBRE.find(([, , re]) => re.test(n));
+  const regla = REGLAS_NOMBRE.find(([, , re, solo]) => (!solo || prov?.[1][0] === solo) && re.test(n));
 
   let categoriaId: string;
   let sub: string | null = null;
@@ -301,7 +312,10 @@ export function clasificar(nombre: string, categoriaProveedor?: string | null): 
   if (!sub) sub = SUB_POR_DEFECTO[categoriaId] ?? null;
 
   // Cualquier desacuerdo con la categoría del proveedor (category_id de Dropea) queda para revisar
-  const dudosa = categoriaId === 'otros' || (!!prov && !prov[1].includes(categoriaId));
+  // y también si la decide solo el proveedor y su categoría vale para varias nuestras
+  // ("Salud y cuidado personal": ¿Salud o Belleza?)
+  const dudosa =
+    categoriaId === 'otros' || (!!prov && !prov[1].includes(categoriaId)) || (origen === 'proveedor' && !!prov && prov[1].length > 1);
   return { categoriaId, subcategoriaId: sub, dudosa, origen };
 }
 

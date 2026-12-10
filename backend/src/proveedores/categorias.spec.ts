@@ -114,6 +114,35 @@ describe('clasificación con palabras completas (fallos de la auditoría)', () =
     expect(sub('Vibrador succionador de clítoris')).toBe('salud-masaje');
   });
 
+  it('láser, control remoto o mando a distancia solo hacen juguete si Dropea dice Juguetes', () => {
+    expect(cat('Soporte de móvil de coche con mando a distancia', 'Coche y moto')).toBe('coche');
+    expect(cat('Cargador de coche con control remoto', 'Coche y moto')).toBe('coche');
+    expect(cat('Parasol coche láser', 'Coche y moto')).toBe('coche');
+    expect(sub('Coche Controlado por Laser', 'Juguetes y juegos')).toBe('juguetes-drones');
+  });
+
+  it('corrector postural a Salud; corrector de ojeras a Maquillaje', () => {
+    expect(sub('Corrector Postural Ajustable', 'Salud y cuidado personal')).toBe('salud-masaje');
+    expect(sub('Corrector de ojeras líquido', 'Belleza')).toBe('belleza-maquillaje');
+  });
+
+  it('cepillos de dientes a Belleza (higiene bucal); despertador y timbre a Gadgets', () => {
+    expect(sub('Set de cepillos de dientes SC-208', 'Salud y cuidado personal')).toBe('belleza-bucal');
+    expect(sub('Despertador Inteligente', 'Electrónica')).toBe('electronica-gadgets');
+    expect(sub('Timbre inteligente', 'Electrónica')).toBe('electronica-gadgets');
+  });
+
+  it('Salud o Belleza: si solo lo decide "Salud y cuidado personal", queda dudosa', () => {
+    expect(clasificar('Artículo multiuso', 'Salud y cuidado personal')).toMatchObject({ categoriaId: 'belleza', dudosa: true });
+    expect(clasificar('Masajeador cervical', 'Salud y cuidado personal').dudosa).toBe(false);
+    expect(clasificar('Masajeador cervical', 'Belleza').dudosa).toBe(true);
+  });
+
+  it('"para adultos" suelto no basta', () => {
+    expect(cat('Puzzle 1000 piezas para adultos', 'Juguetes y juegos')).toBe('juguetes');
+    expect(sub('Masajeador íntimo para adultos')).toBe('salud-masaje');
+  });
+
   it('traducirCategoria (compatibilidad) da la principal', () => {
     expect(traducirCategoria('Hogar y cocina', 'Sartén antiadherente 28 cm')).toBe('hogar');
   });

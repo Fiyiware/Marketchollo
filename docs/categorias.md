@@ -6,14 +6,15 @@ Las filas de `Categoria` (las subcategorías llevan `padreId`) las crea `asegura
 ## Clasificación automática (`clasificar`)
 1. Reglas por el **nombre** del producto, con **palabras completas** (`\b`, sobre el texto sin tildes) y en orden de prioridad. Nunca trozos de palabra como `electr`, `casa`, `salud`, `zapat`, `juego` o `solar`.
    - Plurales: `destornillador(es)?`, `rotulador(es)?`, `auricular(es)?`… (no `destornilladores?`, que no coge el singular).
-   - Coches de juguete (Coche Stunt, Coche Aire, por gestos, teledirigidos) → Juguetes; las consolas retro → Juguetes › Consolas.
+   - Coches de juguete (Coche Stunt, Coche Aire, por gestos, teledirigidos) → Juguetes; las consolas retro → Juguetes › Consolas. «Láser», «control remoto» o «mando a distancia» solo cuentan si Dropea dice Juguetes (un soporte o cargador de coche con mando sigue en Coche y moto).
+   - «Corrector postural» → Salud (antes que el «corrector» de Maquillaje). Cepillos de dientes, irrigadores y blanqueamiento → Belleza › Higiene bucal. Despertadores y timbres → Electrónica › Gadgets.
    - «Gatito» (rizador modelo Gatito) no es Mascotas; «inteligente» sola no es Electrónica (cubos de basura, dispensadores); brochas de maquillaje → Belleza, brochas y rodillos de pintar → Bricolaje.
-   - Para adultos (`RE_ADULTOS`) → Salud › Masaje y relajación, y además «para revisar».
+   - Para adultos (`RE_ADULTOS`) → Salud › Masaje y relajación, y además «para revisar». «Para adultos» suelto no basta: tiene que ir con una palabra del ámbito íntimo (puzzles y juegos de mesa para adultos siguen en Juguetes).
 2. Si ninguna regla coincide, la **categoría del proveedor**. Dropea manda `category_id` y el nombre sale de `/dropshipper/products/categories` (con una tabla fija de respaldo, `CATEGORIAS_DROPEA`).
 3. Si tampoco hay nada, «Otros chollos».
 
-Es **dudosa** (para revisar en /admin) si la categoría que sale **no es la que corresponde al `category_id` de Dropea** (cualquier desacuerdo), o si acaba en «Otros». Así todo lo incierto queda para revisar.
-Con el CSV de la auditoría coincide en el 93 % de las categorías (1.507 de 1.622, 171 dudosas); las diferencias son casos discutibles: consolas en Juguetes, farolillos de camping en Deporte…
+Es **dudosa** (para revisar en /admin) si la categoría que sale **no es la que corresponde al `category_id` de Dropea** (cualquier desacuerdo), o si acaba en «Otros». También si la decide solo la categoría del proveedor y esta vale para varias nuestras («Salud y cuidado personal»: ¿Salud o Belleza?). Así todo lo incierto queda para revisar.
+Con el CSV de la auditoría coincide en el 93 % de las categorías (1.512 de 1.622, 235 dudosas); las diferencias son casos discutibles: consolas en Juguetes, farolillos de camping en Deporte…
 
 La que se aplica es esta **automática**. Para aplicarla sin sincronizar: /admin → «Recalcular categorías». El `category_id` de Dropea se rellena en la siguiente sincronización (la programada cada 4 h).
 
