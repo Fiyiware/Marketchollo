@@ -1,0 +1,218 @@
+// Sincronización de catálogo, precios y stock con los proveedores.
+//
+// Cada pasada recorre el catálogo del proveedor, pone precio con la regla de
+// margen (catalogo/precios.ts) y guarda. Lo que el proveedor ya no trae se
+// desactiva, pero solo si la pasada terminó entera: una caída a medias no
+// puede vaciar la tienda.
+//
+// Frecuencias (según los límites de cada API):
+//  - Dropea: cada 4 horas (60 peticiones/minuto; el catálogo son ~42).
+//  - BigBuy: una vez al día (10 listados masivos por hora).
+// Se pueden cambiar con SINCRONIZACION_DROPEA_CRON y SINCRONIZACION_BIGBUY_CRON.
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { AjustesService } from '../common/ajustes.service';
+import { margenAplicable, precioDeProducto } from '../catalogo/precios';
+import { PrismaService } from '../prisma/prisma.service';
+import { AdaptadorProveedor, IdProveedor } from '../proveedores/adaptador';
+import { CATEGORIAS } from '../proveedores/categorias';
+import { ProveedoresService } from '../proveedores/proveedores.service';
+
+export interface ResumenSincronizacion {
+  proveedor: IdProveedor;
+  modo: 'api' | 'ejemplo';
+  vistos: number;
+  creados: number;
+  actualizados: number;
+  desactivados: number;
+  error?: string;
+}
+
+@Injectable()
+export class SincronizacionService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(SincronizacionService.name);
+  private readonly enCurso = new Set<string>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly proveedores: ProveedoresService,
+    private readonly ajustes: AjustesService,
+  ) {}
+
+  /** Con la base vacía (primer arranque, local) se carga el catálogo ya. */
+  async onApplicationBootstrap() {
+    if (process.env.SINCRONIZAR_AL_ARRANCAR === 'false') return;
+    await this.asegurarBase();
+    const hay = await this.prisma.producto.count();
+    if (hay === 0) {
+      this.logger.log('Catálogo vacío: primera sincronización');
+      void this.sincronizarTodos();
+    }
+  }
+
+  /** Categorías y proveedores: filas fijas que el resto da por existentes. */
+  async asegurarBase() {
+    for (const [orden, c] of CATEGORIAS.entries()) {
+      await this.prisma.categoria.upsert({
+        where: { id: c.id },
+        update: { nombre: c.nombre, color: c.color, orden },
+        create: { id: c.id, nombre: c.nombre, color: c.color, orden },
+      });
+    }
+    for (const a of this.proveedores.todos()) {
+      await this.prisma.proveedor.upsert({
+        where: { id: a.id },
+        update: {},
+        create: { id: a.id, nombre: a.nombre, ...a.envioPorDefecto },
+      });
+    }
+  }
+
+  @Cron(process.env.SINCRONIZACION_DROPEA_CRON || '0 15 */4 * * *', { name: 'sync-dropea' })
+  cronDropea() {
+    return this.sincronizar('dropea');
+  }
+
+  @Cron(process.env.SINCRONIZACION_BIGBUY_CRON || '0 30 5 * * *', { name: 'sync-bigbuy' })
+  cronBigBuy() {
+    return this.sincronizar('bigbuy');
+  }
+
+  async sincronizarTodos(): Promise<ResumenSincronizacion[]> {
+    const salida: ResumenSincronizacion[] = [];
+    for (const a of this.proveedores.todos()) salida.push(await this.sincronizar(a.id));
+    return salida;
+  }
+
+  async sincronizar(id: IdProveedor): Promise<ResumenSincronizacion> {
+    const adaptador = this.proveedores.de(id);
+    const resumen: ResumenSincronizacion = {
+      proveedor: id,
+      modo: adaptador.modo,
+      vistos: 0,
+      creados: 0,
+      actualizados: 0,
+      desactivados: 0,
+    };
+    if (this.enCurso.has(id)) {
+      return { ...resumen, error: 'Ya hay una sincronización en curso de este proveedor.' };
+    }
+    const proveedor = await this.prisma.proveedor.findUnique({ where: { id } });
+    if (proveedor && !proveedor.activo) return { ...resumen, error: 'Proveedor desactivado.' };
+
+    this.enCurso.add(id);
+    const registro = await this.prisma.sincronizacion.create({ data: { proveedorId: id, modo: adaptador.modo } });
+    const inicio = registro.inicio;
+    try {
+      await this.recorrer(adaptador, proveedor?.margenPct ?? null, resumen);
+      // Pasada completa: lo que no se ha visto ya no está en el proveedor.
+      const fuera = await this.prisma.producto.updateMany({
+        where: { proveedorId: id, activo: true, vistoEn: { lt: inicio } },
+        data: { activo: false },
+      });
+      resumen.desactivados = fuera.count;
+      await this.prisma.proveedor.update({ where: { id }, data: { ultimaSincronizacion: new Date() } });
+    } catch (e) {
+      resumen.error = (e as Error).message;
+      this.logger.error(`Sincronización de ${id} fallida: ${resumen.error}`);
+    } finally {
+      this.enCurso.delete(id);
+      await this.prisma.sincronizacion.update({
+        where: { id: registro.id },
+        data: {
+          vistos: resumen.vistos,
+          creados: resumen.creados,
+          actualizados: resumen.actualizados,
+          desactivados: resumen.desactivados,
+          error: resumen.error ?? null,
+          fin: new Date(),
+        },
+      });
+    }
+    this.logger.log(
+      `Sincronizado ${id} (${resumen.modo}): ${resumen.vistos} vistos, ${resumen.creados} nuevos, ` +
+        `${resumen.actualizados} actualizados, ${resumen.desactivados} desactivados`,
+    );
+    return resumen;
+  }
+
+  private async recorrer(a: AdaptadorProveedor, margenProveedor: number | null, r: ResumenSincronizacion) {
+    const ajustes = await this.ajustes.leer();
+    const gruposVistos = new Set<string>();
+    const ahora = new Date();
+
+    for await (const pagina of a.catalogo()) {
+      for (const p of pagina) {
+        r.vistos++;
+        const existente = await this.prisma.producto.findUnique({
+          where: { proveedorId_refProveedor: { proveedorId: a.id, refProveedor: p.refProveedor } },
+          select: { id: true, margenPct: true },
+        });
+        const regla = {
+          margenPct: margenAplicable(ajustes.margenPct, margenProveedor, existente?.margenPct),
+          margenMinCent: ajustes.margenMinCent,
+          terminacionCent: ajustes.terminacionCent,
+        };
+        const { pvpCent, descuentoPct } = precioDeProducto(p.costeCent, p.pvrCent, regla);
+        const principal = p.grupo ? !gruposVistos.has(p.grupo) : true;
+        if (p.grupo) gruposVistos.add(p.grupo);
+
+        const datos = {
+          subproveedor: p.subproveedor ?? null,
+          grupo: p.grupo ?? null,
+          principal,
+          opcion: p.opcion ?? null,
+          categoriaId: p.categoriaId,
+          nombre: p.nombre,
+          descripcion: p.descripcion ?? '',
+          imagenes: p.imagenes,
+          ean: p.ean ?? null,
+          costeCent: p.costeCent,
+          pvrCent: p.pvrCent ?? null,
+          pvpCent,
+          descuentoPct,
+          stock: Math.max(0, p.stock),
+          pesoGramos: p.pesoGramos ?? 500,
+          plazoMinDias: p.plazoMinDias ?? 1,
+          plazoMaxDias: p.plazoMaxDias ?? 3,
+          activo: true,
+          vistoEn: ahora,
+          ...(p.valoracion !== undefined ? { valoracion: p.valoracion } : {}),
+          ...(p.opiniones !== undefined ? { opiniones: p.opiniones } : {}),
+        };
+        if (existente) {
+          await this.prisma.producto.update({ where: { id: existente.id }, data: datos });
+          r.actualizados++;
+        } else {
+          await this.prisma.producto.create({
+            data: { ...datos, proveedorId: a.id, refProveedor: p.refProveedor },
+          });
+          r.creados++;
+        }
+      }
+    }
+  }
+
+  /**
+   * Vuelve a poner precio a todo con los ajustes actuales, sin llamar a los
+   * proveedores. Se usa al cambiar el margen desde el panel.
+   */
+  async recalcularPrecios(): Promise<number> {
+    const ajustes = await this.ajustes.leer();
+    const proveedores = new Map(
+      (await this.prisma.proveedor.findMany()).map((p) => [p.id, p.margenPct]),
+    );
+    const productos = await this.prisma.producto.findMany({
+      select: { id: true, costeCent: true, pvrCent: true, margenPct: true, proveedorId: true },
+    });
+    for (const p of productos) {
+      const precio = precioDeProducto(p.costeCent, p.pvrCent, {
+        margenPct: margenAplicable(ajustes.margenPct, proveedores.get(p.proveedorId), p.margenPct),
+        margenMinCent: ajustes.margenMinCent,
+        terminacionCent: ajustes.terminacionCent,
+      });
+      await this.prisma.producto.update({ where: { id: p.id }, data: precio });
+    }
+    return productos.length;
+  }
+}

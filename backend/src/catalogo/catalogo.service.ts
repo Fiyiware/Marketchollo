@@ -1,0 +1,132 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { AjustesService } from '../common/ajustes.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { FichaPublica, productoPublico, ProductoPublico } from './vista';
+
+export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion';
+
+export interface FiltroProductos {
+  categoria?: string;
+  q?: string;
+  maxCent?: number;
+  orden?: Orden;
+  pagina?: number;
+  porPagina?: number;
+}
+
+const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> = {
+  relevancia: [{ ventas: 'desc' }, { opiniones: 'desc' }],
+  precio_asc: [{ pvpCent: 'asc' }],
+  precio_desc: [{ pvpCent: 'desc' }],
+  descuento: [{ descuentoPct: 'desc' }],
+  valoracion: [{ valoracion: 'desc' }, { opiniones: 'desc' }],
+};
+
+@Injectable()
+export class CatalogoService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ajustes: AjustesService,
+  ) {}
+
+  /** Datos de la tienda que enseña la app: envíos de cada proveedor y plazo de devolución. */
+  async tienda() {
+    const [ajustes, proveedores] = await Promise.all([
+      this.ajustes.leer(),
+      this.prisma.proveedor.findMany({ where: { activo: true }, orderBy: { envioGratisDesdeCent: 'asc' } }),
+    ]);
+    return {
+      plazoDevolucionDias: ajustes.plazoDevolucionDias,
+      envios: proveedores.map((p) => ({
+        nombre: p.nombre,
+        envioCent: p.envioCent,
+        envioGratisDesdeCent: p.envioGratisDesdeCent,
+      })),
+    };
+  }
+
+  async categorias() {
+    const [categorias, cuentas] = await Promise.all([
+      this.prisma.categoria.findMany({ orderBy: { orden: 'asc' } }),
+      this.prisma.producto.groupBy({
+        by: ['categoriaId'],
+        where: { activo: true, principal: true },
+        _count: { _all: true },
+      }),
+    ]);
+    const n = new Map(cuentas.map((c) => [c.categoriaId, c._count._all]));
+    return categorias
+      .map((c) => ({ id: c.id, nombre: c.nombre, color: c.color, productos: n.get(c.id) ?? 0 }))
+      .filter((c) => c.productos > 0);
+  }
+
+  async listar(f: FiltroProductos): Promise<{ productos: ProductoPublico[]; total: number; pagina: number }> {
+    const porPagina = Math.min(Math.max(f.porPagina ?? 24, 1), 60);
+    const pagina = Math.max(f.pagina ?? 1, 1);
+    const where: Prisma.ProductoWhereInput = {
+      activo: true,
+      principal: true,
+      stock: { gt: 0 },
+      ...(f.categoria ? { categoriaId: f.categoria } : {}),
+      ...(f.maxCent ? { pvpCent: { lte: f.maxCent } } : {}),
+      ...(f.q?.trim()
+        ? {
+            OR: [
+              { nombre: { contains: f.q.trim(), mode: 'insensitive' } },
+              { categoria: { nombre: { contains: f.q.trim(), mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
+    const [filas, total] = await Promise.all([
+      this.prisma.producto.findMany({
+        where,
+        include: { categoria: true },
+        orderBy: [...ORDENES[f.orden ?? 'relevancia'], { id: 'asc' }],
+        skip: (pagina - 1) * porPagina,
+        take: porPagina,
+      }),
+      this.prisma.producto.count({ where }),
+    ]);
+    return { productos: filas.map(productoPublico), total, pagina };
+  }
+
+  /** Portada: chollos del día (más descuento) y lo más vendido. */
+  async portada() {
+    const [chollos, masVendidos, categorias] = await Promise.all([
+      this.listar({ orden: 'descuento', porPagina: 12 }),
+      this.listar({ orden: 'relevancia', porPagina: 12 }),
+      this.categorias(),
+    ]);
+    return { chollos: chollos.productos, masVendidos: masVendidos.productos, categorias };
+  }
+
+  async ficha(id: string): Promise<FichaPublica> {
+    const p = await this.prisma.producto.findUnique({ where: { id }, include: { categoria: true, proveedor: true } });
+    if (!p) throw new NotFoundException('Este producto ya no está disponible.');
+    const hermanas = p.grupo
+      ? await this.prisma.producto.findMany({
+          where: { grupo: p.grupo, activo: true },
+          orderBy: { createdAt: 'asc' },
+        })
+      : [p];
+    return {
+      ...productoPublico(p),
+      descripcion: p.descripcion,
+      imagenes: p.imagenes,
+      opcion: p.opcion,
+      envio: {
+        nombre: p.proveedor.nombre,
+        envioCent: p.proveedor.envioCent,
+        envioGratisDesdeCent: p.proveedor.envioGratisDesdeCent,
+      },
+      opciones: hermanas.map((h) => ({
+        id: h.id,
+        opcion: h.opcion,
+        precioCent: h.pvpCent,
+        disponible: h.stock > 0,
+      })),
+    };
+  }
+}

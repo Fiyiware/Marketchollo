@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Marketchollo",
+    "slug": "marketchollo",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "marketchollo",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.marketchollo.app",
+      "supportsTablet": true,
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.marketchollo.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#141414",
+        "foregroundImage": "./assets/images/icon-foreground.png"
+      }
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/favicon.png",
+      "name": "Marketchollo",
+      "shortName": "Marketchollo",
+      "lang": "es",
+      "themeColor": "#141414"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#141414",
+          "image": "./assets/images/icon-foreground.png",
+          "imageWidth": 160
+        }
+      ],
+      "expo-font",
+      "expo-web-browser"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

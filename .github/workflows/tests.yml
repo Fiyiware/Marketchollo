@@ -1,0 +1,53 @@
+name: Tests
+
+# En cada pull request y al llegar a main. Un push nuevo al mismo PR cancela
+# la tanda anterior (los minutos de GitHub Actions son limitados).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (tests y compilación)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # El cliente de Prisma es código generado: sin esto los tipos no existen.
+      - run: npx prisma generate
+      - name: Tests (precios, carrito, reparto por proveedor, firmas)
+        run: npm test
+      - name: Compilación
+        run: npm run build
+
+  movil:
+    name: App (tipos y export web)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: movil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: movil/package-lock.json
+      - run: npm ci
+      - name: Tipos
+        run: npx tsc --noEmit
+      - name: Export web
+        run: npx expo export --platform web --output-dir dist

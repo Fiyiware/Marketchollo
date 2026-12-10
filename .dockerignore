@@ -1,0 +1,13 @@
+# No meter en la imagen: dependencias locales, builds, secretos y documentación
+**/node_modules
+backend/dist
+movil/dist
+movil/.expo
+**/.env
+**/.env.*
+!backend/.env.example
+.git
+.github
+docs
+assets
+*.md

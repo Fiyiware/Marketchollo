@@ -1,0 +1,234 @@
+// Marketchollo — esquema de datos (PostgreSQL).
+//
+// Reglas de la casa:
+//  - El dinero va SIEMPRE en céntimos y en enteros (Int). Nada de Float para
+//    euros: 0,1 + 0,2 no da 0,3 y aquí se reparten márgenes.
+//  - Los estados son String y no enum de Prisma: así añadir uno nuevo es una
+//    línea de código y no una migración. Las transiciones válidas se validan
+//    en el dominio (pedidos/estados.ts).
+//  - Coste = lo que nos cobra el proveedor, SIN IVA. PVP = lo que paga el
+//    cliente, CON IVA. El coste nunca sale por la API pública.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Usuario {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  nombre       String
+  telefono     String?
+  // 'cliente' | 'admin'
+  rol          String   @default("cliente")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  pedidos Pedido[]
+}
+
+// Categorías propias de la tienda. Las de cada proveedor se traducen a estas
+// en el adaptador (proveedores/categorias.ts), para que el cliente vea un
+// árbol único aunque el producto venga de Dropea o de BigBuy.
+model Categoria {
+  id     String @id // slug: 'electronica', 'hogar'...
+  nombre String
+  // Color de fondo de la tarjeta de la categoría (del prototipo)
+  color  String @default("#f4f3ee")
+  orden  Int    @default(0)
+
+  productos Producto[]
+}
+
+model Proveedor {
+  id                    String    @id // 'dropea' | 'bigbuy'
+  nombre                String
+  activo                Boolean   @default(true)
+  // Margen propio de este proveedor; si es null se usa el general (Ajustes)
+  margenPct             Float?
+  // Envío que se le cobra al cliente por la parte del carrito de este
+  // proveedor, y desde cuánto es gratis. Cada proveedor tiene los suyos: un
+  // pedido mixto paga "Envío Dropea" y "Envío BigBuy" por separado.
+  envioCent             Int       @default(399)
+  envioGratisDesdeCent  Int       @default(2900)
+  ultimaSincronizacion  DateTime?
+
+  productos     Producto[]
+  subpedidos    SubPedido[]
+  sincronizaciones Sincronizacion[]
+}
+
+// Un producto de la tienda = una variante concreta de un proveedor (lo que se
+// pide al proveedor es siempre la variante: `variant_id` en Dropea, SKU en
+// BigBuy). Las variantes de un mismo producto se agrupan con `grupo` para
+// enseñarlas juntas en la ficha (color, talla...).
+model Producto {
+  id              String   @id @default(uuid())
+  proveedorId     String
+  proveedor       Proveedor @relation(fields: [proveedorId], references: [id])
+  // Referencia de la variante en el proveedor (variant_id de Dropea, SKU de BigBuy)
+  refProveedor    String
+  // En Dropea, cada producto tiene un proveedor interno (owner). Un pedido a
+  // Dropea NO puede mezclar owners: se usa para partir el sub-pedido.
+  subproveedor    String?
+  grupo           String?
+  // La variante que representa al grupo en los listados (una tarjeta por producto)
+  principal       Boolean  @default(true)
+  opcion          String? // "Rojo", "Talla M"...
+  categoriaId     String
+  categoria       Categoria @relation(fields: [categoriaId], references: [id])
+  nombre          String
+  descripcion     String   @default("")
+  imagenes        String[]
+  ean             String?
+
+  costeCent       Int      // coste del proveedor, sin IVA
+  pvrCent         Int?     // precio de venta recomendado del proveedor (con IVA)
+  pvpCent         Int      // nuestro precio de venta, con IVA
+  // Descuento frente al PVR, en % (0 si no hay tachado). Guardado para ordenar
+  descuentoPct    Int      @default(0)
+  // Margen fijado a mano para este producto (anula el de proveedor y el general)
+  margenPct       Float?
+  stock           Int      @default(0)
+  pesoGramos      Int      @default(500)
+  plazoMinDias    Int      @default(1)
+  plazoMaxDias    Int      @default(3)
+  valoracion      Float?
+  opiniones       Int      @default(0)
+  ventas          Int      @default(0)
+  activo          Boolean  @default(true)
+  // Momento en que la sincronización lo vio por última vez en el proveedor
+  vistoEn         DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  lineas LineaPedido[]
+
+  @@unique([proveedorId, refProveedor])
+  @@index([categoriaId, activo, principal])
+  @@index([grupo])
+}
+
+// Ajustes de negocio editables desde el panel (una sola fila, id = 1).
+model Ajustes {
+  id                   Int     @id @default(1)
+  // Margen sobre el coste con IVA: 0.35 = 35 %
+  margenPct            Float   @default(0.35)
+  // Beneficio mínimo por unidad, para que lo barato no salga casi gratis
+  margenMinCent        Int     @default(150)
+  // Terminación del precio: 90 → 14,90 €; 99 → 14,99 €
+  terminacionCent      Int     @default(90)
+  // Días para devolver un pedido desde que se recibe (14 = mínimo legal)
+  plazoDevolucionDias  Int     @default(14)
+  // false mientras el fundador no sea autónomo: el IVA del proveedor es coste
+  ivaDeducible         Boolean @default(false)
+  updatedAt            DateTime @updatedAt
+}
+
+model Pedido {
+  id            String   @id @default(uuid())
+  // Número legible para el cliente: MC-000123
+  numero        Int      @unique @default(autoincrement())
+  usuarioId     String?
+  usuario       Usuario? @relation(fields: [usuarioId], references: [id])
+  email         String
+  // 'pendiente_pago' | 'pagado' | 'en_preparacion' | 'enviado' | 'entregado' | 'cancelado' | 'incidencia'
+  estado        String   @default("pendiente_pago")
+  subtotalCent  Int
+  envioCent     Int      // suma de los envíos de cada proveedor
+  // Desglose: [{ proveedorId, nombre, envioCent, ajusteMargenCent }]
+  envios        Json     @default("[]")
+  totalCent     Int
+  // Dirección de envío (copiada: si el cliente la cambia luego, el pedido no)
+  nombre        String
+  apellidos     String
+  telefono      String
+  direccion     String
+  ciudad        String
+  provincia     String
+  codigoPostal  String
+  pais          String   @default("ES")
+  stripeSesionId String? @unique
+  pagadoEn      DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  subpedidos SubPedido[]
+
+  @@index([usuarioId])
+}
+
+// La parte de un pedido que sirve UN proveedor (y en Dropea, un solo owner).
+// Cada una con su envío, su referencia en el proveedor y su seguimiento. Para
+// el cliente sigue siendo un solo pedido y un solo pago.
+model SubPedido {
+  id              String   @id @default(uuid())
+  pedidoId        String
+  pedido          Pedido   @relation(fields: [pedidoId], references: [id])
+  proveedorId     String
+  proveedor       Proveedor @relation(fields: [proveedorId], references: [id])
+  subproveedor    String?
+  // 'pendiente' | 'enviado_a_proveedor' | 'confirmado' | 'en_transito' | 'entregado' | 'cancelado' | 'error'
+  estado          String   @default("pendiente")
+  // Clave de idempotencia con la que se crea en el proveedor: reintentar con
+  // la misma no duplica el pedido.
+  claveIdempotencia String @unique @default(uuid())
+  refProveedor    String?  // id del pedido en el proveedor
+  estadoProveedor String?  // estado tal cual lo da el proveedor
+  costeProductosCent Int
+  // Lo que estimamos que nos cobra de envío (tabla propia); el real llega después
+  costeEnvioEstimadoCent Int
+  costeRealCent   Int?
+  seguimiento     String?
+  urlSeguimiento  String?
+  error           String?
+  intentos        Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  lineas LineaPedido[]
+
+  @@index([estado])
+}
+
+model LineaPedido {
+  id              String    @id @default(uuid())
+  subPedidoId     String
+  subPedido       SubPedido @relation(fields: [subPedidoId], references: [id])
+  productoId      String
+  producto        Producto  @relation(fields: [productoId], references: [id])
+  // Copias del momento de la compra
+  nombre          String
+  opcion          String?
+  cantidad        Int
+  precioUnidadCent Int  // PVP con IVA
+  costeUnidadCent  Int  // coste sin IVA
+}
+
+// Registro de cada pasada de sincronización (para el panel y para alertas).
+model Sincronizacion {
+  id            String    @id @default(uuid())
+  proveedorId   String
+  proveedor     Proveedor @relation(fields: [proveedorId], references: [id])
+  inicio        DateTime  @default(now())
+  fin           DateTime?
+  modo          String    // 'ejemplo' | 'api'
+  vistos        Int       @default(0)
+  creados       Int       @default(0)
+  actualizados  Int       @default(0)
+  desactivados  Int       @default(0)
+  error         String?
+}
+
+// Avisos de proveedores ya procesados (webhooks): el mismo evento llega varias
+// veces y solo debe contar una.
+model EventoWebhook {
+  id         String   @id // X-Dropea-Event-Id, id del evento de Stripe...
+  origen     String
+  createdAt  DateTime @default(now())
+}
