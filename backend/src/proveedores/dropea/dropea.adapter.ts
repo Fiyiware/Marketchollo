@@ -17,6 +17,7 @@
 //    máximo 10 productos. El reparto se hace antes, en pedidos/reparto.ts.
 //  - Hace falta un `store_id` de una tienda GENERIC verificada por DNS.
 //  - Los prepagados (STRIPE/PAID) tiran del monedero: tiene que haber saldo.
+import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import {
   AdaptadorProveedor,
@@ -74,6 +75,30 @@ interface PedidoDropea {
   tracking_number?: string;
   tracking_url?: string;
   expenses_breakdown?: { total_expenses?: number | string };
+}
+
+/**
+ * Dropea envuelve sus respuestas: `{ data: { id, status, … } }`. Se acepta
+ * también el pedido sin envolver o dentro de `order`/`result`. Sin id, error:
+ * nunca se guarda "undefined" como referencia (pasó en producción).
+ */
+export function pedidoDeRespuesta(respuesta: unknown, contexto: string): PedidoDropea {
+  const r = (respuesta ?? {}) as Record<string, unknown>;
+  for (const c of [r.data, (r.data as Record<string, unknown> | undefined)?.order, r.order, r.result, r]) {
+    const id = (c as { id?: unknown } | undefined)?.id;
+    if (c && typeof c === 'object' && id !== undefined && id !== null && id !== '') return c as PedidoDropea;
+  }
+  throw new Error(`Dropea: la respuesta de ${contexto} no trae id de pedido ({${Object.keys(r).join(', ')}})`);
+}
+
+/**
+ * Idempotency-Key de /confirm y /cancel (Dropea la exige): fija para cada
+ * pedido y acción, así un reintento no repite la operación. En forma de UUID
+ * por si Dropea exige ese formato.
+ */
+export function claveDeAccion(accion: 'confirm' | 'cancel', ref: string): string {
+  const h = createHash('sha256').update(`marketchollo:${accion}:${ref}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 /** Euros (número o texto) a céntimos. */
@@ -408,12 +433,13 @@ export class DropeaAdapter implements AdaptadorProveedor {
     };
     let pedido: PedidoDropea;
     try {
-      pedido = await this.pedir<PedidoDropea>('/dropshipper/orders', {
+      const respuesta = await this.pedir<unknown>('/dropshipper/orders', {
         metodo: 'POST',
         cuerpo,
         cabeceras: { 'Idempotency-Key': b.claveIdempotencia },
         timeoutMs: 20_000,
       });
+      pedido = pedidoDeRespuesta(respuesta, 'crear pedido');
     } catch (e) {
       // 504: Dropea sigue creándolo por detrás. Se consulta la operación con
       // la misma clave (operation_id = Idempotency-Key).
@@ -434,11 +460,17 @@ export class DropeaAdapter implements AdaptadorProveedor {
     for (let i = 0; i < 6; i++) {
       await esperar(5_000);
       // VERIFICAR la forma de la respuesta de /operations.
-      const op = await this.pedir<{ status?: string; result?: PedidoDropea; order?: PedidoDropea }>(
+      const respuesta = await this.pedir<{ status?: string; data?: { status?: string } }>(
         `/dropshipper/operations/${encodeURIComponent(operacion)}`,
       );
-      const pedido = op.result ?? op.order;
-      if (pedido?.id !== undefined) return pedido;
+      const op = { ...respuesta, ...(respuesta?.data ?? {}) } as { status?: string; result?: unknown; order?: unknown };
+      for (const c of [op.result, op.order]) {
+        try {
+          return pedidoDeRespuesta(c, 'la operación');
+        } catch {
+          /* aún no está */
+        }
+      }
       if (op.status && /fail|error/i.test(op.status)) throw new Error(`Dropea: operación ${operacion} fallida`);
     }
     throw new Error(`Dropea: la operación ${operacion} no terminó a tiempo; se reintentará`);
@@ -446,12 +478,16 @@ export class DropeaAdapter implements AdaptadorProveedor {
 
   async confirmarPedido(ref: string): Promise<void> {
     if (this.modo === 'ejemplo') return;
-    await this.pedir(`/dropshipper/orders/${encodeURIComponent(ref)}/confirm`, { metodo: 'POST' });
+    if (!ref || ref === 'undefined') throw new Error('Dropea: no se puede confirmar un pedido sin referencia');
+    await this.pedir(`/dropshipper/orders/${encodeURIComponent(ref)}/confirm`, {
+      metodo: 'POST',
+      cabeceras: { 'Idempotency-Key': claveDeAccion('confirm', ref) },
+    });
   }
 
   async estadoPedido(ref: string): Promise<EstadoPedidoProveedor> {
     if (this.modo === 'ejemplo') return estadoSimulado(ref);
-    const p = await this.pedir<PedidoDropea>(`/dropshipper/orders/${encodeURIComponent(ref)}`);
+    const p = pedidoDeRespuesta(await this.pedir<unknown>(`/dropshipper/orders/${encodeURIComponent(ref)}`), 'consultar pedido');
     return {
       estado: estadoDropeaUnificado(p.status, p.sub_status),
       estadoProveedor: [p.status, p.sub_status].filter(Boolean).join('/'),
@@ -464,7 +500,10 @@ export class DropeaAdapter implements AdaptadorProveedor {
   async cancelarPedido(ref: string) {
     if (this.modo === 'ejemplo') return { cancelado: true };
     try {
-      await this.pedir(`/dropshipper/orders/${encodeURIComponent(ref)}/cancel`, { metodo: 'POST' });
+      await this.pedir(`/dropshipper/orders/${encodeURIComponent(ref)}/cancel`, {
+        metodo: 'POST',
+        cabeceras: { 'Idempotency-Key': claveDeAccion('cancel', ref) },
+      });
       return { cancelado: true };
     } catch (e) {
       // Solo se puede cancelar antes de "Preparado".
