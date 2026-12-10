@@ -1,6 +1,7 @@
 import { sinProveedor } from '../common/marca';
 import { admiteReembolso, tarjetaDisponible } from '../pagos/contra-reembolso';
 import { imagenesParaCliente, imagenParaCliente } from '../imagenes/rutas';
+import { imagenesVisibles, imagenPrincipal } from '../imagenes/elegir';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AjustesService } from '../common/ajustes.service';
@@ -22,13 +23,14 @@ export interface FiltroProductos {
 }
 
 const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> = {
-  relevancia: [{ ventas30d: 'desc' }, { ventas: 'desc' }, { opiniones: 'desc' }],
+  // Los que no tienen ninguna foto que se vea, al final (no se ocultan: los revisa el admin)
+  relevancia: [{ conImagen: 'desc' }, { ventas30d: 'desc' }, { ventas: 'desc' }, { opiniones: 'desc' }],
   precio_asc: [{ pvpCent: 'asc' }],
   precio_desc: [{ pvpCent: 'desc' }],
-  descuento: [{ descuentoPct: 'desc' }],
+  descuento: [{ conImagen: 'desc' }, { descuentoPct: 'desc' }],
   valoracion: [{ valoracion: { sort: 'desc', nulls: 'last' } }, { opiniones: 'desc' }],
   // Más vendidos: unidades de los últimos 30 días, y de siempre para desempatar
-  ventas: [{ ventas30d: 'desc' }, { ventas: 'desc' }],
+  ventas: [{ conImagen: 'desc' }, { ventas30d: 'desc' }, { ventas: 'desc' }],
 };
 
 /**
@@ -140,7 +142,8 @@ export class CatalogoService {
       ...publico,
       descripcion: descripcionPlana(bloques),
       descripcionBloques: bloques,
-      imagenes: imagenesParaCliente(p.imagenes),
+      // La galería sin las rotas (y en orden)
+      imagenes: imagenesParaCliente(imagenesVisibles(p)),
       opcion: p.opcion && sinProveedor(p.opcion),
       // Distintivo "Paga al recibir"
       pagoAlRecibir: ajustes.contraReembolso && admiteReembolso(p.proveedorId) && p.pvpCent <= ajustes.reembolsoMaxCent,
@@ -156,7 +159,7 @@ export class CatalogoService {
           precioCent: h.pvpCent,
           antesCent: precioAntes(h.pvpCent, h.pvrCent),
           disponible: h.stock > 0,
-          imagen: imagenParaCliente(h.imagenes[0]),
+          imagen: imagenParaCliente(imagenPrincipal(h), true),
         })),
 
     };

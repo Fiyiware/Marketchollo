@@ -21,7 +21,7 @@ export function TarjetaProducto({ p, ancho }: { p: Producto; ancho?: number }) {
           overflow: 'hidden',
         }}
       >
-        <Arte imagen={p.imagen} color={p.categoria.color} categoriaId={p.categoria.id} descuentoPct={p.descuentoPct} nombre={p.nombre} />
+        <Arte imagen={p.imagen} alternativas={p.alternativas} color={p.categoria.color} categoriaId={p.categoria.id} descuentoPct={p.descuentoPct} nombre={p.nombre} />
         <View style={{ padding: 12, gap: 6 }}>
           {p.masVendido ? <MasVendido pequeno /> : null}
           <Text numberOfLines={2} style={{ fontFamily: font.medio, fontSize: 15, lineHeight: 20, color: colors.tinta, minHeight: 40 }}>

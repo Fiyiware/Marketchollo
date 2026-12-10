@@ -17,6 +17,7 @@ import { descripcionParaGuardar } from '../catalogo/descripcion';
 import { margenAplicable, precioDeProducto } from '../catalogo/precios';
 import { evaluarRentabilidad, ReglasRentabilidad } from '../curacion/rentabilidad';
 import { ImagenesService } from '../imagenes/imagenes.service';
+import { imagenesVisibles } from '../imagenes/elegir';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdaptadorProveedor, IdProveedor } from '../proveedores/adaptador';
 import { CATEGORIAS } from '../proveedores/categorias';
@@ -161,7 +162,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
         r.vistos++;
         const existente = await this.prisma.producto.findUnique({
           where: { proveedorId_refProveedor: { proveedorId: a.id, refProveedor: p.refProveedor } },
-          select: { id: true, margenPct: true, publicarSiempre: true },
+          select: { id: true, margenPct: true, publicarSiempre: true, imagenesRotas: true },
         });
         const regla = {
           margenPct: margenAplicable(ajustes.margenPct, margenProveedor, existente?.margenPct),
@@ -177,6 +178,10 @@ export class SincronizacionService implements OnApplicationBootstrap {
         const principal = p.grupo ? !gruposVistos.has(p.grupo) : true;
         if (p.grupo) gruposVistos.add(p.grupo);
 
+        // Las rotas que ya conocíamos y siguen en la galería (la tarea de
+        // imágenes marca las nuevas); conImagen = le queda alguna que se vea
+        const imagenesRotas = (existente?.imagenesRotas ?? []).filter((u) => p.imagenes.includes(u));
+        const conImagen = imagenesVisibles({ imagenes: p.imagenes, imagenesRotas }).length > 0;
         const datos = {
           subproveedor: p.subproveedor ?? null,
           grupo: p.grupo ?? null,
@@ -187,6 +192,8 @@ export class SincronizacionService implements OnApplicationBootstrap {
           // Sin HTML y sin secciones para vendedores (catalogo/descripcion.ts)
           descripcion: descripcionParaGuardar(p.descripcion ?? '', p.nombre),
           imagenes: p.imagenes,
+          imagenesRotas,
+          conImagen,
           ean: p.ean ?? null,
           costeCent: p.costeCent,
           pvrCent: p.pvrCent ?? null,

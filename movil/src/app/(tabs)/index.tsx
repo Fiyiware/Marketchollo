@@ -110,7 +110,7 @@ export default function Inicio() {
                     accessibilityRole="link"
                     style={{ width: 150, flexGrow: 1, maxWidth: 220, borderRadius: radius.md, borderWidth: 1, borderColor: colors.linea, overflow: 'hidden' }}
                   >
-                    <Arte imagen={null} color={c.color} categoriaId={c.id} nombre={c.nombre} estilo={{ aspectRatio: 4 / 3 }} />
+                    <Arte imagen={null} placeholder="icono" color={c.color} categoriaId={c.id} nombre={c.nombre} estilo={{ aspectRatio: 4 / 3 }} />
                     <View style={{ padding: 10 }}>
                       <Text style={{ fontFamily: font.semi, color: colors.tinta }}>{c.nombre}</Text>
                       <Text style={{ fontFamily: font.texto, fontSize: 13, color: colors.apagado }}>{c.productos} productos</Text>

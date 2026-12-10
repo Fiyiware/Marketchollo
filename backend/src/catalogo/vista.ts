@@ -1,6 +1,7 @@
 // Lo que ve el cliente de un producto. Sin coste, sin proveedor, sin margen:
 // eso no sale nunca de la API pública.
-import { imagenParaCliente } from '../imagenes/rutas';
+import { imagenesVisibles } from '../imagenes/elegir';
+import { imagenesParaCliente, imagenParaCliente } from '../imagenes/rutas';
 import type { Categoria, Producto } from '@prisma/client';
 import type { Bloque } from './descripcion';
 import { sinProveedor } from '../common/marca';
@@ -10,7 +11,10 @@ export interface ProductoPublico {
   id: string;
   nombre: string;
   categoria: { id: string; nombre: string; color: string };
+  // Miniatura de la primera imagen que funciona (null: placeholder de la marca)
   imagen: string | null;
+  // Las siguientes, por si la primera falla en el navegador (máx. 2)
+  alternativas: string[];
   precioCent: number;
   antesCent: number | null;
   descuentoPct: number;
@@ -47,11 +51,13 @@ export interface FichaPublica extends ProductoPublico {
 
 export function productoPublico(p: Producto & { categoria: Categoria }): ProductoPublico {
   const antes = precioAntes(p.pvpCent, p.pvrCent);
+  const visibles = imagenesVisibles(p);
   return {
     id: p.id,
     nombre: sinProveedor(p.nombre),
     categoria: { id: p.categoria.id, nombre: p.categoria.nombre, color: p.categoria.color },
-    imagen: imagenParaCliente(p.imagenes[0]),
+    imagen: imagenParaCliente(visibles[0], true),
+    alternativas: imagenesParaCliente(visibles.slice(1, 3), true),
     precioCent: p.pvpCent,
     antesCent: antes,
     descuentoPct: antes ? p.descuentoPct : 0,

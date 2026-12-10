@@ -15,6 +15,8 @@ export interface MetricasProducto {
   incidencias90d: number;
   unidades90d: number;
   diasSinVender: number;
+  // No le queda ninguna imagen que se vea (Producto.conImagen = false)
+  sinImagen?: boolean;
 }
 
 /** Mínimo de incidencias para que cuente el porcentaje: 1 de 2 vendidas es mala suerte, no un patrón. */
@@ -22,6 +24,8 @@ export const MIN_INCIDENCIAS_PARA_PCT = 2;
 
 export function motivosRevision(m: MetricasProducto, r: ReglasRevision): string[] {
   const motivos: string[] = [];
+  // Primero: en la tienda sale con el dibujo de la marca y al final del listado
+  if (m.sinImagen) motivos.push('Sin foto que se vea');
   if (m.notaMedia !== null && m.resenas >= r.revisarNotaMinResenas && m.notaMedia < r.revisarNotaMax) {
     motivos.push(`Nota ${m.notaMedia.toLocaleString('es-ES')} con ${m.resenas} reseñas`);
   }

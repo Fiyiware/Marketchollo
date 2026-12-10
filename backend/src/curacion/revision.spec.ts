@@ -37,3 +37,12 @@ describe('para revisar', () => {
     expect(motivosRevision({ notaMedia: 1.8, resenas: 5, incidencias90d: 4, unidades90d: 6, diasSinVender: 90 }, r)).toHaveLength(3);
   });
 });
+
+describe('para revisar: sin foto', () => {
+  const reglas = { revisarNotaMax: 3, revisarNotaMinResenas: 3, revisarIncidenciasMin: 3, revisarIncidenciasPct: 0.1, revisarDiasSinVenta: 0 };
+  const base = { notaMedia: null, resenas: 0, incidencias90d: 0, unidades90d: 0, diasSinVender: 0 };
+  it('lo marca (nunca lo oculta ni lo borra)', () => {
+    expect(motivosRevision({ ...base, sinImagen: true }, reglas)).toEqual(['Sin foto que se vea']);
+    expect(motivosRevision(base, reglas)).toEqual([]);
+  });
+});

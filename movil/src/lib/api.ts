@@ -77,7 +77,10 @@ export interface Producto {
   id: string;
   nombre: string;
   categoria: { id: string; nombre: string; color: string };
+  // Miniatura de la primera imagen que funciona (null: placeholder de la marca)
   imagen: string | null;
+  // Las siguientes, por si la primera no carga
+  alternativas?: string[];
   precioCent: number;
   antesCent: number | null;
   descuentoPct: number;

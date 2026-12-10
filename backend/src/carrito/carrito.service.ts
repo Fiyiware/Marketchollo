@@ -4,6 +4,7 @@
 import { EN_TIENDA } from '../catalogo/catalogo.service';
 import { productoPublico } from '../catalogo/vista';
 import { imagenParaCliente } from '../imagenes/rutas';
+import { imagenPrincipal } from '../imagenes/elegir';
 import { Injectable } from '@nestjs/common';
 import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -53,7 +54,7 @@ export class CarritoService {
           id: p.id,
           nombre: p.nombre,
           opcion: p.opcion,
-          imagen: imagenParaCliente(p.imagenes[0]),
+          imagen: imagenParaCliente(imagenPrincipal(p), true),
           categoriaId: p.categoriaId,
           categoriaColor: p.categoria.color,
           proveedorId: p.proveedorId,

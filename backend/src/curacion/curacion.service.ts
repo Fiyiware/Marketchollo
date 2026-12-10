@@ -2,6 +2,7 @@
 // (El filtro de rentabilidad va en la sincronización; las reseñas en
 // resenas.service.ts.) Ver docs/curacion-catalogo.md.
 import { imagenParaCliente } from '../imagenes/rutas';
+import { imagenPrincipal } from '../imagenes/elegir';
 import { Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
@@ -196,6 +197,7 @@ export class CuracionService implements OnApplicationBootstrap {
         },
         select: {
           id: true, grupo: true, principal: true, nombre: true, proveedorId: true, categoriaId: true, imagenes: true,
+          imagenesRotas: true, conImagen: true,
           pvpCent: true, costeCent: true, activo: true, publicable: true, motivoNoPublicable: true, publicarSiempre: true, retirado: true,
           masVendido: true, ventas30d: true, ventas: true, ultimaVentaEn: true, createdAt: true, revisionPospuestaHasta: true,
         },
@@ -255,6 +257,7 @@ export class CuracionService implements OnApplicationBootstrap {
         incidencias90d: inc90.get(k) ?? 0,
         unidades90d: ventas90.get(k) ?? 0,
         diasSinVender,
+        sinImagen: !p.conImagen,
       };
       const motivos = motivosRevision(metricas, ajustes);
       const pospuesto = !!p.revisionPospuestaHasta && p.revisionPospuestaHasta > ahora;
@@ -263,7 +266,7 @@ export class CuracionService implements OnApplicationBootstrap {
         nombre: p.nombre,
         proveedorId: p.proveedorId,
         categoriaId: p.categoriaId,
-        imagen: imagenParaCliente(p.imagenes[0]),
+        imagen: imagenParaCliente(imagenPrincipal(p), true),
         pvpCent: p.pvpCent,
         costeCent: p.costeCent,
         beneficioUnidadCent: beneficioUnidad(p.pvpCent, p.costeCent, ajustes.ivaDeducible),
