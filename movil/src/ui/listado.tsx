@@ -16,6 +16,7 @@ const PRECIOS: [number, string][] = [
 ];
 const ORDENES: [Orden, string][] = [
   ['relevancia', 'Relevancia'],
+  ['ventas', 'Más vendidos'],
   ['precio_asc', 'Más baratos'],
   ['precio_desc', 'Más caros'],
   ['descuento', 'Mayor descuento'],

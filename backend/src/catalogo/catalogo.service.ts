@@ -4,7 +4,7 @@ import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { FichaPublica, productoPublico, ProductoPublico } from './vista';
 
-export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion';
+export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion' | 'ventas';
 
 export interface FiltroProductos {
   categoria?: string;
@@ -16,12 +16,20 @@ export interface FiltroProductos {
 }
 
 const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> = {
-  relevancia: [{ ventas: 'desc' }, { opiniones: 'desc' }],
+  relevancia: [{ ventas30d: 'desc' }, { ventas: 'desc' }, { opiniones: 'desc' }],
   precio_asc: [{ pvpCent: 'asc' }],
   precio_desc: [{ pvpCent: 'desc' }],
   descuento: [{ descuentoPct: 'desc' }],
-  valoracion: [{ valoracion: 'desc' }, { opiniones: 'desc' }],
+  valoracion: [{ valoracion: { sort: 'desc', nulls: 'last' } }, { opiniones: 'desc' }],
+  // Más vendidos: unidades de los últimos 30 días, y de siempre para desempatar
+  ventas: [{ ventas30d: 'desc' }, { ventas: 'desc' }],
 };
+
+/**
+ * Lo que se puede enseñar en la tienda: lo tiene el proveedor, pasa el filtro
+ * de rentabilidad y el admin no lo ha retirado.
+ */
+export const EN_TIENDA = { activo: true, publicable: true, retirado: false } as const;
 
 @Injectable()
 export class CatalogoService {
@@ -51,7 +59,7 @@ export class CatalogoService {
       this.prisma.categoria.findMany({ orderBy: { orden: 'asc' } }),
       this.prisma.producto.groupBy({
         by: ['categoriaId'],
-        where: { activo: true, principal: true },
+        where: { ...EN_TIENDA, principal: true, stock: { gt: 0 } },
         _count: { _all: true },
       }),
     ]);
@@ -65,7 +73,7 @@ export class CatalogoService {
     const porPagina = Math.min(Math.max(f.porPagina ?? 24, 1), 60);
     const pagina = Math.max(f.pagina ?? 1, 1);
     const where: Prisma.ProductoWhereInput = {
-      activo: true,
+      ...EN_TIENDA,
       principal: true,
       stock: { gt: 0 },
       ...(f.categoria ? { categoriaId: f.categoria } : {}),
@@ -96,7 +104,7 @@ export class CatalogoService {
   async portada() {
     const [chollos, masVendidos, categorias] = await Promise.all([
       this.listar({ orden: 'descuento', porPagina: 12 }),
-      this.listar({ orden: 'relevancia', porPagina: 12 }),
+      this.listar({ orden: 'ventas', porPagina: 12 }),
       this.categorias(),
     ]);
     return { chollos: chollos.productos, masVendidos: masVendidos.productos, categorias };
@@ -104,10 +112,10 @@ export class CatalogoService {
 
   async ficha(id: string): Promise<FichaPublica> {
     const p = await this.prisma.producto.findUnique({ where: { id }, include: { categoria: true, proveedor: true } });
-    if (!p) throw new NotFoundException('Este producto ya no está disponible.');
+    if (!p || !p.publicable || p.retirado) throw new NotFoundException('Este producto ya no está disponible.');
     const hermanas = p.grupo
       ? await this.prisma.producto.findMany({
-          where: { grupo: p.grupo, activo: true },
+          where: { grupo: p.grupo, ...EN_TIENDA },
           orderBy: { createdAt: 'asc' },
         })
       : [p];

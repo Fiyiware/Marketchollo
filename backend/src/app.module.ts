@@ -7,6 +7,7 @@ import { AdminModule } from './admin/admin.module';
 import { CarritoModule } from './carrito/carrito.module';
 import { CatalogoModule } from './catalogo/catalogo.module';
 import { ComunModule } from './common/comun.module';
+import { CuracionModule } from './curacion/curacion.module';
 import { VersionController } from './common/version.controller';
 import { IdentidadModule } from './identidad/identidad.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
@@ -34,6 +35,7 @@ import { SincronizacionModule } from './sincronizacion/sincronizacion.module';
     PedidosModule,
     PagosModule,
     AdminModule,
+    CuracionModule,
   ],
   controllers: [VersionController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

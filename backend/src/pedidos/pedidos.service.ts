@@ -17,6 +17,7 @@ import { Cron } from '@nestjs/schedule';
 import type { Pedido, SubPedido } from '@prisma/client';
 import { beneficioCarrito } from '../carrito/calculo';
 import { CarritoService } from '../carrito/carrito.service';
+import { CuracionService } from '../curacion/curacion.service';
 import { correoPaqueteEnviado, correoPedidoConfirmado } from '../notificaciones/plantillas';
 import { CorreoService } from '../notificaciones/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -51,6 +52,7 @@ export class PedidosService {
     private readonly carrito: CarritoService,
     private readonly proveedores: ProveedoresService,
     private readonly correo: CorreoService,
+    private readonly curacion: CuracionService,
   ) {}
 
   async crear(usuarioId: string, dto: CrearPedidoDto) {
@@ -123,14 +125,16 @@ export class PedidosService {
     });
     if (count === 0) return false; // otro aviso llegó a la vez
 
-    // Las ventas cuentan para "lo más vendido"
+    // Las ventas cuentan para "lo más vendido" y para el panel de rendimiento
     const lineas = await this.prisma.lineaPedido.findMany({ where: { subPedido: { pedidoId } } });
+    const ahora = new Date();
     for (const l of lineas) {
       await this.prisma.producto.update({
         where: { id: l.productoId },
-        data: { ventas: { increment: l.cantidad }, stock: { decrement: l.cantidad } },
+        data: { ventas: { increment: l.cantidad }, stock: { decrement: l.cantidad }, ultimaVentaEn: ahora },
       });
     }
+    void this.curacion.actualizarVentas().catch((e) => this.logger.error(`Más vendidos: ${(e as Error).message}`));
 
     await this.correoConfirmacion(pedidoId);
     // Sin esperar: el webhook de Stripe tiene que contestar rápido.

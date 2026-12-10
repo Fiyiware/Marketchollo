@@ -13,7 +13,8 @@ import { Arte } from '../../ui/arte';
 import { Cuadricula } from '../../ui/cuadricula';
 import { Pantalla } from '../../ui/pantalla';
 import { Paso } from '../../ui/paso';
-import { Aviso, Boton, Cargando, Envoltorio, Estrellas, Precio, Texto, Titulo } from '../../ui/primitivos';
+import { Aviso, Boton, Cargando, Envoltorio, Estrellas, MasVendido, Precio, Texto, Titulo } from '../../ui/primitivos';
+import { SeccionResenas } from '../../ui/resenas';
 
 
 export default function PantallaProducto() {
@@ -84,8 +85,13 @@ export default function PantallaProducto() {
           </View>
 
           <View style={{ flex: 1, width: '100%', gap: 14 }}>
+            {p.masVendido ? <MasVendido /> : null}
             <Titulo estilo={{ fontSize: 30, lineHeight: 34 }}>{p.nombre}</Titulo>
-            <Estrellas valor={p.valoracion} opiniones={p.opiniones} />
+            {p.opiniones > 0 ? (
+              <Estrellas valor={p.valoracion} opiniones={p.opiniones} />
+            ) : (
+              <Texto apagado estilo={{ fontSize: 13 }}>Sin opiniones todavía</Texto>
+            )}
             <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 10 }}>
               <Precio cent={p.precioCent} antes={p.antesCent} tamano={42} />
               {p.antesCent ? (
@@ -167,6 +173,8 @@ export default function PantallaProducto() {
             {p.descripcion ? <Texto apagado>{p.descripcion}</Texto> : null}
           </View>
         </View>
+
+        <SeccionResenas productoId={p.id} />
 
         {relacionados.length ? (
           <View style={{ gap: 16, marginTop: 24 }}>

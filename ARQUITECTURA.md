@@ -35,6 +35,7 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
 | `pagos` | Stripe Checkout en euros. El pedido solo se da por pagado por el webhook de Stripe. |
 | `notificaciones` | Correos de pedido con Resend. |
 | `admin` | Panel por API (`x-admin-token`): resumen, pedidos con margen, ajustes, sincronizar, reintentar. |
+| `curacion` | Filtro de rentabilidad, reseñas moderadas, «Más vendido», incidencias de Dropea y panel de rendimiento. Pantalla en `/admin` de la web. Ver [docs/curacion-catalogo.md](docs/curacion-catalogo.md). |
 
 ## El dinero
 

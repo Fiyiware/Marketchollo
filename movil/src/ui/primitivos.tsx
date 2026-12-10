@@ -137,3 +137,21 @@ export function Aviso({ children, tipo = 'info' }: { children: ReactNode; tipo?:
     </View>
   );
 }
+
+/** Distintivo "Más vendido" (de los primeros de su categoría en los últimos 30 días). */
+export function MasVendido({ pequeno }: { pequeno?: boolean }) {
+  return (
+    <View
+      accessibilityLabel="Más vendido"
+      style={{
+        alignSelf: 'flex-start',
+        backgroundColor: colors.tinta,
+        borderRadius: 4,
+        paddingHorizontal: pequeno ? 6 : 8,
+        paddingVertical: pequeno ? 2 : 3,
+      }}
+    >
+      <Text style={{ fontFamily: font.semi, fontSize: pequeno ? 11 : 12, color: colors.amarillo, letterSpacing: 0.2 }}>Más vendido</Text>
+    </View>
+  );
+}

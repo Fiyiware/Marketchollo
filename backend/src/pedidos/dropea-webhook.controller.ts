@@ -6,6 +6,7 @@
 // El cuerpo del aviso no se usa como verdad: se vuelve a preguntar a la API.
 import { Controller, Headers, HttpCode, Logger, Post, RawBodyRequest, Req, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
+import { CuracionService } from '../curacion/curacion.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { firmaDropeaValidaAlguna } from '../proveedores/dropea/firma';
 import { PedidosService } from './pedidos.service';
@@ -17,6 +18,7 @@ export class DropeaWebhookController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pedidos: PedidosService,
+    private readonly curacion: CuracionService,
   ) {}
 
   @Post()
@@ -48,7 +50,11 @@ export class DropeaWebhookController {
           .catch((e) => this.logger.error(`Webhook Dropea ${eventoId}: ${(e as Error).message}`));
       }
     } else if (tema?.startsWith('issue.')) {
+      // Cuenta para el panel de rendimiento (incidencias y devoluciones por producto)
       this.logger.warn(`Incidencia en Dropea (${tema}): revisar en su panel`);
+      void this.curacion
+        .incidenciaDropea(tema, req.body)
+        .catch((e) => this.logger.error(`Incidencia Dropea ${eventoId}: ${(e as Error).message}`));
     }
     return { ok: true };
   }
