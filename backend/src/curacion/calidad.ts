@@ -2,14 +2,14 @@
 // revisar" en el panel. Igual que el resto de la curación, NUNCA borra, oculta
 // ni retira nada: solo marca y explica por qué. Decide el admin.
 import { llevaMarcaVendedor } from '../common/marca';
-import { normalizar } from '../proveedores/categorias';
+import { normalizar, RE_ADULTOS } from '../proveedores/categorias';
 
 // Productos de prueba, añadidos de venta ("upsell") o que no encajan en la tienda
 const RAROS: [RegExp, string][] = [
   [/^\s*(prueba|test|suplemento)(\s+producto)?\s*$|\bproducto de prueba\b|\bprueba producto\b/, 'Raro: parece un producto de prueba'],
   [/\bupsell\b|\bextra unit\b/, 'Raro: parece un añadido de venta (upsell), no un producto'],
   [/\bvaper?s?\b|\bvapeo\b|\bpods? desechables?\b|\bcigarrillos? electronicos?\b|\bnicotina\b/, 'Raro: vapeo, revisar si se puede vender'],
-  [/\bsensual\b|\berotic\w*\b|\bsex\w*\b|\bvibrador\w*\b|\bjuguetes? para adultos\b/, 'Raro: producto para adultos, revisar dónde se enseña'],
+  [RE_ADULTOS, 'Raro: producto para adultos, revisar dónde se enseña'],
   [/\balmacenamiento secreto\b|\bcaja (fuerte )?oculta\b/, 'Raro: revisar'],
 ];
 

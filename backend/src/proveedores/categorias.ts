@@ -11,8 +11,12 @@
 //  2. Si ninguna regla coincide, la categoría del PROVEEDOR (en Dropea llega
 //     como `category_id`; el nombre sale de /dropshipper/products/categories).
 //  3. Si tampoco hay, 'otros'.
-// Es "dudosa" (para revisar en el panel) si la regla por nombre y la del
-// proveedor no encajan, o si acaba en 'otros'. Nunca se mueve nada a mano por
+// Es "dudosa" (para revisar en el panel) si la categoría que sale NO es la
+// que corresponde a la del proveedor (category_id de Dropea), o si acaba en
+// 'otros': todo lo incierto queda para revisar.
+//
+// Plurales: siempre "palabra(es)?" cuando el singular acaba en consonante
+// ("destornillador(es)?", no "destornilladores?", que exige la e). Nunca se mueve nada a mano por
 // esto: la categoría que fija el admin (Producto.categoriaManualId) manda y la
 // sincronización no la pisa.
 
@@ -131,84 +135,99 @@ export function normalizar(t: string): string {
 
 type Regla = [categoria: string, sub: string | null, re: RegExp];
 
+/**
+ * Productos para adultos. Van a Salud › Masaje y relajación y, además, el
+ * panel los marca para revisar (curacion/calidad.ts usa esta misma lista).
+ */
+export const RE_ADULTOS =
+  /\b(sensual(es)?|erotic\w*|sexual(es)?|sexo|vibrador(es|a|as)?|succionador(es|a|as)? (de clitoris|clitorial|para mujer)|succionador(es)? sexual(es)?|consolador(es)?|masturbador(es)?|plug anal|bolas chinas|lubricantes? (intimos?|sexual(es)?|anal(es)?)|juguetes? (sexual(es)?|eroticos?|para adultos)|para adultos|satisfyer|lenceria erotica|estimulador(es)? (de clitoris|clitorial|del punto g)|punto g)\b/;
+
 // Reglas por nombre del producto, EN ORDEN: la primera que coincide manda.
 // Texto ya normalizado (sin tildes). Siempre con \b: nada de trozos de palabra.
 const REGLAS_NOMBRE: Regla[] = [
+  // Para adultos: Salud › Masaje (y "para revisar" en el panel, ver curacion/calidad.ts)
+  ['salud', 'salud-masaje', RE_ADULTOS],
+
   // Casos que alguna regla posterior cogería mal
   ['coche', null, /\bgato hidraulico\b/],
-  ['juguetes', 'juguetes-drones', /\b(coche|camion|barco|helicoptero|avion)e?s? (teledirigid|radiocontrol|rc\b)|\bteledirigid|\bradiocontrol|\bdron(es)?\b|\bdrone\b/],
+  // Coches de juguete (Coche Stunt, Coche Aire, por gestos, RC...): Juguetes, no Coche y moto
+  ['juguetes', 'juguetes-drones', /\b(coches?|camion(es)?|barcos?|helicopteros?|avion(es)?|vehiculos?|todoterreno)\b.{0,60}\b(teledirigid\w*|radiocontrol|rc|control remoto|mando a distancia|gestos?|sensor de gestos|laser|stunt|drift|acrobati\w*|acrobacias|anticaidas?|giros? (de )?360)\b|\bteledirigid\w*|\bradiocontrol\b|\bdron(es)?\b|\bdrones?\b/],
+  ['juguetes', 'juguetes-juguetes', /^coches? (aire|stunt|drift|robot|tipcart|anticaidas?|transforma\w*)\b|\bcoches? (de juguete|para (ninos|ninas|bebes?))\b|\bcoches? .{0,40}\b(para ninos|para ninas|infantil(es)?)\b/],
+  // Brochas y rodillos de pintar: Bricolaje (las de maquillaje, más abajo)
+  ['bricolaje', null, /\b(brochas?|rodillos?|pincel(es)?) (de |para )?(pintar|pintura|pared(es)?|barniz|esmalte de pared)\b|\bpintura (de|para) (pared(es)?|exterior(es)?|interior(es)?)\b|\bpintura plastica\b/],
   ['belleza', 'belleza-piel', /\b(masajead\w*|masaje|limpiador|cepillo) (facial|de cara|de ojos|para (la )?cara|para (los )?ojos)\b|\blimpieza facial\b/],
 
   // Mascotas
-  ['mascotas', null, /\b(mascotas?|perros?|perritos?|gatos?|gatitos?|cachorros?|acuarios?|pecera|arenero|rascador|correa para perro|comedero|bebedero|collar antipulgas|antipulgas)\b/],
+  ['mascotas', null, /\b(mascotas?|perros?|perritos?|gatos?|cachorros?|acuarios?|pecera|arenero|rascador|correa para perro|comedero|bebedero|collar antipulgas|antipulgas)\b/],
 
   // Juguetes y bebés
-  ['juguetes', 'juguetes-consolas', /\b(consolas?|videojuegos?|gameboy|game boy|retro game|gamepad|mando (de|para) (juego|consola)s?|joystick|arcade)\b/],
+  ['juguetes', 'juguetes-consolas', /\b(consolas?|videojuegos?|gameboy|game boy|retro game|gamepad|mandos? (de|para) (juegos?|consolas?)|joysticks?|arcade)\b/],
   ['juguetes', 'juguetes-bebes', /\b(bebes?|biberon(es)?|chupetes?|cuna|carrito de bebe|vigilabebes|recien nacido)\b/],
   ['juguetes', 'juguetes-juguetes', /\b(juguetes?|infantil(es)?|para ninos|peluches?|puzzles?|rompecabezas|munecas? (de juguete|bebe|reborn)|barbie|bloques de construccion|de inercia|de juguete|juegos? de (mesa|cartas|habilidad|construccion)|slime|pompas)\b/],
 
   // Belleza
   ['belleza', 'belleza-perfumes', /\b(perfumes?|eau de (parfum|toilette|cologne)|fragancias?|colonias?|pour (femme|homme))\b/],
-  ['belleza', 'belleza-maquillaje', /\b(maquillaje|pintalabios|labial(es)?|sombras? de ojos|paleta de (sombras|maquillaje)|brochas?|pestanas|rimel|mascara de pestanas|corrector|colorete|delineador|esmalte)\b/],
-  ['belleza', 'belleza-depilacion', /\b(depilad\w*|depilacion|afeitad\w*|\bipl\b|cera (caliente|depilatoria)|calentador de cera|barba|maquinillas? de afeitar|recortador(a)?)\b/],
-  ['belleza', 'belleza-cabello', /\b(rizador(a|es)?|alisador(a|es)?|planchas? (para|de) (el )?(cabello|pelo)|secador(es)? (de|para) (el )?(pelo|cabello)|cepillo (alisador|secador|moldeador|de pelo|para el pelo)|moldeador|estilismo|estilizador|cortapelos?|maquinillas? (de )?cortapelos?|maquinas? (de )?cortar (el )?pelo|maquina cortapelos?|corte de pelo|champu|tinte|cabello|pelo)\b/],
-  ['belleza', 'belleza-piel', /\b(cosmetic\w*|serum|crema (facial|solar|hidratante|antiarrugas|corporal|de manos|de ojos|antiedad)|protector solar|spf ?\d+|mascarillas? (facial|de cara)|facial|unas|manicura|pedicura|lima de unas|exfoliante|antiarrugas|antimanchas)\b/],
+  ['belleza', 'belleza-maquillaje', /\b(maquillaje|maquillar|pintalabios|labial(es)?|sombras? de ojos|paletas? de (sombras|maquillaje)|brochas? (de |para )?(maquillaje|maquillar|base|polvos|colorete|sombras?|ojos|cara|cejas|kabuki)|kabuki|(set|kit|juego) de (\d+ )?brochas|limpia ?brochas|pestanas?|rimel|mascara de pestanas|corrector|colorete|delineador|esmalte)\b/],
+  ['belleza', 'belleza-depilacion', /\b(depilad\w*|depilacion|afeitad\w*|\bipl\b|cera (caliente|depilatoria)|calentador(es)? de cera|barbas?|maquinillas? de afeitar|recortador(a|as|es)?)\b/],
+  ['belleza', 'belleza-cabello', /\b(rizador(a|es)?|alisador(a|es)?|planchas? (para|de) (el )?(cabello|pelo)|secador(es)? (de|para) (el )?(pelo|cabello)|cepillos? (alisador|secador|moldeador|de pelo|para el pelo)|moldeador(es)? (de |para )?(el )?(pelo|cabello|rizos)|estilismo|estilizador|cortapelos?|maquinillas? (de )?cortapelos?|maquinas? (de )?cortar (el )?pelo|maquina cortapelos?|corte de pelo|champu|tinte|cabello|pelo)\b/],
+  ['belleza', 'belleza-piel', /\b(cosmetic\w*|serum|cremas? (facial|solar|hidratante|antiarrugas|corporal|de manos|de ojos|antiedad)|protector(es)? solar(es)?|spf ?\d+|mascarillas? (facial|de cara)|facial(es)?|unas|manicura|pedicura|lima de unas|exfoliante|antiarrugas|antimanchas)\b/],
 
   // Salud y bienestar
-  ['salud', 'salud-aparatos', /\b(presion arterial|tensiometros?|glucosa|glucometros?|pulsioximetros?|oximetros?|termometros?|electroestimulad\w*|electroestimulacion|\btens\b|nebulizador)\b/],
-  ['salud', 'salud-masaje', /\b(masaje|masajes|masajead\w*|pistola de masaje|acupresion|postural|corrector de postura|ortopedic\w*|rodilleras?|tobilleras?|antironquidos|neuropat\w*|sensual|alivio del dolor)\b/],
+  ['salud', 'salud-aparatos', /\b(presion arterial|tensiometros?|glucosa|glucometros?|pulsioximetros?|oximetros?|termometros?|electroestimulad\w*|electroestimulacion|\btens\b|nebulizador(es)?)\b/],
+  ['salud', 'salud-masaje', /\b(masajes?|masajead\w*|pistolas? de masaje|acupresion|postural|corrector(es)? de postura|ortopedic\w*|rodilleras?|tobilleras?|antironquidos|neuropat\w*|alivio del dolor)\b/],
 
   // Gafas de vista o de sol (si no, "con luz LED" las mandaría a Iluminación)
   ['moda', 'moda-gafas', /\bgafas (de (sol|lectura|aumento|presbicia|ciclismo)|graduadas|polarizadas|multifocales)\b/],
 
   // Deporte y aire libre
-  ['deporte', 'deporte-camping', /\b(camping|tiendas? de campana|saco de dormir|senderismo|pesca|playa|nevera portatil|hamaca)\b/],
-  ['deporte', 'deporte-fitness', /\b(fitness|yoga|pilates|abdominal(es)?|mancuernas?|gimnasio|boxeo|pesas|comba|bandas? (de resistencia|elasticas?|de velocidad)|bicicletas?|patinetes?|running|balon|futbol|padel|tenis|natacion|entrenamiento)\b/],
+  ['deporte', 'deporte-camping', /\b(camping|tiendas? de campana|sacos? de dormir|senderismo|pesca|playa|neveras? portatil(es)?|hamacas?)\b/],
+  ['deporte', 'deporte-fitness', /\b(fitness|yoga|pilates|abdominal(es)?|mancuernas?|gimnasio|boxeo|pesas?|combas?|bandas? (de resistencia|elasticas?|de velocidad)|bicicletas?|patinetes?|running|balon(es)?|futbol|padel|tenis|natacion|entrenamiento)\b/],
 
   // Coche y moto
-  ['coche', null, /\b(baliza|arranque|arrancador|neumaticos?|parasol|coches?|automovil|moto|motos|salpicadero|maletero|volante|retrovisor|dashcam|limpiaparabrisas|obd2?|aspiradora (de|para) coche)\b/],
+  ['coche', null, /\b(balizas?|arranque|arrancador(es)?|neumaticos?|parasol(es)?|coches?|automovil(es)?|motos?|salpicadero|maletero|volante|retrovisor(es)?|dashcam|limpiaparabrisas|obd2?|aspiradoras? (de|para) coche)\b/],
 
   // Electrónica clara (si no, otra regla posterior la cogería)
-  ['electronica', 'electronica-movil', /\b(power ?bank|powerbanks?|bateria externa|banco de energia|anillo de luz|aro de luz|luz de relleno|palo selfie|selfie|tripodes?|estabilizador|gimbal|cargador(es)? (inalambric\w*|rapido|magnetico)|cargador \d en 1)\b/],
-  ['electronica', 'electronica-relojes', /\b(smartwatch|smart watch|reloj inteligente|pulsera (de actividad|inteligente)|anillo (inteligente|de actividad)|anillo .{0,12}actividad)\b/],
-  ['electronica', 'electronica-audio', /\b(auriculares?|cascos|altavoz|altavoces|barra de sonido|tws|earbuds|microfonos?)\b/],
-  ['electronica', 'electronica-tv', /\b(proyector(es)?|antena|tdt|receptor|television|televisor|smart tv|tv box|dongle|chromecast)\b/],
+  ['electronica', 'electronica-movil', /\b(power ?bank|powerbanks?|bateria externa|banco de energia|anillo de luz|aro de luz|luz de relleno|palo selfie|selfie|tripodes?|estabilizador|gimbal|cargador(es)? (inalambric\w*|rapidos?|magneticos?)|cargador(es)? \d en 1)\b/],
+  ['electronica', 'electronica-relojes', /\b(smartwatch|smart watch|reloj inteligente|pulsera (de actividad|inteligente)|anillo (inteligente|de actividad)|anillo .{0,12}actividad|reloj(es)? (\w+ ){0,3}(smart|watch|inteligentes?)|smartband)\b/],
+  ['electronica', 'electronica-audio', /\b(auricular(es)?|cascos|altavoz|altavoces|barras? de sonido|tws|earbuds|microfonos?)\b/],
+  ['electronica', 'electronica-tv', /\b(proyector(es)?|antenas?|tdt|receptor(es)?|television(es)?|televisor(es)?|smart tv|tv box|dongle|chromecast)\b/],
   ['electronica', 'electronica-gadgets', /\b(gafas (vr|de realidad virtual))\b/],
 
   // Jardín y exterior
   ['jardin', 'jardin-solar', /\b(focos?|lamparas?|luz|luces|farolas?|apliques?|guirnaldas?|balizas?|linternas?|estacas?)( \w+){0,3} solar(es)?\b|\bsolar(es)? (de|para) (exterior|jardin)\b/],
-  ['jardin', 'jardin-riego', /\b(pala|rastrillo|manguera|riego|aspersor|cesped|podar|poda|jardin|jardineria|maceteros?|semillas|invernadero)\b/],
+  ['jardin', 'jardin-riego', /\b(pala|rastrillo|manguera|riego|aspersor(es)?|cesped|podar|poda|jardin(es)?|jardineria|maceteros?|semillas?|invernaderos?)\b/],
 
   // Hogar: organización y ropa (antes que bricolaje: "perchero sin taladro")
-  ['hogar', 'hogar-organizacion', /\b(zapateros?|percheros?|armarios?|estanterias?|organizador(es)?|cajas? de almacenaje|bolsas? de vacio|colgador(es)?|perchas|ropa sucia|cesto|zapatillero)\b/],
-  ['hogar', 'hogar-ropa', /\b(planchas? (de|para) (la )?ropa|planchas? de vapor|plancha vertical|centro de planchado|secadoras? (de|para) (la )?ropa|secadora|tendedero|quitapelusas|quita pelusas|desmanchador|lavadoras?|vaporizador(es)? (de|para) (la )?ropa)\b/],
+  ['hogar', 'hogar-organizacion', /\b(zapateros?|percheros?|armarios?|estanterias?|organizador(es)?|cajas? de almacenaje|bolsas? de vacio|colgador(es)?|perchas?|ropa sucia|cestos?|zapatilleros?)\b/],
+  ['hogar', 'hogar-ropa', /\b(planchas? (de|para) (la )?ropa|planchas? de vapor|plancha vertical|centro de planchado|secadoras? (de|para) (la )?ropa|secadoras?|tendederos?|quitapelusas|quita pelusas|desmanchador|lavadoras?|vaporizador(es)? (de|para) (la )?ropa)\b/],
 
   // Bricolaje y herramientas
-  ['bricolaje', null, /\b(destornilladores?|atornillador|motosierras?|taladros?|alicates?|(kit|juego|set|caja|maletin) de (herramientas|puntas|brocas|llaves|destornilladores)|llaves? (inglesa|dinamometrica|de vaso|allen)|martillos?|nivel laser|soldador|amoladora|lijadora|sierras?|cinta metrica|multimetros?|brocas?|pistola de (silicona|calor|pegamento)|herramientas?)\b/],
+  ['bricolaje', null, /\b(destornillador(es)?|atornillador(es)?|motosierras?|taladros?|alicates?|(kit|juego|set|caja|maletin) de (herramientas|puntas|brocas|llaves|destornilladores)|llaves? (inglesa|dinamometrica|de vaso|allen)|martillos?|nivel(es)? laser|soldador(es)?|amoladoras?|lijadoras?|sierras?|cintas? metricas?|multimetros?|brocas?|pistolas? de (silicona|calor|pegamento)|herramientas?)\b/],
 
   // Hogar y cocina (resto)
-  ['hogar', 'hogar-electro', /\b(air ?fryer|freidora|batidora|picador(a)?|molinillo|sandwichera|tostadora|cafetera|hervidor|cocedor|robot de cocina|licuadora|exprimidor|yogurtera|envasadora|gofrera|crepera|horno|microondas|vaporera|bascula de cocina)\b/],
-  ['hogar', 'hogar-limpieza', /\b(mopa|fregona|aspirador(a)?|robot aspirador|plumero|limpiacristales|escoba|limpieza|vaporeta|recogedor)\b/],
-  ['hogar', 'hogar-clima', /\b(calefactor(es)?|estufa|radiador|ventilador(es)?|aire acondicionado|climatizador|humidificador(es)?|deshumidificador|difusor|ambientador|manta (electrica|termica)|bolsa de agua caliente|calientapies)\b/],
-  ['hogar', 'hogar-bano', /\b(ducha|alcachofa|mampara|inodoro|\bwc\b|bano|toallas?|alfombrilla de bano|dispensador de jabon|cepillo de dientes)\b/],
-  ['hogar', 'hogar-iluminacion', /\b(lamparas?|bombillas?|tira led|tiras led|luz led|luces led|plafon|aplique|flexo|luz nocturna|sensor de movimiento)\b/],
-  ['hogar', 'hogar-cocina', /\b(sarten(es)?|ollas?|cazos?|cuchillos?|tabla de cortar|menaje|utensilios de cocina|cocina|vasos?|tazas?|termo|fiambrera|tupper)\b/],
+  ['hogar', 'hogar-electro', /\b(air ?fryers?|freidoras?|batidoras?|picador(a|es)?|molinillos?|sandwicheras?|tostadoras?|cafeteras?|hervidor(es)?|cocedor(es)?|robots? de cocina|licuadoras?|exprimidor(es)?|yogurteras?|envasadoras?|empaquetadoras? (al|de) vacio|gofreras?|creperas?|hornos?|microondas|vaporeras?|basculas? de cocina)\b/],
+  ['hogar', 'hogar-limpieza', /\b(mopas?|fregonas?|aspirador(a|as|es)?|robots? aspirador(es)?|plumeros?|limpiacristales|escobas?|limpieza|vaporetas?|recogedor(es)?|cubos? de (la )?basura|papeleras?)\b/],
+  ['hogar', 'hogar-clima', /\b(calefactor(es)?|estufas?|radiador(es)?|ventilador(es)?|aire acondicionado|climatizador(es)?|humidificador(es)?|deshumidificador(es)?|difusor(es)?|ambientador(es)?|mantas? (electricas?|termicas?)|bolsas? de agua caliente|calientapies)\b/],
+  ['hogar', 'hogar-bano', /\b(duchas?|alcachofas?|mamparas?|inodoros?|\bwc\b|bano|toallas?|alfombrillas? de bano|dispensador(es)? (automatico )?(de )?(jabon|pasta de dientes|gel|champu)|cepillos? de dientes)\b/],
+  ['hogar', 'hogar-iluminacion', /\b(lamparas?|bombillas?|tiras? led|luz led|luces led|plafon(es)?|apliques?|flexos?|luz nocturna|luces nocturnas|sensor(es)? de movimiento)\b/],
+  ['hogar', 'hogar-cocina', /\b(sarten(es)?|ollas?|cazos?|cuchillos?|tablas? de cortar|menaje|utensilios de cocina|cocina|vasos?|tazas?|termos?|fiambreras?|tuppers?|dispensador(es)?)\b/],
 
   // Moda y complementos
-  ['moda', 'moda-calzado', /\b(zapatillas|zapatos|botas|botines|sandalias|chanclas|calzado|plantillas)\b/],
-  ['moda', 'moda-bolsos', /\b(mochilas?|bandoleras?|bolsos?|carteras?|rinoneras?|maletas?|equipaje|neceser|monedero)\b/],
-  ['moda', 'moda-joyeria', /\b(joyero|joyas|joyeria|collar(es)?|pulseras?|anillos?|pendientes|bisuteria|colgante)\b/],
-  ['moda', 'moda-gafas', /\b(gafas( de sol)?|relojes?)\b/],
+  ['moda', 'moda-calzado', /\b(zapatillas?|zapatos?|botas?|botin(es)?|sandalias?|chanclas?|calzado|plantillas?)\b/],
+  ['moda', 'moda-bolsos', /\b(mochilas?|bandoleras?|bolsos?|carteras?|rinoneras?|maletas?|equipaje|neceser(es)?|monederos?)\b/],
+  ['moda', 'moda-joyeria', /\b(joyeros?|joyas?|joyeria|collar(es)?|pulseras?|anillos?|pendientes?|bisuteria|colgantes?)\b/],
+  // Un "Reloj X" sin más pistas lo decide la categoría del proveedor (moda o smartwatch)
+  ['moda', 'moda-gafas', /\b(gafas( de sol)?|reloj(es)? (de pulsera|analogicos?|de (mujer|hombre|caballero|senora)|clasicos?|de acero))\b/],
   ['moda', 'moda-paraguas', /\b(paraguas)\b/],
-  ['moda', 'moda-ropa', /\b(faja|leggings|sujetador(es)?|bragas?|calcetines|camisetas?|sudaderas?|chaquetas?|abrigos?|pijamas?|vestidos?|pantalon(es)?|bufandas?|gorros?|guantes|lenceria|ropa interior|bikinis?|banador|tanga|calzoncillos?|boxer)\b/],
+  ['moda', 'moda-ropa', /\b(fajas?|leggings|sujetador(es)?|bragas?|calcetin(es)?|camisetas?|sudaderas?|chaquetas?|abrigos?|pijamas?|vestidos?|pantalon(es)?|bufandas?|gorros?|guantes?|lenceria|ropa interior|bikinis?|banador(es)?|tangas?|calzoncillos?|boxers?)\b/],
 
   // Electrónica general
-  ['electronica', 'electronica-movil', /\b(cargador(es)?|cables? (usb|de carga|lightning|tipo c)|fundas? (de|para) (movil|iphone|samsung)|protector de pantalla|soporte (de|para) (movil|telefono|tablet)|magsafe|(para|de|del|con) (el |tu )?movil|smartphone)\b/],
-  ['electronica', 'electronica-informatica', /\b(teclados?|raton|ratones|router|repetidor|wifi|hub usb|pendrive|disco duro|tarjeta (sd|de memoria)|ordenador|webcam|monitor|impresora|alfombrilla de raton)\b/],
-  ['electronica', 'electronica-gadgets', /\b(camaras?|gps|walkie|radio|mp3|enchufe inteligente|toma de corriente|regleta|localizador|bluetooth|usb|inteligente|electronic\w*)\b/],
+  ['electronica', 'electronica-movil', /\b(cargador(es)?|cables? (usb|de carga|lightning|tipo c)|fundas? (de|para) (movil|iphone|samsung)|protector(es)? de pantalla|soportes? (de|para) (movil|telefono|tablet)|magsafe|(para|de|del|con) (el |tu )?movil|smartphone)\b/],
+  ['electronica', 'electronica-informatica', /\b(teclados?|raton|ratones|router(s|es)?|repetidor(es)?|wifi|hub usb|pendrives?|discos? duros?|tarjetas? (sd|de memoria)|ordenador(es)?|webcams?|monitor(es)?|impresoras?|alfombrillas? de raton)\b/],
+  ['electronica', 'electronica-gadgets', /\b(camaras?|gps|walkies?|radios?|mp3|enchufes? inteligentes?|tomas? de corriente|regletas?|localizador(es)?|bluetooth|usb|electronic\w*)\b/],
 
   // Papelería y manualidades
-  ['papeleria', null, /\b(rotuladores?|marcadores?|boligrafos?|lapices|lapiz|cuadernos?|libretas?|agenda|pegatinas|manualidades|acuarelas?|pintura acrilica|papeleria|oficina|grapadora|calculadora|pizarra)\b/],
+  ['papeleria', null, /\b(rotulador(es)?|marcador(es)?|boligrafos?|lapices|lapiz|cuadernos?|libretas?|agendas?|pegatinas?|manualidades|acuarelas?|pinturas? acrilicas?|papeleria|oficina|grapadoras?|calculadoras?|pizarras?)\b/],
 ];
 
 // Subcategoría dentro de la categoría ya decidida (cuando la regla que mandó
@@ -217,28 +236,32 @@ const REGLAS_SUB: Record<string, [string, RegExp][]> = Object.fromEntries(
   ARBOL.map((c) => [c.id, REGLAS_NOMBRE.filter(([cat, sub]) => cat === c.id && sub).map(([, sub, re]) => [sub!, re] as [string, RegExp])]),
 );
 
-// La categoría del proveedor → las nuestras que encajan (la primera es la que
-// se usa si el nombre no dice nada). Por palabras completas del nombre de SU
-// categoría (Dropea: "Hogar y cocina", "pae", "Salud y cuidado personal"...).
+// La categoría del proveedor → la nuestra que le corresponde (la primera, que
+// se usa si el nombre no dice nada) y las pocas que también COINCIDEN con
+// ella. Si la del nombre es otra, el producto queda "dudoso" para revisar.
+// Por palabras completas del nombre de SU categoría (Dropea: "Hogar y cocina",
+// "pae", "Salud y cuidado personal"...).
 const PROVEEDOR: [RegExp, string[], string | null][] = [
-  [/\b(iluminacion)\b/, ['hogar', 'jardin', 'electronica'], 'hogar-iluminacion'],
+  [/\b(sexo|sensualidad|erotic\w*|adultos)\b/, ['salud'], 'salud-masaje'],
+  // La iluminación solar de exterior es de Jardín, pero sigue siendo iluminación
+  [/\b(iluminacion)\b/, ['hogar', 'jardin'], 'hogar-iluminacion'],
   [/\b(utensilios de cocina)\b/, ['hogar'], 'hogar-cocina'],
-  [/\b(pae|pequeno electrodomestico|electrodomesticos?)\b/, ['hogar', 'belleza'], 'hogar-electro'],
-  [/\b(hogar|cocina|alimentacion|bebidas|decoracion)\b/, ['hogar', 'electronica', 'coche', 'moda', 'belleza', 'bricolaje', 'jardin', 'salud', 'mascotas'], null],
+  [/\b(pae|pequenos? electrodomesticos?|electrodomesticos?)\b/, ['hogar'], 'hogar-electro'],
+  [/\b(hogar|cocina|alimentacion|bebidas|decoracion)\b/, ['hogar'], null],
+  // "Salud y cuidado personal": las dos nuestras le corresponden (sin más pistas, Belleza)
   [/\b(salud)\b/, ['belleza', 'salud'], null],
-  [/\b(belleza|cosmetica|cuidado personal|perfumeria)\b/, ['belleza', 'salud'], null],
+  [/\b(belleza|cosmetica|cuidado personal|perfumeria)\b/, ['belleza'], null],
   [/\b(informatica)\b/, ['electronica'], 'electronica-informatica'],
-  [/\b(electronica|tecnologia|telefonia|audio)\b/, ['electronica', 'juguetes', 'coche', 'salud', 'hogar'], null],
-  [/\b(bebe|bebes)\b/, ['juguetes', 'mascotas'], 'juguetes-bebes'],
-  [/\b(juguetes?|juegos)\b/, ['juguetes', 'deporte', 'mascotas'], null],
-  [/\b(deportes?|aire libre|fitness|camping)\b/, ['deporte', 'salud', 'jardin'], null],
+  [/\b(electronica|tecnologia|telefonia|audio)\b/, ['electronica'], null],
+  [/\b(bebes?)\b/, ['juguetes'], 'juguetes-bebes'],
+  [/\b(juguetes?|juegos?)\b/, ['juguetes'], null],
+  [/\b(deportes?|aire libre|fitness|camping)\b/, ['deporte'], null],
   [/\b(mascotas?|animales)\b/, ['mascotas'], null],
-  [/\b(jardin|exterior|terraza)\b/, ['jardin', 'bricolaje', 'hogar'], null],
-  [/\b(bricolaje|herramientas?|ferreteria)\b/, ['bricolaje', 'jardin', 'hogar', 'coche'], null],
-  [/\b(coche|moto|motor|automovil)\b/, ['coche'], null],
+  [/\b(jardin(es)?|exterior(es)?|terrazas?)\b/, ['jardin'], null],
+  [/\b(bricolaje|herramientas?|ferreteria)\b/, ['bricolaje'], null],
+  [/\b(coches?|motos?|motor|automovil(es)?)\b/, ['coche'], null],
   [/\b(oficina|papeleria|manualidades)\b/, ['papeleria'], null],
-  [/\b(ropa|moda|zapatos|calzado|complementos|equipaje|joyeria|bisuteria|relojes)\b/, ['moda', 'juguetes', 'hogar'], null],
-  [/\b(sexo|sensualidad|erotic\w*)\b/, ['salud'], 'salud-masaje'],
+  [/\b(ropa|moda|zapatos|calzado|complementos|equipaje|joyeria|bisuteria|relojes)\b/, ['moda'], null],
 ];
 
 // Sin subcategoría clara: dónde va por defecto (solo donde la auditoría lo pide)
@@ -247,7 +270,7 @@ const SUB_POR_DEFECTO: Record<string, string> = { belleza: 'belleza-piel' };
 export interface Clasificacion {
   categoriaId: string;
   subcategoriaId: string | null;
-  // Para revisar: el nombre y el proveedor no encajan, o ha caído en 'otros'
+  // Para revisar: no es la categoría que corresponde a la del proveedor, o ha caído en 'otros'
   dudosa: boolean;
   // De dónde sale: 'nombre' | 'proveedor' | 'ninguno'
   origen: 'nombre' | 'proveedor' | 'ninguno';
@@ -277,7 +300,8 @@ export function clasificar(nombre: string, categoriaProveedor?: string | null): 
   if (!sub && prov?.[2] && categoriaDeSub(prov[2]) === categoriaId) sub = prov[2];
   if (!sub) sub = SUB_POR_DEFECTO[categoriaId] ?? null;
 
-  const dudosa = categoriaId === 'otros' || (!!regla && !!prov && !prov[1].includes(categoriaId));
+  // Cualquier desacuerdo con la categoría del proveedor (category_id de Dropea) queda para revisar
+  const dudosa = categoriaId === 'otros' || (!!prov && !prov[1].includes(categoriaId));
   return { categoriaId, subcategoriaId: sub, dudosa, origen };
 }
 

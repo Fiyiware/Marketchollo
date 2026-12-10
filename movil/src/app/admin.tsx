@@ -244,26 +244,36 @@ function Rendimiento({ token, alFallar }: { token: string; alFallar: () => void 
     try {
       const texto = await elegirArchivoCsv();
       if (!texto) return;
-      const filas = filasCsv(texto);
+      const { filas, descartadas } = filasCsv(texto);
       if (!filas.length) {
-        setAviso('El CSV no tiene filas con id y categoria.');
+        setAviso(`El CSV no tiene filas con id y categoria${descartadas.length ? ` (${descartadas.length} filas descartadas)` : ''}.`);
+        if (descartadas.length) descargarDescartadas(descartadas);
         return;
       }
       let aplicadas = 0;
-      const invalidas: string[] = [];
-      const noEncontrados: string[] = [];
       // De 400 en 400 (el servidor no acepta más de 500 por llamada)
       for (let i = 0; i < filas.length; i += 400) {
         const r = await admin.importarCategorias(token, filas.slice(i, i + 400));
         aplicadas += r.aplicadas;
-        invalidas.push(...r.invalidas);
-        noEncontrados.push(...r.noEncontrados);
+        for (const id of r.noEncontrados) descartadas.push({ id, motivo: 'El producto no existe' });
+        for (const t of r.invalidas) {
+          const [id, ...resto] = t.split(': ');
+          descartadas.push({ id, motivo: `Categoría o subcategoría que no existe: ${resto.join(': ')}` });
+        }
+      }
+      // Cuántas por cada motivo, y la lista completa se descarga en un CSV
+      const porMotivo = new Map<string, number>();
+      for (const d of descartadas) {
+        const m = d.motivo.split(':')[0];
+        porMotivo.set(m, (porMotivo.get(m) ?? 0) + 1);
       }
       setAviso(
-        `Importadas ${aplicadas} categorías (quedan fijadas a mano).` +
-          (noEncontrados.length ? ` ${noEncontrados.length} ids no existen.` : '') +
-          (invalidas.length ? ` ${invalidas.length} filas con una categoría que no existe: ${invalidas.slice(0, 5).join('; ')}…` : ''),
+        `Importadas ${aplicadas} filas (quedan fijadas a mano).` +
+          (descartadas.length
+            ? ` Descartadas ${descartadas.length}: ${[...porMotivo].map(([m, n]) => `${n} · ${m.toLowerCase()}`).join('; ')}. Se ha descargado la lista (categorias-descartadas.csv).`
+            : ' Ninguna fila descartada.'),
       );
+      if (descartadas.length) descargarDescartadas(descartadas);
       await cargar(1);
     } catch (e) {
       manejar(e);
@@ -315,7 +325,7 @@ function Rendimiento({ token, alFallar }: { token: string; alFallar: () => void 
         </Boton>
         {Platform.OS === 'web' ? (
           <Boton variante="fantasma" onPress={() => void importar()}>
-            Importar categorías (CSV)
+            Importar categorías (CSV, opcional)
           </Boton>
         ) : null}
       </View>
@@ -785,7 +795,22 @@ function elegirArchivoCsv(): Promise<string | null> {
  * Filas de un CSV con columnas id y categoria (y subcategoria). Vale el de la
  * auditoría: usa categoria_propuesta y subcategoria_propuesta si están.
  */
-function filasCsv(texto: string): { id: string; categoria: string; subcategoria?: string }[] {
+type Descartada = { id: string; motivo: string };
+
+/** Descarga (web) un CSV con las filas que no se han aplicado y por qué. */
+function descargarDescartadas(d: Descartada[]) {
+  if (typeof document === 'undefined') return;
+  const celda = (t: string) => `"${t.replace(/"/g, '""')}"`;
+  const csv = ['id,motivo', ...d.map((x) => `${celda(x.id)},${celda(x.motivo)}`)].join('\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'categorias-descartadas.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function filasCsv(texto: string): { filas: { id: string; categoria: string; subcategoria?: string }[]; descartadas: Descartada[] } {
   const filas: string[][] = [];
   let fila: string[] = [];
   let celda = '';
@@ -814,13 +839,23 @@ function filasCsv(texto: string): { id: string; categoria: string; subcategoria?
     filas.push(fila);
   }
   const [cabecera, ...resto] = filas;
-  if (!cabecera) return [];
+  const descartadas: Descartada[] = [];
+  if (!cabecera) return { filas: [], descartadas };
   const col = (...nombres: string[]) => nombres.map((n) => cabecera.indexOf(n)).find((i) => i >= 0) ?? -1;
   const iId = col('id');
   const iCat = col('categoria_propuesta', 'categoria');
   const iSub = col('subcategoria_propuesta', 'subcategoria');
-  if (iId < 0 || iCat < 0) return [];
-  return resto
-    .map((f) => ({ id: f[iId]?.trim(), categoria: f[iCat]?.trim(), subcategoria: iSub >= 0 ? f[iSub]?.trim() || undefined : undefined }))
-    .filter((f): f is { id: string; categoria: string; subcategoria: string | undefined } => !!f.id && !!f.categoria && f.categoria !== 'ejemplo');
+  if (iId < 0 || iCat < 0) return { filas: [], descartadas: [{ id: '', motivo: 'Faltan las columnas id y categoria' }] };
+  const buenas: { id: string; categoria: string; subcategoria?: string }[] = [];
+  resto.forEach((f, i) => {
+    if (f.every((c) => !c.trim())) return; // línea vacía
+    const id = f[iId]?.trim() ?? '';
+    const categoria = f[iCat]?.trim() ?? '';
+    const subcategoria = iSub >= 0 ? f[iSub]?.trim() || undefined : undefined;
+    if (!id) descartadas.push({ id: `(fila ${i + 2})`, motivo: 'Sin id' });
+    else if (!categoria) descartadas.push({ id, motivo: 'Sin categoría' });
+    else if (categoria === 'ejemplo') descartadas.push({ id, motivo: 'Producto de ejemplo' });
+    else buenas.push({ id, categoria, subcategoria });
+  });
+  return { filas: buenas, descartadas };
 }

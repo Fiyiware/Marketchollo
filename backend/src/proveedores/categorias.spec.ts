@@ -67,6 +67,53 @@ describe('clasificación con palabras completas (fallos de la auditoría)', () =
     expect(clasificar('Cosa rara', 'tendencias')).toMatchObject({ categoriaId: 'otros', dudosa: true });
   });
 
+  it('plurales: el singular también vale (destornillador, rotulador, marcador, auricular, reloj...)', () => {
+    expect(cat('Destornillador eléctrico de precisión', 'Hogar y cocina')).toBe('bricolaje');
+    expect(cat('Destornilladores de precisión 24 en 1')).toBe('bricolaje');
+    expect(cat('Rotulador permanente negro')).toBe('papeleria');
+    expect(cat('Marcador fluorescente')).toBe('papeleria');
+    expect(sub('Auricular bluetooth deportivo')).toBe('electronica-audio');
+    expect(sub('Reloj G500 Smart', 'Electrónica')).toBe('electronica-relojes');
+    expect(sub('Zapatilla de deporte transpirable')).toBe('moda-calzado');
+    expect(sub('Calcetín térmico')).toBe('moda-ropa');
+  });
+
+  it('coches de juguete a Juguetes; las consolas retro se quedan en Juguetes', () => {
+    for (const n of ['Coche Aire', 'Coche Stunt', 'Coche Drift Stunt controlado por gestos', 'Coche teledirigido todoterreno', 'Coche controlado por gestos', 'Coche Anticaida', 'Coche de Juguete Todo Terreno']) {
+      expect([n, cat(n, 'Juguetes y juegos')]).toEqual([n, 'juguetes']);
+    }
+    expect(sub('Coche Stunt', 'Juguetes y juegos')).toBe('juguetes-drones');
+    expect(sub('Consola Gameboy Retro Portátil con 400 Juegos', 'Electrónica')).toBe('juguetes-consolas');
+    // Lo que sí es del coche sigue en Coche y moto
+    expect(cat('Cargador para coche', 'Coche y moto')).toBe('coche');
+    expect(cat('Organizador de maletero de coche', 'Coche y moto')).toBe('coche');
+  });
+
+  it('falsos positivos: gatito, inteligente, brochas', () => {
+    expect(sub('Rizador de Pelo Modelo Gatito', 'Belleza')).toBe('belleza-cabello');
+    expect(cat('Juguete para gatos', 'Productos para mascotas')).toBe('mascotas');
+    expect(sub('Cubo de Basura Plegable con Sensor Inteligente', 'Hogar y cocina')).toBe('hogar-limpieza');
+    expect(sub('Dispensador Automático de Jabón Inteligente', 'Hogar y cocina')).toBe('hogar-bano');
+    expect(cat('Bomba de vacío inteligente', 'Hogar y cocina')).toBe('hogar');
+    expect(sub('Set de brochas de maquillaje 12 piezas', 'Belleza')).toBe('belleza-maquillaje');
+    expect(cat('Brocha para pintar paredes', 'Bricolaje y herramientas')).toBe('bricolaje');
+    expect(cat('Rodillo de pintura antigoteo para paredes', 'Hogar y cocina')).toBe('bricolaje');
+  });
+
+  it('dudosa si la categoría no es la que corresponde a la de Dropea', () => {
+    expect(clasificar('Consola retro portátil', 'Electrónica').dudosa).toBe(true);
+    expect(clasificar('Aspirador de mano para hogar y coche', 'Hogar y cocina').dudosa).toBe(true);
+    expect(clasificar('Air fryer 4,5 L', 'Hogar y cocina').dudosa).toBe(false);
+    // Sin categoría del proveedor no hay con qué comparar
+    expect(clasificar('Air fryer 4,5 L').dudosa).toBe(false);
+  });
+
+  it('productos para adultos: Salud › Masaje', () => {
+    expect(clasificar('Masajeador sensual para parejas', 'Salud y cuidado personal')).toMatchObject({ categoriaId: 'salud', subcategoriaId: 'salud-masaje' });
+    expect(sub('Juguete sexual para adultos', 'Juguetes y juegos')).toBe('salud-masaje');
+    expect(sub('Vibrador succionador de clítoris')).toBe('salud-masaje');
+  });
+
   it('traducirCategoria (compatibilidad) da la principal', () => {
     expect(traducirCategoria('Hogar y cocina', 'Sartén antiadherente 28 cm')).toBe('hogar');
   });
