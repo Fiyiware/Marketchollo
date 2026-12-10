@@ -1,0 +1,1 @@
+ALTER TABLE "Pedido" ADD COLUMN "prueba" BOOLEAN NOT NULL DEFAULT false;

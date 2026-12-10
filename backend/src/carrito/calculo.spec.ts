@@ -195,3 +195,51 @@ describe('margen nunca negativo', () => {
     expect(beneficioCarrito(r, false)).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('envío por paquete (un proveedor de Dropea + fulfillment = un paquete)', () => {
+  it('dos paquetes de Dropea: cada uno con su envío y su mínimo para el gratis', () => {
+    // 30 € del almacén A (llega al mínimo de 29 €) y 10 € del almacén B (no llega)
+    const a = producto('a', { subproveedor: 'owner1', pvpCent: 3000, costeCent: 1500 });
+    const b = producto('b', { subproveedor: 'owner2', pvpCent: 1000, costeCent: 500 });
+    const r = calcularCarrito(
+      [
+        { productoId: 'a', cantidad: 1 },
+        { productoId: 'b', cantidad: 1 },
+      ],
+      mapa(a, b),
+      ctx(),
+    );
+    expect(r.paquetes).toHaveLength(2);
+    expect(r.envios).toHaveLength(2);
+    expect(r.envios[0]).toMatchObject({ paquete: 0, envioCent: 0, faltaParaEnvioGratisCent: 0 });
+    expect(r.envios[1].envioCent).toBeGreaterThanOrEqual(599);
+    expect(r.envios[1].faltaParaEnvioGratisCent).toBe(1900);
+    // Antes se sumaban los 40 € de Dropea y salía gratis todo, pagando dos envíos
+    expect(r.envioCent).toBeGreaterThan(0);
+    expect(beneficioCarrito(r, false)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('cada paquete por separado nunca deja margen negativo', () => {
+    const caro = producto('c', { subproveedor: 'owner1', pvpCent: 3000, costeCent: 2300, pesoGramos: 4000 });
+    const r = calcularCarrito([{ productoId: 'c', cantidad: 1 }], mapa(caro), ctx());
+    const suyo = { ...r.paquetes[0], costeRealCent: null, estado: 'pendiente' };
+    expect(beneficioPedido(r.envios[0].subtotalCent + r.envios[0].envioCent, [suyo], false).beneficioCent).toBeGreaterThanOrEqual(0);
+  });
+
+  it('el cliente ve en qué paquete va cada línea y productos para añadir al mismo envío', () => {
+    const a = producto('a', { subproveedor: 'owner1' });
+    const b = producto('b', { subproveedor: 'owner2' });
+    const r = calcularCarrito(
+      [
+        { productoId: 'a', cantidad: 1 },
+        { productoId: 'b', cantidad: 1 },
+      ],
+      mapa(a, b),
+      ctx(),
+    );
+    const publico = carritoPublico(r, undefined, [[{ id: 'x' }], []]);
+    expect(publico.lineas.map((l) => l.paquete)).toEqual([0, 1]);
+    expect(publico.envios[0].sugerencias).toEqual([{ id: 'x' }]);
+    expect(JSON.stringify(publico)).not.toMatch(/owner|dropea|bigbuy|proveedor/i);
+  });
+});

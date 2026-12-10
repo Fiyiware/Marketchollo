@@ -7,7 +7,8 @@ import { euros } from '../lib/dinero';
 import { colors, font } from '../theme/tokens';
 import { Texto } from './primitivos';
 
-export function ResumenTotales({ r }: { r: ResumenCarrito }) {
+/** `sinFaltas`: el carrito ya enseña lo que falta para el envío gratis en cada paquete. */
+export function ResumenTotales({ r, sinFaltas }: { r: ResumenCarrito; sinFaltas?: boolean }) {
   const fila = (a: string, b: string, total?: boolean) => (
     <View
       key={a}
@@ -17,7 +18,7 @@ export function ResumenTotales({ r }: { r: ResumenCarrito }) {
       <Text style={{ fontFamily: total ? font.titulo : font.texto, fontSize: total ? 24 : 15, color: colors.tinta, fontVariant: ['tabular-nums'] }}>{b}</Text>
     </View>
   );
-  const pendientes = r.envios.filter((e) => e.faltaParaEnvioGratisCent > 0);
+  const pendientes = sinFaltas ? [] : r.envios.filter((e) => e.faltaParaEnvioGratisCent > 0);
   return (
     <View style={{ gap: 8 }}>
       {fila('Productos', euros(r.subtotalCent))}
@@ -38,7 +39,7 @@ export function ResumenTotales({ r }: { r: ResumenCarrito }) {
           </View>
         </View>
       ))}
-      {r.envios.length && !pendientes.length ? (
+      {!sinFaltas && r.envios.length && !pendientes.length ? (
         <Texto apagado estilo={{ fontSize: 13 }}>
           Tienes envío gratis.
         </Texto>

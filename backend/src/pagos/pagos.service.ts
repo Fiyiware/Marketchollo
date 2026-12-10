@@ -13,12 +13,26 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import Stripe from 'stripe';
+// `export =` en los tipos de stripe: con `import Stripe from` y sin esModuleInterop,
+// compila pero en ejecución `stripe_1.default` no existe y todo cobro con tarjeta falla.
+import Stripe = require('stripe');
 import { etiquetaEnvio, sinProveedor } from '../common/marca';
 import { enviosDe, PedidosService, numeroPedido } from '../pedidos/pedidos.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type Origen = 'web' | 'app';
+
+/**
+ * ¿Pago de prueba? Si el evento (o la sesión) viene con livemode=false, o la
+ * clave de Stripe es de prueba (sk_test_), el pedido no se manda a proveedores.
+ */
+export function esPagoDePrueba(
+  evento: { livemode?: boolean; data?: { object?: { livemode?: boolean } } },
+  env: Record<string, string | undefined>,
+): boolean {
+  if (evento.livemode === false || evento.data?.object?.livemode === false) return true;
+  return Boolean(env.STRIPE_SECRET_KEY?.trim().startsWith('sk_test_'));
+}
 
 @Injectable()
 export class PagosService {
@@ -127,7 +141,7 @@ export class PagosService {
       const s = evento.data.object;
       const pedidoId = s.metadata?.pedidoId || s.client_reference_id;
       if (s.payment_status === 'paid' && pedidoId) {
-        await this.pedidos.marcarPagado(pedidoId, s.id, s.amount_total ?? 0);
+        await this.pedidos.marcarPagado(pedidoId, s.id, s.amount_total ?? 0, esPagoDePrueba(evento, process.env));
       }
     }
     return { ok: true };

@@ -151,8 +151,12 @@ export class PedidosService {
     await this.alAceptar(pedidoId);
   }
 
-  /** Lo llama el webhook de Stripe (o el pago simulado en desarrollo). Idempotente. */
-  async marcarPagado(pedidoId: string, stripeSesionId: string | null, importeCent: number): Promise<boolean> {
+  /**
+   * Lo llama el webhook de Stripe (o el pago simulado en desarrollo). Idempotente.
+   * `prueba`: pago de prueba de Stripe (tarjeta 4242). Queda pagado, pero NO
+   * se manda a ningún proveedor ni cuenta como venta.
+   */
+  async marcarPagado(pedidoId: string, stripeSesionId: string | null, importeCent: number, prueba = false): Promise<boolean> {
     const pedido = await this.prisma.pedido.findUnique({ where: { id: pedidoId } });
     if (!pedido) throw new NotFoundException('Pedido no encontrado.');
     if (pedido.estado !== 'pendiente_pago') return false; // aviso repetido
@@ -165,10 +169,15 @@ export class PedidosService {
     }
     const { count } = await this.prisma.pedido.updateMany({
       where: { id: pedidoId, estado: 'pendiente_pago' },
-      data: { estado: 'pagado', pagadoEn: new Date(), stripeSesionId },
+      data: { estado: 'pagado', pagadoEn: new Date(), stripeSesionId, prueba },
     });
     if (count === 0) return false; // otro aviso llegó a la vez
 
+    if (prueba) {
+      this.logger.warn(`Pedido ${pedidoId}: pago de PRUEBA de Stripe. No se manda a ningún proveedor.`);
+      await this.correoConfirmacion(pedidoId);
+      return true;
+    }
     await this.alAceptar(pedidoId);
     // Sin esperar: el webhook de Stripe tiene que contestar rápido.
     void this.enviarAProveedores(pedidoId).catch((e) =>
@@ -198,6 +207,11 @@ export class PedidosService {
       where: { id: pedidoId },
       include: { subpedidos: { include: { lineas: { include: { producto: true } } } } },
     });
+    // Un pedido de prueba nunca llega a un proveedor (ni por los reintentos)
+    if (pedido.prueba) {
+      this.logger.warn(`Pedido ${pedidoId} es de prueba: no se manda a proveedores.`);
+      return;
+    }
     for (const sub of pedido.subpedidos) {
       if (sub.estado !== 'pendiente' && sub.estado !== 'error') continue;
       await this.enviarSubpedido(pedido, sub);
@@ -348,7 +362,7 @@ export class PedidosService {
           ? { totalCent: p.totalCent, porPaquete: p.subpedidos.map((s) => s.cobroReembolsoCent ?? 0) }
           : null,
     });
-    await this.correo.enviar(p.email, c.asunto, c.html);
+    await this.correo.enviar(p.email, p.prueba ? `[PRUEBA] ${c.asunto}` : c.asunto, c.html);
   }
 
   // ---------- Lo que ve el cliente ----------

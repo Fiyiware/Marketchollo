@@ -16,7 +16,7 @@ import { DIA_MS, diasEntre, motivosRevision } from './revision';
 const VENDIDO = (desde: Date): Prisma.LineaPedidoWhereInput => ({
   subPedido: {
     estado: { not: 'cancelado' },
-    pedido: { pagadoEn: { gte: desde }, estado: { notIn: ['pendiente_pago', 'cancelado'] } },
+    pedido: { pagadoEn: { gte: desde }, estado: { notIn: ['pendiente_pago', 'cancelado'] }, prueba: false },
   },
 });
 

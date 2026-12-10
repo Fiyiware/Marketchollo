@@ -12,6 +12,7 @@ export class CarritoController {
   @HttpCode(200)
   async resumen(@Body() dto: CarritoDto) {
     const { resumen } = await this.carrito.calcular(dto.lineas);
-    return carritoPublico(resumen, await this.carrito.pago(resumen, dto.metodoPago));
+    const [pago, sugerencias] = await Promise.all([this.carrito.pago(resumen, dto.metodoPago), this.carrito.sugerencias(resumen)]);
+    return carritoPublico(resumen, pago, sugerencias);
   }
 }

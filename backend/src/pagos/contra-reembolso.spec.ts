@@ -1,3 +1,4 @@
+import { esPagoDePrueba } from './pagos.service';
 import { calcularCarrito, ContextoCarrito, ProductoParaCarrito } from '../carrito/calculo';
 import { textoPagoAlRecibir, correoPedidoConfirmado } from '../notificaciones/plantillas';
 import { costeEnvioBigBuy, costeEnvioDropea, pesoTotal } from '../proveedores/envios';
@@ -82,16 +83,16 @@ describe('contra reembolso', () => {
   });
 
   it('valida antes lo que rechazaría el proveedor (ORDER_TOTAL_BELOW_COST)', () => {
-    // En conjunto hay margen, pero un paquete no cubre su propio coste (un
-    // producto mal sincronizado, p. ej.): ese pedido el proveedor lo rechazaría.
-    const r = carrito(
-      [
-        { id: 'a', cantidad: 1 },
-        { id: 'b', cantidad: 1 },
-      ],
-      producto('a', { pvpCent: 300, costeCent: 900, subproveedor: 'x' }),
-      producto('b', { pvpCent: 6000, costeCent: 1000, subproveedor: 'y' }),
-    );
+    // El cálculo del carrito ya sube el envío de cada paquete para no perder
+    // dinero; aun así, si un paquete no cubriera su coste (p. ej. un envío
+    // gratis mal configurado), el pago al recibir no se ofrece.
+    const bueno = carrito([{ id: 'a', cantidad: 1 }], producto('a', { pvpCent: 990, costeCent: 700 }));
+    const r = {
+      ...bueno,
+      envios: bueno.envios.map((e) => ({ ...e, envioCent: 0 })),
+      envioCent: 0,
+      totalCent: bueno.subtotalCent,
+    };
     const e = evaluarReembolso(r, reglas);
     expect(e.disponible).toBe(false);
     expect(e.motivo).toMatch(/importe mínimo/);
@@ -154,5 +155,15 @@ describe('contra reembolso', () => {
     expect(c.html).toMatch(/Pagarás 20,89\s€ al repartidor/);
     expect(c.html).toContain('Pago al recibir');
     expect(c.html).not.toContain('recibido el pago');
+  });
+});
+
+
+describe('pagos de prueba de Stripe', () => {
+  it('livemode=false o clave sk_test_ → prueba (no se manda a proveedores)', () => {
+    expect(esPagoDePrueba({ livemode: false }, {})).toBe(true);
+    expect(esPagoDePrueba({ livemode: true, data: { object: { livemode: false } } }, {})).toBe(true);
+    expect(esPagoDePrueba({ livemode: true }, { STRIPE_SECRET_KEY: 'sk_test_123' })).toBe(true);
+    expect(esPagoDePrueba({ livemode: true, data: { object: { livemode: true } } }, { STRIPE_SECRET_KEY: 'sk_live_123' })).toBe(false);
   });
 });

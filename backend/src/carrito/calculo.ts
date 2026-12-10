@@ -143,20 +143,22 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
     costeEnvioEstimadoCent: ctx.costeEnvioPaquete(g.proveedorId, g.lineas),
   }));
 
-  // Envío al cliente: uno por proveedor (no por paquete)
-  const proveedores = [...new Set(lineas.map((l) => l.proveedorId))];
-  const envios = proveedores.map((proveedorId) => {
+  // Envío al cliente: uno por PAQUETE. En Dropea un pedido es un proveedor
+  // (owner) + un tipo de fulfillment: productos de proveedores distintos no
+  // se pueden juntar (MIXED_SUPPLIERS) y cada paquete nos cuesta su envío.
+  // Así que cada paquete tiene su envío y su mínimo para el envío gratis.
+  const envios = paquetes.map((paquete, indice) => {
+    const proveedorId = paquete.proveedorId;
     const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 599, envioGratisDesdeCent: 2900 };
-    const subtotalCent = lineas.filter((l) => l.proveedorId === proveedorId).reduce((s, l) => s + l.totalCent, 0);
-    const suyos = paquetes.filter((p) => p.proveedorId === proveedorId);
+    const subtotalCent = paquete.lineas.reduce((s, l) => s + l.totalCent, 0);
+    const suyos = [paquete];
     // El envío lo paga siempre el cliente: nunca se le cobra menos de lo que
     // nos cuesta a nosotros (con el IVA que no podemos deducir y la comisión
     // de Stripe sobre ese importe).
-    const costeEnvioNuestro = suyos.reduce((s, p) => s + p.costeEnvioEstimadoCent, 0);
-    const minimoCliente = Math.ceil((costeEnvioNuestro * (ctx.ivaDeducible ? 1 : 1.21)) / 0.985);
+    const minimoCliente = Math.ceil((paquete.costeEnvioEstimadoCent * (ctx.ivaDeducible ? 1 : 1.21)) / 0.985);
     const tarifa = Math.max(regla.envioCent, minimoCliente);
-    // Envío gratis solo si la parte de ese proveedor llega a su mínimo Y el
-    // margen de los productos cubre el envío (el beneficio no queda negativo).
+    // Envío gratis solo si el paquete llega a su mínimo Y el margen de sus
+    // productos cubre el envío (el beneficio no queda negativo).
     const llegaAlMinimo = subtotalCent >= regla.envioGratisDesdeCent;
     const gratis = llegaAlMinimo && ajusteParaMargen(subtotalCent, suyos, ctx.ivaDeducible) === 0;
     if (llegaAlMinimo && !gratis) {
@@ -165,6 +167,7 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
     const base = gratis ? 0 : tarifa;
     const ajusteMargenCent = ajusteParaMargen(subtotalCent + base, suyos, ctx.ivaDeducible);
     return {
+      paquete: indice,
       proveedorId,
       nombre: regla.nombre,
       subtotalCent,
@@ -196,11 +199,10 @@ export type ResumenCarrito = ReturnType<typeof calcularCarrito>;
 
 /** Beneficio estimado del carrito entero (para la comprobación final). */
 export function beneficioCarrito(r: ResumenCarrito, ivaDeducible: boolean): number {
+  // Un envío por paquete, en el mismo orden
   return r.envios.reduce((t, e) => {
-    const suyos = r.paquetes
-      .filter((p) => p.proveedorId === e.proveedorId)
-      .map((p) => ({ ...p, costeRealCent: null, estado: 'pendiente' }));
-    return t + beneficioPedido(e.subtotalCent + e.envioCent, suyos, ivaDeducible).beneficioCent;
+    const suyo = { ...r.paquetes[e.paquete], costeRealCent: null, estado: 'pendiente' };
+    return t + beneficioPedido(e.subtotalCent + e.envioCent, [suyo], ivaDeducible).beneficioCent;
   }, 0);
 }
 
@@ -217,10 +219,16 @@ export function carritoPublico(
     totalCent: number;
     contraReembolso: { disponible: boolean; motivo: string | null; recargoCent: number };
   },
+  /** Productos que van en el mismo paquete, para "Añade más a este envío" (por índice de paquete) */
+  sugerencias: unknown[][] = [],
 ) {
+  const paqueteDe = new Map<string, number>();
+  r.paquetes.forEach((p, i) => p.lineas.forEach((l) => paqueteDe.set(l.productoId, i)));
   return {
     lineas: r.lineas.map((l) => ({
       productoId: l.productoId,
+      // En qué paquete va (índice de `envios`)
+      paquete: paqueteDe.get(l.productoId) ?? 0,
       nombre: l.nombre,
       opcion: l.opcion,
       imagen: l.imagen,
@@ -236,8 +244,10 @@ export function carritoPublico(
     // Con el recargo de "Pago al recibir" si es el método elegido
     recargoPagoCent: pago?.recargoCent ?? 0,
     totalCent: pago?.totalCent ?? r.totalCent,
+    // Un envío por paquete, en el mismo orden
     envios: r.envios.map((e, i) => ({
       nombre: etiquetaEnvio(i, r.envios.length),
+      sugerencias: sugerencias[i] ?? [],
       subtotalCent: e.subtotalCent,
       envioCent: e.envioCent,
       faltaParaEnvioGratisCent: e.faltaParaEnvioGratisCent,
