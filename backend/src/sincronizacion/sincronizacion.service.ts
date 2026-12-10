@@ -12,6 +12,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AjustesService } from '../common/ajustes.service';
+import { descripcionParaGuardar } from '../catalogo/descripcion';
 import { margenAplicable, precioDeProducto } from '../catalogo/precios';
 import { evaluarRentabilidad, ReglasRentabilidad } from '../curacion/rentabilidad';
 import { ImagenesService } from '../imagenes/imagenes.service';
@@ -182,7 +183,8 @@ export class SincronizacionService implements OnApplicationBootstrap {
           opcion: p.opcion ?? null,
           categoriaId: p.categoriaId,
           nombre: p.nombre,
-          descripcion: p.descripcion ?? '',
+          // Sin HTML y sin secciones para vendedores (catalogo/descripcion.ts)
+          descripcion: descripcionParaGuardar(p.descripcion ?? '', p.nombre),
           imagenes: p.imagenes,
           ean: p.ean ?? null,
           costeCent: p.costeCent,

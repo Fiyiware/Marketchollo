@@ -2,14 +2,15 @@
 // entrega y "Más en la categoría".
 import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { capturar } from '../../lib/analytics';
-import { api, Ficha, Producto } from '../../lib/api';
+import { api, Ficha, Producto, urlImagen } from '../../lib/api';
 import { useCarrito } from '../../lib/carrito';
 import { useTienda } from '../../lib/tienda';
 import { enDiasLaborables, euros, fechaCorta } from '../../lib/dinero';
 import { colors, font, radius } from '../../theme/tokens';
-import { Arte } from '../../ui/arte';
+import { Descripcion } from '../../ui/descripcion';
+import { Galeria } from '../../ui/galeria';
 import { Cuadricula } from '../../ui/cuadricula';
 import { Pantalla } from '../../ui/pantalla';
 import { Paso } from '../../ui/paso';
@@ -59,6 +60,7 @@ export default function PantallaProducto() {
     );
   }
 
+  const total = p.precioCent * cantidad;
   const desde = enDiasLaborables(p.plazo.min);
   const hasta = enDiasLaborables(p.plazo.max);
 
@@ -81,7 +83,7 @@ export default function PantallaProducto() {
 
         <View style={{ flexDirection: ancha ? 'row' : 'column', gap: 32, alignItems: 'flex-start' }}>
           <View style={{ width: ancha ? '52%' : '100%' }}>
-            <Arte imagen={p.imagen} color={p.categoria.color} categoriaId={p.categoria.id} descuentoPct={p.descuentoPct} nombre={p.nombre} radio={radius.lg} />
+            <Galeria imagenes={p.imagenes} color={p.categoria.color} categoriaId={p.categoria.id} descuentoPct={p.descuentoPct} nombre={p.nombre} />
           </View>
 
           <View style={{ flex: 1, width: '100%', gap: 14 }}>
@@ -105,47 +107,79 @@ export default function PantallaProducto() {
             {p.opciones.length > 1 ? (
               <View style={{ gap: 6 }}>
                 <Texto apagado estilo={{ fontSize: 13 }}>
-                  Opción
+                  Opción: <Text style={{ fontFamily: font.semi, color: colors.tinta }}>{p.opcion ?? 'Única'}</Text>
                 </Texto>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {p.opciones.map((o) => (
-                    <Pressable
-                      key={o.id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: o.id === p.id, disabled: !o.disponible }}
-                      disabled={!o.disponible}
-                      onPress={() => router.replace(`/producto/${o.id}`)}
-                      style={{
-                        minHeight: 44,
-                        paddingHorizontal: 16,
-                        borderRadius: radius.sm,
-                        borderWidth: o.id === p.id ? 2 : 1,
-                        borderColor: o.id === p.id ? colors.tinta : colors.linea,
-                        justifyContent: 'center',
-                        opacity: o.disponible ? 1 : 0.4,
-                      }}
-                    >
-                      <Text style={{ fontFamily: o.id === p.id ? font.semi : font.texto, color: colors.tinta }}>{o.opcion ?? 'Única'}</Text>
-                    </Pressable>
-                  ))}
+                  {p.opciones.map((o) => {
+                    const elegida = o.id === p.id;
+                    return (
+                      <Pressable
+                        key={o.id}
+                        accessibilityRole="radio"
+                        accessibilityLabel={`${o.opcion ?? 'Única'}, ${euros(o.precioCent)}${o.disponible ? '' : ', agotada'}`}
+                        accessibilityState={{ checked: elegida, disabled: !o.disponible }}
+                        disabled={!o.disponible || elegida}
+                        onPress={() => router.replace(`/producto/${o.id}`)}
+                        style={{
+                          minHeight: 48,
+                          paddingVertical: 6,
+                          paddingLeft: o.imagen ? 6 : 14,
+                          paddingRight: 14,
+                          borderRadius: radius.sm,
+                          borderWidth: elegida ? 2 : 1,
+                          borderColor: elegida ? colors.tinta : colors.linea,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 8,
+                          opacity: o.disponible ? 1 : 0.45,
+                        }}
+                      >
+                        {o.imagen ? (
+                          <Image source={{ uri: urlImagen(o.imagen) }} style={{ width: 36, height: 36, borderRadius: 4 }} resizeMode="contain" />
+                        ) : null}
+                        <View>
+                          <Text style={{ fontFamily: elegida ? font.semi : font.texto, color: colors.tinta, textDecorationLine: o.disponible ? 'none' : 'line-through' }}>
+                            {o.opcion ?? 'Única'}
+                          </Text>
+                          {o.precioCent !== p.precioCent || !o.disponible ? (
+                            <Text style={{ fontFamily: font.texto, fontSize: 12, color: colors.apagado }}>
+                              {o.disponible ? euros(o.precioCent) : 'Agotada'}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </View>
             ) : null}
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Texto apagado estilo={{ fontSize: 13 }}>
-                Cantidad
-              </Texto>
-              <Paso valor={cantidad} cambiar={setCantidad} />
-            </View>
-
             {p.disponible ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                <Boton onPress={() => alCarrito(false)}>Añadir al carrito</Boton>
-                <Boton variante="oscuro" onPress={() => alCarrito(true)}>
-                  Comprar ya
-                </Boton>
-              </View>
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <Texto apagado estilo={{ fontSize: 13 }}>
+                    Cantidad
+                  </Texto>
+                  <Paso valor={cantidad} cambiar={setCantidad} max={Math.max(1, p.maxCantidad)} />
+                  {cantidad > 1 ? (
+                    <Text style={{ fontFamily: font.texto, fontSize: 15, color: colors.tinta }} accessibilityLiveRegion="polite">
+                      Total <Text style={{ fontFamily: font.titulo, fontSize: 20 }}>{euros(total)}</Text>
+                      <Text style={{ color: colors.apagado, fontSize: 13 }}>  ({cantidad} × {euros(p.precioCent)})</Text>
+                    </Text>
+                  ) : null}
+                </View>
+                {cantidad >= p.maxCantidad && p.maxCantidad < 10 ? (
+                  <Texto apagado estilo={{ fontSize: 13 }}>
+                    Solo quedan {p.maxCantidad} unidades.
+                  </Texto>
+                ) : null}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                  <Boton onPress={() => alCarrito(false)}>{cantidad > 1 ? `Añadir ${cantidad} al carrito · ${euros(total)}` : 'Añadir al carrito'}</Boton>
+                  <Boton variante="oscuro" onPress={() => alCarrito(true)}>
+                    Comprar ya
+                  </Boton>
+                </View>
+              </>
             ) : (
               <Aviso>Agotado por ahora. Vuelve en unos días.</Aviso>
             )}
@@ -157,7 +191,7 @@ export default function PantallaProducto() {
                 <Text style={{ fontFamily: font.tituloBold }}>{fechaCorta(hasta)}</Text>.
               </Texto>
               <Texto>
-                {p.precioCent >= p.envio.envioGratisDesdeCent
+                {total >= p.envio.envioGratisDesdeCent
                   ? `Envío gratis. Lo envía ${p.envio.nombre}.`
                   : `Envío ${p.envio.nombre}: ${euros(p.envio.envioCent)}, gratis si tus productos de ${p.envio.nombre} suman ${euros(p.envio.envioGratisDesdeCent)}.`}
               </Texto>
@@ -170,9 +204,15 @@ export default function PantallaProducto() {
                 Cómo funcionan las devoluciones
               </Link>
             </View>
-            {p.descripcion ? <Texto apagado>{p.descripcion}</Texto> : null}
           </View>
         </View>
+
+        {p.descripcionBloques.length ? (
+          <View style={{ gap: 12, maxWidth: 820 }}>
+            <Titulo nivel={2}>Descripción</Titulo>
+            <Descripcion bloques={p.descripcionBloques} />
+          </View>
+        ) : null}
 
         <SeccionResenas productoId={p.id} />
 

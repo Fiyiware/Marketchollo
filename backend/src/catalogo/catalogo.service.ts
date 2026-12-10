@@ -2,6 +2,9 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MAX_UNIDADES_POR_LINEA } from '../carrito/calculo';
+import { descripcionParaMostrar, descripcionPlana } from './descripcion';
+import { precioAntes } from './precios';
 import { FichaPublica, productoPublico, ProductoPublico } from './vista';
 
 export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion' | 'ventas';
@@ -116,25 +119,34 @@ export class CatalogoService {
     const hermanas = p.grupo
       ? await this.prisma.producto.findMany({
           where: { grupo: p.grupo, ...EN_TIENDA },
-          orderBy: { createdAt: 'asc' },
+          // En el orden del proveedor (S, M, L…): sus ids de variante van en orden de alta
+          orderBy: [{ refProveedor: 'asc' }],
         })
       : [p];
+    const bloques = descripcionParaMostrar(p.descripcion, p.nombre);
+    const publico = productoPublico(p);
     return {
-      ...productoPublico(p),
-      descripcion: p.descripcion,
+      ...publico,
+      descripcion: descripcionPlana(bloques),
+      descripcionBloques: bloques,
       imagenes: p.imagenes,
       opcion: p.opcion,
+      maxCantidad: publico.disponible ? Math.min(p.stock, MAX_UNIDADES_POR_LINEA) : 0,
       envio: {
         nombre: p.proveedor.nombre,
         envioCent: p.proveedor.envioCent,
         envioGratisDesdeCent: p.proveedor.envioGratisDesdeCent,
       },
-      opciones: hermanas.map((h) => ({
-        id: h.id,
-        opcion: h.opcion,
-        precioCent: h.pvpCent,
-        disponible: h.stock > 0,
-      })),
+      opciones: hermanas
+        .map((h) => ({
+          id: h.id,
+          opcion: h.opcion,
+          precioCent: h.pvpCent,
+          antesCent: precioAntes(h.pvpCent, h.pvrCent),
+          disponible: h.stock > 0,
+          imagen: h.imagenes[0] ?? null,
+        })),
+
     };
   }
 }

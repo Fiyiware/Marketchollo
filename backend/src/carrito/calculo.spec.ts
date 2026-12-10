@@ -47,6 +47,16 @@ describe('calcularCarrito', () => {
     expect(r.envios[0]).toMatchObject({ nombre: 'Dropea', faltaParaEnvioGratisCent: 920, ajusteMargenCent: 0 });
   });
 
+  it('6 unidades: total = 6 × precio, envío gratis y el paquete pesa las 6', () => {
+    const r = calcularCarrito([{ productoId: 'a', cantidad: 6 }], mapa(producto('a')), ctx());
+    expect(r.lineas[0]).toMatchObject({ cantidad: 6, precioUnidadCent: 990, totalCent: 5940 });
+    expect(r.subtotalCent).toBe(5940);
+    expect(r.envioCent).toBe(0);
+    expect(r.totalCent).toBe(5940);
+    expect(r.paquetes[0].costeEnvioEstimadoCent).toBe(costeEnvioDropea(6 * 300));
+    expect(beneficioCarrito(r, false)).toBeGreaterThan(0);
+  });
+
   it('envío gratis desde el mínimo del proveedor', () => {
     const r = calcularCarrito([{ productoId: 'a', cantidad: 3 }], mapa(producto('a')), ctx());
     expect(r.subtotalCent).toBe(2970);

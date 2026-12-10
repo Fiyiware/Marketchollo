@@ -88,11 +88,19 @@ export interface Producto {
   plazo: { min: number; max: number };
 }
 
+export type BloqueDescripcion =
+  | { tipo: 'titulo'; texto: string }
+  | { tipo: 'parrafo'; texto: string }
+  | { tipo: 'lista'; items: string[] }
+  | { tipo: 'tabla'; filas: string[][] };
+
 export interface Ficha extends Producto {
   descripcion: string;
+  descripcionBloques: BloqueDescripcion[];
   imagenes: string[];
   opcion: string | null;
-  opciones: { id: string; opcion: string | null; precioCent: number; disponible: boolean }[];
+  maxCantidad: number;
+  opciones: { id: string; opcion: string | null; precioCent: number; antesCent: number | null; disponible: boolean; imagen: string | null }[];
   envio: EnvioProveedor;
 }
 
