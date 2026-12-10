@@ -1,4 +1,4 @@
-import { DropeaAdapter, estadoDropeaUnificado, lista } from './dropea.adapter';
+import { DropeaAdapter, estadoDropeaUnificado, lista, urlsImagen } from './dropea.adapter';
 
 describe('DropeaAdapter', () => {
   const adaptador = new DropeaAdapter();
@@ -65,6 +65,45 @@ describe('DropeaAdapter', () => {
       product_variants: [{ id: 91, cost_price: 4.5, quantity: 7, barcode: '123' }],
     } as never);
     expect(p).toMatchObject({ refProveedor: '91', subproveedor: '3', costeCent: 450, stock: 7, ean: '123' });
+  });
+
+  it('formato real: data.items y media como objeto {images, videos}', () => {
+    const respuesta = {
+      data: {
+        items: [
+          {
+            id: 4321,
+            name: 'Base de maquillaje',
+            category: { id: 8, name: 'Belleza' },
+            owner_user_id: 55,
+            media: { images: [{ url: 'https://cdn.dropea.com/a.jpg' }, 'https://cdn.dropea.com/b.jpg'], videos: [] },
+            variants: [{ variant_id: 9001, price: 3.2, stock: 0, media: { images: [], videos: [] } }],
+          },
+        ],
+        pagination: { total: 4159, page: 1, limit: 100 },
+      },
+    };
+    const productos = lista<Record<string, unknown>>(respuesta);
+    expect(productos).toHaveLength(1);
+    const [p] = adaptador.normalizar(productos[0] as never);
+    expect(p).toMatchObject({
+      refProveedor: '9001',
+      subproveedor: '55',
+      grupo: 'dropea-4321',
+      nombre: 'Base de maquillaje',
+      categoriaId: 'belleza',
+      costeCent: 320,
+      stock: 0,
+    });
+    expect(p.imagenes).toEqual(['https://cdn.dropea.com/a.jpg', 'https://cdn.dropea.com/b.jpg']);
+  });
+
+  it('saca URLs de imagen de cualquier forma sin romperse', () => {
+    expect(urlsImagen(undefined)).toEqual([]);
+    expect(urlsImagen('x.jpg')).toEqual(['x.jpg']);
+    expect(urlsImagen({ images: ['a', { src: 'b' }], videos: ['v'] })).toEqual(['a', 'b']);
+    expect(urlsImagen({ url: 'c' })).toEqual(['c']);
+    expect(urlsImagen(42)).toEqual([]);
   });
 
   it('traduce los estados de Dropea', () => {
