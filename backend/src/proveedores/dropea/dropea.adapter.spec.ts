@@ -1,4 +1,4 @@
-import { DropeaAdapter, estadoDropeaUnificado, lista, nombreOpcion, urlsImagen } from './dropea.adapter';
+import { claveDeAccion, DropeaAdapter, estadoDropeaUnificado, pedidoDeRespuesta, lista, nombreOpcion, urlsImagen } from './dropea.adapter';
 
 describe('DropeaAdapter', () => {
   const adaptador = new DropeaAdapter();
@@ -154,7 +154,8 @@ describe('DropeaAdapter: pedido contra reembolso', () => {
     const llamadas: { url: string; init: RequestInit }[] = [];
     jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
       llamadas.push({ url: String(url), init: init! });
-      return new Response(JSON.stringify({ id: 777, status: 'PENDING' }), { status: 200 });
+      // Forma real de Dropea: el pedido viene dentro de `data`.
+      return new Response(JSON.stringify({ data: { id: 777, status: 'PENDING' } }), { status: 200 });
     });
     const a = new DropeaAdapter();
     const r = await a.crearPedido({
@@ -174,6 +175,40 @@ describe('DropeaAdapter: pedido contra reembolso', () => {
     expect(total).toBe(2589);
     expect(llamadas[1].url).toBe('http://dropea.test/dropshipper/orders/777/confirm');
     expect(llamadas[1].init.method).toBe('POST');
+    // /confirm también exige Idempotency-Key, distinta de la de crear y fija por pedido.
+    const claveConfirm = (llamadas[1].init.headers as Record<string, string>)['Idempotency-Key'];
+    expect(claveConfirm).toBe(claveDeAccion('confirm', '777'));
+    expect(claveConfirm).not.toBe('5b1f0c1e-0000-4000-8000-000000000001');
+  });
+
+  it('sin id en la respuesta, falla en vez de guardar "undefined"; y no confirma sin referencia', async () => {
+    Object.assign(process.env, { DROPEA_API_KEY: 'tok', DROPEA_STORE_ID: '20694', DROPEA_API_URL: 'http://dropea.test' });
+    const urls: string[] = [];
+    jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ data: { status: 'PENDING' } }), { status: 200 });
+    });
+    const a = new DropeaAdapter();
+    await expect(
+      a.crearPedido({
+        referenciaInterna: 'x',
+        claveIdempotencia: 'k',
+        direccion: { nombre: 'A', apellidos: 'B', email: 'a@b.es', telefono: '600000000', direccion: 'd', ciudad: 'c', provincia: 'p', codigoPostal: '28001', pais: 'ES' },
+        lineas: [{ refProveedor: '12', cantidad: 1, precioUnidadCent: 990, pesoGramos: 300 }],
+      }),
+    ).rejects.toThrow('no trae id');
+    await expect(a.confirmarPedido('undefined')).rejects.toThrow('sin referencia');
+    expect(urls.some((u) => u.includes('undefined'))).toBe(false);
+  });
+
+  it('lee el pedido envuelto o sin envolver', () => {
+    expect(pedidoDeRespuesta({ data: { id: 5, status: 'PENDING' } }, 't').id).toBe(5);
+    expect(pedidoDeRespuesta({ data: { order: { id: 6 } } }, 't').id).toBe(6);
+    expect(pedidoDeRespuesta({ id: 7 }, 't').id).toBe(7);
+    expect(() => pedidoDeRespuesta({ data: {} }, 't')).toThrow();
+    expect(claveDeAccion('confirm', '1')).toBe(claveDeAccion('confirm', '1'));
+    expect(claveDeAccion('confirm', '1')).not.toBe(claveDeAccion('cancel', '1'));
+    expect(claveDeAccion('confirm', '1')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 
   it('con tarjeta sigue siendo prepagado', async () => {
