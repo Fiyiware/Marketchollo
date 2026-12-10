@@ -30,6 +30,15 @@ export function configAlmacen(env: Record<string, string | undefined>): ConfigAl
   return c.bucket && c.endpoint && c.accessKeyId && c.secretAccessKey ? c : null;
 }
 
+/**
+ * ¿El bucket dice que el objeto no existe (404 / NoSuchKey / NotFound)? Solo
+ * eso cuenta como "falta". Un fallo de red, un 403 o un 5xx es pasajero.
+ */
+export function esNoEncontrado(e: unknown): boolean {
+  const err = e as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } } | null;
+  return !!err && (err.name === 'NotFound' || err.name === 'NoSuchKey' || err.Code === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404);
+}
+
 export class Almacen {
   private readonly s3: S3Client;
 
@@ -78,8 +87,7 @@ export class Almacen {
       await this.s3.send(new HeadObjectCommand({ Bucket: this.c.bucket, Key: clave }));
       return true;
     } catch (e) {
-      const err = e as { name?: string; $metadata?: { httpStatusCode?: number } };
-      if (err.name === 'NotFound' || err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404) return false;
+      if (esNoEncontrado(e)) return false;
       throw e;
     }
   }

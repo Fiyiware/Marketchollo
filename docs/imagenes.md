@@ -16,12 +16,18 @@ El cliente solo ve `/api/img/<token>` (grande, 1600 px) y `/api/img/<token>?v=m`
 - Al copiar se guardan dos objetos en WebP hechos con sharp: `img/<hash>` (grande) y
   `img/<hash>-m` (miniatura). Un GIF animado queda en su primer fotograma.
 - Antes de redirigir al bucket se comprueba que el objeto existe (HeadObject, caché 30 min).
-  Si falta, la fila vuelve a `pendiente` y se pide otra vez al proveedor.
+  Solo si el bucket responde que **no existe** (404 / NoSuchKey) la fila vuelve a
+  `pendiente` y se pide otra vez al proveedor. Si el bucket no contesta (red, 403, 5xx)
+  se redirige como siempre, sin esperar a Dropea ni tocar la fila.
 - Tarea diaria (`IMAGENES_REVISAR_CRON`, 04:10): revisa todas las copiadas.
 - Las copiadas antes de sharp (`formato = 0`) se rehacen poco a poco desde el propio
   bucket, sin gastar cupo de Dropea (`IMAGENES_REHACER_POR_MINUTO`, 40).
-- 404 en el proveedor o "no es una imagen" → `rota` (no se reintenta).
+- 404 en el proveedor o "no es una imagen" → `rota`, pero no para siempre: se vuelve a
+  probar en `reintentarEn` (1 h, 6 h, 1 día, 3 días y luego cada semana), con el cupo que
+  sobre tras las pendientes. Si vuelve, el producto recupera la foto.
+- sharp procesa como mucho 2 imágenes a la vez (`IMAGENES_SHARP_A_LA_VEZ`), para que los
+  originales de hasta 60 MB no se junten en memoria.
 - `POST /api/admin/imagenes/revisar` lo hace todo ya; `GET /api/admin/imagenes` da el estado.
 
 Variables nuevas (opcionales): `IMAGENES_MAX_MB` (60), `IMAGENES_REVISAR_CRON`,
-`IMAGENES_ROTAS_CRON`, `IMAGENES_REHACER_POR_MINUTO`.
+`IMAGENES_ROTAS_CRON`, `IMAGENES_REHACER_POR_MINUTO`, `IMAGENES_SHARP_A_LA_VEZ` (2).

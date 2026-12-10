@@ -9,6 +9,39 @@
 // Sin esModuleInterop: como con Stripe, import = require (un default import falla en ejecución)
 import sharp = require('sharp');
 
+// Sin la caché de libvips: cada imagen se procesa una vez y luego va al bucket,
+// así que guardarla en memoria solo sube el consumo.
+sharp.cache(false);
+
+/**
+ * Cuántas imágenes procesa sharp a la vez (IMAGENES_SHARP_A_LA_VEZ, por
+ * defecto 2). Con originales de hasta 60 MB, sin este límite una ráfaga de
+ * visitas o la copia al bucket podían juntar varias en memoria a la vez.
+ */
+export class Semaforo {
+  private libres: number;
+  private readonly cola: (() => void)[] = [];
+  constructor(max: number) {
+    this.libres = Math.max(1, Math.floor(max) || 1);
+  }
+  get ocupados() {
+    return this.cola.length;
+  }
+  async con<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.libres > 0) this.libres--;
+    else await new Promise<void>((r) => this.cola.push(r));
+    try {
+      return await fn();
+    } finally {
+      const siguiente = this.cola.shift();
+      if (siguiente) siguiente();
+      else this.libres++;
+    }
+  }
+}
+
+export const turnoSharp = new Semaforo(Number(process.env.IMAGENES_SHARP_A_LA_VEZ) || 2);
+
 export type Variante = 'grande' | 'mini';
 
 export const LADO: Record<Variante, number> = { grande: 1600, mini: 600 };
@@ -43,8 +76,14 @@ export async function procesar(original: Buffer, variante: Variante): Promise<Pr
   return { cuerpo, tipo: 'image/webp' };
 }
 
-/** Las dos variantes de una vez (al copiar al bucket). */
-export async function procesarAmbas(original: Buffer): Promise<Record<Variante, Procesada>> {
-  const [grande, mini] = await Promise.all([procesar(original, 'grande'), procesar(original, 'mini')]);
-  return { grande, mini };
+/**
+ * Las dos variantes de una vez (al copiar al bucket). Ocupan un solo turno
+ * de sharp y van una detrás de otra, para no doblar la memoria.
+ */
+export function procesarAmbas(original: Buffer): Promise<Record<Variante, Procesada>> {
+  return turnoSharp.con(async () => {
+    const grande = await procesar(original, 'grande');
+    const mini = await procesar(original, 'mini');
+    return { grande, mini };
+  });
 }
