@@ -23,7 +23,7 @@ export interface FichaPublica extends ProductoPublico {
   opcion: string | null;
   // Las otras variantes del mismo producto (color, talla...)
   opciones: { id: string; opcion: string | null; precioCent: number; disponible: boolean }[];
-  // El envío de su proveedor: "Envío Dropea 3,99 €, gratis desde 29 €"
+  // El envío de su proveedor: "Envío Dropea 5,99 €, gratis desde 29 €"
   envio: { nombre: string; envioCent: number; envioGratisDesdeCent: number };
 }
 

@@ -144,7 +144,7 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
   // Envío al cliente: uno por proveedor (no por paquete)
   const proveedores = [...new Set(lineas.map((l) => l.proveedorId))];
   const envios = proveedores.map((proveedorId) => {
-    const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 399, envioGratisDesdeCent: 2900 };
+    const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 599, envioGratisDesdeCent: 2900 };
     const subtotalCent = lineas.filter((l) => l.proveedorId === proveedorId).reduce((s, l) => s + l.totalCent, 0);
     const suyos = paquetes.filter((p) => p.proveedorId === proveedorId);
     // El envío lo paga siempre el cliente: nunca se le cobra menos de lo que

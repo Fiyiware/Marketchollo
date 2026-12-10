@@ -84,7 +84,7 @@ export interface Ficha extends Producto {
   envio: EnvioProveedor;
 }
 
-/** Envío al cliente de un proveedor: "Envío Dropea 3,99 €, gratis desde 29 €". */
+/** Envío al cliente de un proveedor: "Envío Dropea 5,99 €, gratis desde 29 €". */
 export interface EnvioProveedor {
   nombre: string;
   envioCent: number;
