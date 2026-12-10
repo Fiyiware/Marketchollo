@@ -35,7 +35,7 @@ y a partir de ahí deja al menos 2,17 € (22 %). Ejemplos:
 | Coste Dropea (sin IVA) | PVP | Beneficio neto | ¿Se publica? |
 | --- | --- | --- | --- |
 | 1,00 € | 2,90 € | 1,40 € | No (precio) |
-| 5,00 € | 8,90 € | 2,32 € | No (precio) |
+| 5,00 € | 8,90 € | 2,47 € | No (precio) |
 | 7,00 € | 11,90 € | 3,00 € | Sí |
 | 10,00 € | 16,90 € | 4,30 € | Sí |
 
