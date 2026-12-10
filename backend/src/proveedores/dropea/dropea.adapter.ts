@@ -159,6 +159,29 @@ export function urlsImagen(v: unknown): string[] {
   return [];
 }
 
+/**
+ * Nombre de la opción de una variante ("Rojo · M"). Primero sus atributos
+ * ({name, value} o textos); si no, su nombre sin el del producto delante
+ * ("Cabezal Baño Bidet - Blanco" → "Blanco").
+ */
+export function nombreOpcion(v: Record<string, any>, nombreProducto: string): string | undefined {
+  const attrs = campo<unknown>(v, 'attributes', 'options', 'option_values', 'properties', 'variant_attributes');
+  if (Array.isArray(attrs) && attrs.length) {
+    const valores = attrs
+      .map((a) => (typeof a === 'object' && a ? texto((a as Record<string, unknown>).value ?? (a as Record<string, unknown>).option_value, 'name') : texto(a)))
+      .filter((x): x is string => !!x);
+    if (valores.length) return valores.join(' · ');
+  } else if (attrs && typeof attrs === 'object') {
+    const valores = Object.values(attrs as Record<string, unknown>).map((x) => texto(x)).filter((x): x is string => !!x);
+    if (valores.length) return valores.join(' · ');
+  }
+  let n = texto(campo(v, 'name', 'title', 'option')) ?? '';
+  const base = nombreProducto.trim().toLowerCase();
+  if (base && n.toLowerCase().startsWith(base)) n = n.slice(base.length);
+  n = n.replace(/^[\s\-–—/:|,·]+/, '').trim();
+  return n && n.toLowerCase() !== base ? n : undefined;
+}
+
 /** Las claves de un objeto, para el diagnóstico (nunca los valores). */
 function claves(o: unknown): string {
   if (Array.isArray(o)) return `array(${o.length})`;
@@ -276,6 +299,11 @@ export class DropeaAdapter implements AdaptadorProveedor {
     const variantes: Record<string, any>[] = Array.isArray(lista) && lista.length
       ? lista.filter((v) => v && typeof v === 'object')
       : [pr];
+    // La primera variante con stock es la que representa al producto en los
+    // listados (la sincronización marca "principal" a la primera del grupo).
+    const conStock = (v: Record<string, any>) => Number(texto(campo(v, 'stock', 'quantity', 'available_stock'), 'available', 'quantity', 'total')) > 0;
+    const primeraConStock = variantes.findIndex(conStock);
+    if (primeraConStock > 0) variantes.unshift(...variantes.splice(primeraConStock, 1));
     const ajusteIva = this.precioConIva ? 1 / 1.21 : 1;
     const dueno = texto(campo(pr, 'owner_user_id', 'owner_id', 'supplier_id', 'owner'), 'id');
 
@@ -283,7 +311,7 @@ export class DropeaAdapter implements AdaptadorProveedor {
       const ref = texto(campo(v, 'variant_id', 'id', 'sku'));
       const coste = aCentimos(campo(v, 'price', 'cost', 'cost_price', 'wholesale_price') ?? (v === pr ? undefined : campo(pr, 'price', 'cost')));
       if (ref === undefined || coste === undefined || coste <= 0) return [];
-      const opcion = texto(campo(v, 'name', 'title')) ?? '';
+      const opcion = v === pr ? undefined : nombreOpcion(v, nombre);
       const stockBruto = campo<any>(v, 'stock', 'quantity', 'available_stock', 'inventory');
       const stock = Number(typeof stockBruto === 'object' ? (stockBruto?.available ?? stockBruto?.quantity ?? stockBruto?.total) : (stockBruto ?? 0));
       const imagenesVariante = v === pr ? [] : [...urlsImagen(campo(v, 'image_url', 'image')), ...urlsImagen(campo(v, 'images', 'media'))];
@@ -292,7 +320,7 @@ export class DropeaAdapter implements AdaptadorProveedor {
           refProveedor: ref,
           subproveedor: dueno,
           grupo: `dropea-${texto(campo(pr, 'id')) ?? ref}`,
-          opcion: variantes.length > 1 && opcion && opcion !== nombre ? opcion : undefined,
+          opcion: variantes.length > 1 ? opcion : undefined,
           categoriaId: traducirCategoria(categoria, nombre),
           nombre,
           descripcion: texto(campo(pr, 'description', 'body_html'), 'es', 'text', 'html') ?? '',

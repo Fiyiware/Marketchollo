@@ -1,0 +1,135 @@
+// Galería de la ficha: imágenes deslizables (una por pantalla) con
+// miniaturas debajo. Con una sola imagen, o ninguna, es el Arte de siempre.
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { FlatList, Image, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, View } from 'react-native';
+import { urlImagen } from '../lib/api';
+import { colors, radius } from '../theme/tokens';
+import { Arte } from './arte';
+
+interface Props {
+  imagenes: string[];
+  color: string;
+  categoriaId: string;
+  descuentoPct?: number;
+  nombre: string;
+}
+
+export function Galeria({ imagenes, color, categoriaId, descuentoPct, nombre }: Props) {
+  const [ancho, setAncho] = useState(0);
+  const [actual, setActual] = useState(0);
+  const lista = useRef<FlatList<string>>(null);
+
+  // Al cambiar de variante, vuelta a la primera
+  useEffect(() => {
+    setActual(0);
+    lista.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [imagenes.join('|')]);
+
+  if (imagenes.length <= 1) {
+    return <Arte imagen={imagenes[0] ?? null} color={color} categoriaId={categoriaId} descuentoPct={descuentoPct} nombre={nombre} radio={radius.lg} />;
+  }
+
+  const ir = (i: number) => {
+    const n = Math.max(0, Math.min(imagenes.length - 1, i));
+    setActual(n);
+    lista.current?.scrollToOffset({ offset: n * ancho, animated: true });
+  };
+  const alDeslizar = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (ancho) setActual(Math.round(e.nativeEvent.contentOffset.x / ancho));
+  };
+
+  return (
+    <View style={{ gap: 10 }}>
+      <View
+        onLayout={(e: LayoutChangeEvent) => setAncho(e.nativeEvent.layout.width)}
+        style={{ aspectRatio: 1, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.blanco, borderWidth: 1, borderColor: colors.linea }}
+      >
+        {ancho ? (
+          <FlatList
+            ref={lista}
+            data={imagenes}
+            keyExtractor={(u, i) => `${i}-${u}`}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={alDeslizar}
+            onScroll={Platform.OS === 'web' ? alDeslizar : undefined}
+            scrollEventThrottle={100}
+            getItemLayout={(_, i) => ({ length: ancho, offset: ancho * i, index: i })}
+            renderItem={({ item, index }) => (
+              <View style={{ width: ancho, height: ancho }}>
+                <Arte imagen={item} color={color} categoriaId={categoriaId} nombre={`${nombre}, imagen ${index + 1} de ${imagenes.length}`} descuentoPct={index === 0 ? descuentoPct : undefined} estilo={{ width: ancho }} />
+              </View>
+            )}
+          />
+        ) : null}
+        {Platform.OS === 'web' ? (
+          <>
+            <Flecha lado="izq" visible={actual > 0} onPress={() => ir(actual - 1)} />
+            <Flecha lado="der" visible={actual < imagenes.length - 1} onPress={() => ir(actual + 1)} />
+          </>
+        ) : null}
+        <View style={{ position: 'absolute', bottom: 10, alignSelf: 'center', flexDirection: 'row', gap: 6 }} pointerEvents="none">
+          {imagenes.map((_, i) => (
+            <View key={i} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === actual ? colors.tinta : '#c9c7bf' }} />
+          ))}
+        </View>
+      </View>
+      <FlatList
+        data={imagenes}
+        horizontal
+        keyExtractor={(u, i) => `m-${i}-${u}`}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8 }}
+        renderItem={({ item, index }) => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Ver imagen ${index + 1}`}
+            accessibilityState={{ selected: index === actual }}
+            onPress={() => ir(index)}
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: radius.sm,
+              overflow: 'hidden',
+              borderWidth: index === actual ? 2 : 1,
+              borderColor: index === actual ? colors.tinta : colors.linea,
+              backgroundColor: colors.blanco,
+            }}
+          >
+            <Image source={{ uri: urlImagen(item) }} style={{ flex: 1 }} resizeMode="contain" />
+          </Pressable>
+        )}
+      />
+    </View>
+  );
+}
+
+function Flecha({ lado, visible, onPress }: { lado: 'izq' | 'der'; visible: boolean; onPress: () => void }) {
+  if (!visible) return null;
+  const Icono = lado === 'izq' ? ChevronLeft : ChevronRight;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={lado === 'izq' ? 'Imagen anterior' : 'Imagen siguiente'}
+      onPress={onPress}
+      style={{
+        position: 'absolute',
+        top: '50%',
+        marginTop: -22,
+        [lado === 'izq' ? 'left' : 'right']: 10,
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: 'rgba(255,255,255,0.92)',
+        borderWidth: 1,
+        borderColor: colors.linea,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Icono size={22} color={colors.tinta} />
+    </Pressable>
+  );
+}

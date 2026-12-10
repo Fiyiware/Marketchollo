@@ -1,4 +1,4 @@
-import { DropeaAdapter, estadoDropeaUnificado, lista, urlsImagen } from './dropea.adapter';
+import { DropeaAdapter, estadoDropeaUnificado, lista, nombreOpcion, urlsImagen } from './dropea.adapter';
 
 describe('DropeaAdapter', () => {
   const adaptador = new DropeaAdapter();
@@ -34,6 +34,28 @@ describe('DropeaAdapter', () => {
       pesoGramos: 600,
     });
     expect(b.stock).toBe(0);
+  });
+
+  it('nombre de la opción: atributos, o el nombre sin el del producto delante', () => {
+    expect(nombreOpcion({ attributes: [{ name: 'Color', value: 'Rojo' }, { name: 'Talla', value: 'M' }] }, 'Camiseta')).toBe('Rojo · M');
+    expect(nombreOpcion({ options: { color: 'Azul' } }, 'Camiseta')).toBe('Azul');
+    expect(nombreOpcion({ name: 'Cabezal Baño Bidet - Blanco' }, 'Cabezal Baño Bidet')).toBe('Blanco');
+    expect(nombreOpcion({ name: 'Cabezal Baño Bidet' }, 'Cabezal Baño Bidet')).toBeUndefined();
+    expect(nombreOpcion({ name: 'XL' }, 'Camiseta')).toBe('XL');
+  });
+
+  it('la primera variante con stock va delante (es la que sale en los listados) y cada una lleva su variant_id', () => {
+    const vs = adaptador.normalizar({
+      id: 9,
+      name: 'Camiseta',
+      variants: [
+        { variant_id: 1, name: 'Camiseta - S', price: 4, stock: 0, image_url: 'https://cdn.dropea.com/s.jpg' },
+        { variant_id: 2, name: 'Camiseta - M', price: 4, stock: 3, image_url: 'https://cdn.dropea.com/m.jpg' },
+      ],
+      images: ['https://cdn.dropea.com/general.jpg'],
+    });
+    expect(vs.map((v) => [v.refProveedor, v.opcion])).toEqual([['2', 'M'], ['1', 'S']]);
+    expect(vs[0].imagenes).toEqual(['https://cdn.dropea.com/m.jpg', 'https://cdn.dropea.com/general.jpg']);
   });
 
   it('saca la lista de productos venga como venga la respuesta', () => {
