@@ -12,7 +12,7 @@ export function Pie() {
       <Envoltorio estilo={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
         <View style={{ minWidth: 200, flex: 1, gap: 4 }}>
           <Text style={{ color: colors.blanco, fontFamily: font.semi, marginBottom: 4 }}>Marketchollo</Text>
-          <Text style={estiloLinea}>Chollos de proveedores verificados, enviados desde España.</Text>
+          <Text style={estiloLinea}>Chollos seleccionados por Marketchollo, enviados desde España.</Text>
         </View>
         <View style={{ minWidth: 200, flex: 1, gap: 4 }}>
           <Text style={{ color: colors.blanco, fontFamily: font.semi, marginBottom: 4 }}>Comprar</Text>

@@ -104,9 +104,8 @@ export interface Ficha extends Producto {
   envio: EnvioProveedor;
 }
 
-/** Envío al cliente de un proveedor: "Envío Dropea 5,99 €, gratis desde 29 €". */
+/** Tarifa de envío: "5,99 €, gratis desde 29 €". Sin proveedor (regla de marca). */
 export interface EnvioProveedor {
-  nombre: string;
   envioCent: number;
   envioGratisDesdeCent: number;
 }
@@ -139,7 +138,8 @@ export interface ResumenCarrito {
   subtotalCent: number;
   envioCent: number;
   totalCent: number;
-  // Un envío por proveedor, cada uno con su mínimo para envío gratis
+  // Un envío por almacén, cada uno con su mínimo para envío gratis. `nombre`
+  // es la etiqueta que se enseña tal cual: "Envío" o "Envío (paquete N)".
   envios: { nombre: string; subtotalCent: number; envioCent: number; faltaParaEnvioGratisCent: number; envioGratisDesdeCent: number }[];
   paquetes: number;
   plazo: { min: number; max: number } | null;

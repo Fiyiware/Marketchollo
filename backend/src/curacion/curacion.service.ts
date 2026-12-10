@@ -1,6 +1,7 @@
 // Curación del catálogo: "Más vendido", incidencias y panel de rendimiento.
 // (El filtro de rentabilidad va en la sincronización; las reseñas en
 // resenas.service.ts.) Ver docs/curacion-catalogo.md.
+import { imagenParaCliente } from '../imagenes/rutas';
 import { Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
@@ -262,7 +263,7 @@ export class CuracionService implements OnApplicationBootstrap {
         nombre: p.nombre,
         proveedorId: p.proveedorId,
         categoriaId: p.categoriaId,
-        imagen: p.imagenes[0] ?? null,
+        imagen: imagenParaCliente(p.imagenes[0]),
         pvpCent: p.pvpCent,
         costeCent: p.costeCent,
         beneficioUnidadCent: beneficioUnidad(p.pvpCent, p.costeCent, ajustes.ivaDeducible),

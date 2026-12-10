@@ -1,4 +1,6 @@
-// Sirve y copia las imágenes de Dropea (ver rutas.ts y docs/imagenes.md).
+// Sirve y copia las imágenes de los proveedores (ver rutas.ts, token.ts y
+// docs/imagenes.md). El cliente solo ve /api/img/<token>: ni el proveedor ni
+// su ruta salen en la URL, tampoco en la del bucket (la clave es un hash).
 //
 //  - Con bucket: una tarea copia las pendientes poco a poco (primero la
 //    primera imagen de cada producto publicado) y la tienda redirige a una
@@ -13,7 +15,8 @@ import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { Almacen, configAlmacen } from './almacen';
 import { CacheBytes, Limitador } from './limitador';
-import { claveDeUrlPublica, rutaValida } from './rutas';
+import { claveBucket, origenDeGuardada, rutaValida } from './rutas';
+import { abrir } from './token';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const TIPOS = /^image\/(jpeg|png|webp|gif|avif)$/i;
@@ -49,30 +52,39 @@ export class ImagenesService {
     return (process.env.DROPEA_API_URL?.trim() || 'https://es.public-api.dropea.com').replace(/\/$/, '');
   }
 
-  /** Lo que contesta GET /api/imagenes/dropea/... */
-  async servir(trozos: string[]): Promise<Servida> {
-    if (!rutaValida(trozos) || !this.token) throw new NotFoundException();
-    const clave = `dropea/${trozos.join('/')}`;
+  /** Lo que contesta GET /api/img/<token>. */
+  async servir(token: string): Promise<Servida> {
+    const origen = abrir(token);
+    if (!origen || !this.servible(origen)) throw new NotFoundException();
 
     if (this.almacen) {
-      const fila = await this.prisma.imagen.findUnique({ where: { clave } });
-      if (fila?.estado === 'copiada') return { redirigir: await this.firmada(clave) };
+      const fila = await this.prisma.imagen.findUnique({ where: { clave: origen } });
+      if (fila?.estado === 'copiada') return { redirigir: await this.firmada(claveBucket(origen)) };
     }
-    const enCache = this.cache.get(clave);
+    const enCache = this.cache.get(origen);
     if (enCache) return enCache;
 
     // Si ya se está trayendo (dos visitas a la vez), se espera a esa
-    const img = await this.traerUnaVez(clave, trozos, 8_000);
+    const img = await this.traerUnaVez(origen, 8_000);
     if (this.almacen) {
-      await this.guardarEnBucket(clave, img).catch((e) => this.logger.warn(`Bucket ${clave}: ${(e as Error).message}`));
+      await this.guardarEnBucket(origen, img).catch((e) => this.logger.warn(`Bucket: ${(e as Error).message}`));
     }
     return img;
   }
 
-  private traerUnaVez(clave: string, trozos: string[], esperaMax: number) {
+  /** Solo rutas de medios de Dropea (con su token) o https públicas. */
+  private servible(origen: string) {
+    if (origen.startsWith('dropea/')) return !!this.token && rutaValida(origen.split('/').slice(1));
+    if (origenDeGuardada(origen) !== origen) return false;
+    // Nada de direcciones internas
+    const host = new URL(origen).hostname;
+    return !/^(localhost|.*\.local|.*\.internal|\d+\.\d+\.\d+\.\d+|\[.*\])$/i.test(host);
+  }
+
+  private traerUnaVez(clave: string, esperaMax: number) {
     let p = this.enVuelo.get(clave);
     if (!p) {
-      p = this.traer(trozos, esperaMax).finally(() => this.enVuelo.delete(clave));
+      p = this.traer(clave, esperaMax).finally(() => this.enVuelo.delete(clave));
       this.enVuelo.set(clave, p);
     }
     return p.then((img) => {
@@ -81,19 +93,27 @@ export class ImagenesService {
     });
   }
 
-  /** Pide la imagen a Dropea con el token, respetando el cupo. */
-  private async traer(trozos: string[], esperaMax: number): Promise<{ cuerpo: Buffer; tipo: string }> {
-    if (!(await this.limitador.esperarFicha(esperaMax))) {
+  /**
+   * Pide la imagen a su origen: a Dropea con el token y respetando el cupo
+   * de su API; a un CDN público, tal cual. Sin seguir redirecciones.
+   */
+  private async traer(origen: string, esperaMax: number): Promise<{ cuerpo: Buffer; tipo: string }> {
+    const deDropea = origen.startsWith('dropea/');
+    if (deDropea && !(await this.limitador.esperarFicha(esperaMax))) {
       throw new ServiceUnavailableException('Imagen no disponible ahora mismo.');
     }
-    const res = await fetch(`${this.base}/api/media/file/${trozos.map(encodeURIComponent).join('/')}`, {
-      headers: { Authorization: `Bearer ${this.token}`, Accept: 'image/*' },
+    const url = deDropea
+      ? `${this.base}/api/media/file/${origen.split('/').slice(1).map(encodeURIComponent).join('/')}`
+      : origen;
+    const res = await fetch(url, {
+      headers: deDropea ? { Authorization: `Bearer ${this.token}`, Accept: 'image/*' } : { Accept: 'image/*' },
+      redirect: deDropea ? 'follow' : 'error',
       signal: AbortSignal.timeout(15_000),
     }).catch((e: Error) => {
-      throw new ServiceUnavailableException(`Dropea no responde: ${e.message}`);
+      throw new ServiceUnavailableException(`El origen no responde: ${e.message}`);
     });
     if (res.status === 404) throw new NotFoundException();
-    if (!res.ok) throw new ServiceUnavailableException(`Dropea respondió ${res.status}`);
+    if (!res.ok) throw new ServiceUnavailableException(`El origen respondió ${res.status}`);
     const tipo = (res.headers.get('content-type') ?? '').split(';')[0].trim();
     if (!TIPOS.test(tipo)) throw new NotFoundException('No es una imagen.');
     const cuerpo = Buffer.from(await res.arrayBuffer());
@@ -102,7 +122,7 @@ export class ImagenesService {
   }
 
   private async guardarEnBucket(clave: string, img: { cuerpo: Buffer; tipo: string }) {
-    await this.almacen!.guardar(clave, img.cuerpo, img.tipo);
+    await this.almacen!.guardar(claveBucket(clave), img.cuerpo, img.tipo);
     await this.prisma.imagen.upsert({
       where: { clave },
       update: { estado: 'copiada', tipo: img.tipo, bytes: img.cuerpo.length, error: null },
@@ -123,7 +143,7 @@ export class ImagenesService {
   /** Apunta las imágenes de un producto para copiarlas (la sincronización lo llama). */
   async registrar(urls: string[], principalPublicada: boolean) {
     if (!this.almacen) return;
-    const claves = urls.map(claveDeUrlPublica).filter((c): c is string => !!c);
+    const claves = urls.map(origenDeGuardada).filter((c): c is string => !!c);
     if (!claves.length) return;
     await this.prisma.imagen.createMany({
       data: claves.map((clave, i) => ({ clave, prioridad: i === 0 && principalPublicada ? 0 : 1 })),
@@ -141,6 +161,7 @@ export class ImagenesService {
     if (!this.almacen || !this.token || this.copiando) return r;
     this.copiando = true;
     try {
+      await this.moverAntiguas();
       const pendientes = await this.prisma.imagen.findMany({
         where: { OR: [{ estado: 'pendiente' }, { estado: 'error', intentos: { lt: MAX_INTENTOS } }] },
         orderBy: [{ prioridad: 'asc' }, { intentos: 'asc' }, { createdAt: 'asc' }],
@@ -149,9 +170,9 @@ export class ImagenesService {
       for (const p of pendientes) {
         // Las visitas de la tienda van primero: si no hay cupo, se para
         if (this.limitador.espera() > 0) break;
-        const trozos = p.clave.split('/').slice(1);
         try {
-          const img = await this.traerUnaVez(p.clave, trozos, 0);
+          if (!this.servible(p.clave)) throw new NotFoundException('Origen no válido.');
+          const img = await this.traerUnaVez(p.clave, 0);
           await this.guardarEnBucket(p.clave, img);
           r.copiadas++;
         } catch (e) {
@@ -168,6 +189,23 @@ export class ImagenesService {
     }
     if (r.copiadas || r.fallidas) this.logger.log(`Imágenes: ${r.copiadas} copiadas, ${r.fallidas} fallidas`);
     return r;
+  }
+
+  /**
+   * Las copiadas antes de la regla de marca están en el bucket con la ruta de
+   * Dropea como clave ('dropea/product/...'). Se pasan a la clave nueva (un
+   * hash) dentro del propio bucket, sin gastar cupo de la API de Dropea.
+   */
+  private async moverAntiguas(max = 200) {
+    const filas = await this.prisma.imagen.findMany({ where: { estado: 'mover' }, take: max });
+    for (const f of filas) {
+      const hecho = await this.almacen!
+        .mover(f.clave, claveBucket(f.clave))
+        .then(() => true)
+        .catch(() => false);
+      // Si no estaba en el bucket, se vuelve a copiar desde el proveedor
+      await this.prisma.imagen.update({ where: { clave: f.clave }, data: { estado: hecho ? 'copiada' : 'pendiente' } });
+    }
   }
 
   /** Para el panel: cuántas hay en cada estado. */

@@ -10,26 +10,11 @@ import { ImagenesService } from './imagenes.service';
 export class ImagenesController {
   constructor(private readonly imagenes: ImagenesService) {}
 
-  @Get('imagenes/dropea/:a/:b')
+  // /api/img/<token>: URL opaca, sin el nombre del proveedor (token.ts)
+  @Get('img/:token')
   @SkipThrottle()
-  dos(@Param('a') a: string, @Param('b') b: string, @Res() res: Response) {
-    return this.enviar([a, b], res);
-  }
-
-  @Get('imagenes/dropea/:a/:b/:c')
-  @SkipThrottle()
-  tres(@Param('a') a: string, @Param('b') b: string, @Param('c') c: string, @Res() res: Response) {
-    return this.enviar([a, b, c], res);
-  }
-
-  @Get('imagenes/dropea/:a/:b/:c/:d')
-  @SkipThrottle()
-  cuatro(@Param('a') a: string, @Param('b') b: string, @Param('c') c: string, @Param('d') d: string, @Res() res: Response) {
-    return this.enviar([a, b, c, d], res);
-  }
-
-  private async enviar(trozos: string[], res: Response) {
-    const r = await this.imagenes.servir(trozos);
+  async imagen(@Param('token') token: string, @Res() res: Response) {
+    const r = await this.imagenes.servir(token);
     if ('redirigir' in r) {
       res.setHeader('Cache-Control', 'public, max-age=86400');
       return res.redirect(302, r.redirigir);

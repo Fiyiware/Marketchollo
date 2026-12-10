@@ -1,6 +1,7 @@
 // El carrito vive en el dispositivo (web o app): así se puede llenar sin
 // cuenta, como en cualquier tienda. El servidor solo lo valida y le pone
 // precio, para que lo que se enseña y lo que se cobra salgan del mismo sitio.
+import { imagenParaCliente } from '../imagenes/rutas';
 import { Injectable } from '@nestjs/common';
 import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,7 +40,7 @@ export class CarritoService {
           id: p.id,
           nombre: p.nombre,
           opcion: p.opcion,
-          imagen: p.imagenes[0] ?? null,
+          imagen: imagenParaCliente(p.imagenes[0]),
           categoriaId: p.categoriaId,
           categoriaColor: p.categoria.color,
           proveedorId: p.proveedorId,

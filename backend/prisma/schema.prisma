@@ -328,7 +328,7 @@ model Incidencia {
 model Imagen {
   // Ruta en el proveedor, p. ej. 'dropea/product/123/456'. Es también la clave en el bucket.
   clave     String   @id
-  // 'pendiente' | 'copiada' | 'error'
+  // 'pendiente' | 'copiada' | 'error' | 'mover' (copiada con la clave antigua del bucket)
   estado    String   @default("pendiente")
   // 0 = primera imagen de un producto publicado (la de los listados), 1 = el resto
   prioridad Int      @default(1)

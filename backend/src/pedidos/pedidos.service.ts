@@ -16,6 +16,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { Cron } from '@nestjs/schedule';
 import type { Pedido, SubPedido } from '@prisma/client';
 import { beneficioCarrito } from '../carrito/calculo';
+import { etiquetaEnvio, sinProveedor, urlSeguimientoPublica } from '../common/marca';
 import { CarritoService } from '../carrito/carrito.service';
 import { CuracionService } from '../curacion/curacion.service';
 import { correoPaqueteEnviado, correoPedidoConfirmado } from '../notificaciones/plantillas';
@@ -251,7 +252,7 @@ export class PedidosService {
     });
     if (antes !== 'en_transito' && e.estado === 'en_transito') {
       const pedido = await this.prisma.pedido.findUniqueOrThrow({ where: { id: sub.pedidoId } });
-      const c = correoPaqueteEnviado(numeroPedido(pedido.numero), e.seguimiento, e.urlSeguimiento);
+      const c = correoPaqueteEnviado(numeroPedido(pedido.numero), e.seguimiento, urlSeguimientoPublica(e.urlSeguimiento));
       await this.correo.enviar(pedido.email, c.asunto, c.html);
     }
     await this.recalcularEstado(sub.pedidoId);
@@ -322,19 +323,20 @@ export class PedidosService {
       fecha: p.createdAt,
       subtotalCent: p.subtotalCent,
       envioCent: p.envioCent,
-      envios: enviosDe(p.envios).map((e) => ({ nombre: e.nombre, envioCent: e.envioCent })),
+      envios: enviosDe(p.envios).map((e, i, todos) => ({ nombre: etiquetaEnvio(i, todos.length), envioCent: e.envioCent })),
       totalCent: p.totalCent,
       direccion: `${p.direccion}, ${p.codigoPostal} ${p.ciudad} (${p.provincia})`,
       paquetes: p.subpedidos.map((s, i) => ({
         numero: i + 1,
         // Al cliente no se le enseña el error interno: lo estamos reintentando
-        estado: s.estado === 'error' || s.estado === 'pendiente' ? 'en_preparacion' : s.estado,
+        // ni el paso interno de pasarle el pedido al proveedor.
+        estado: ['error', 'pendiente', 'enviado_a_proveedor', 'confirmado'].includes(s.estado) ? 'en_preparacion' : s.estado,
         seguimiento: s.seguimiento,
-        urlSeguimiento: s.urlSeguimiento,
+        urlSeguimiento: urlSeguimientoPublica(s.urlSeguimiento),
         lineas: s.lineas.map((l) => ({
           productoId: l.productoId,
-          nombre: l.nombre,
-          opcion: l.opcion,
+          nombre: sinProveedor(l.nombre),
+          opcion: l.opcion && sinProveedor(l.opcion),
           cantidad: l.cantidad,
           totalCent: l.precioUnidadCent * l.cantidad,
         })),

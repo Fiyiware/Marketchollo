@@ -192,8 +192,8 @@ export default function PantallaProducto() {
               </Texto>
               <Texto>
                 {total >= p.envio.envioGratisDesdeCent
-                  ? `Envío gratis. Lo envía ${p.envio.nombre}.`
-                  : `Envío ${p.envio.nombre}: ${euros(p.envio.envioCent)}, gratis si tus productos de ${p.envio.nombre} suman ${euros(p.envio.envioGratisDesdeCent)}.`}
+                  ? 'Envío gratis.'
+                  : `Envío: ${euros(p.envio.envioCent)}. Gratis a partir de ${euros(p.envio.envioGratisDesdeCent)}.`}
               </Texto>
             </View>
             <View style={{ gap: 4 }}>

@@ -64,4 +64,16 @@ describe('descripción de producto', () => {
       { tipo: 'parrafo', texto: 'Línea dos' },
     ]);
   });
+
+  it('quita cualquier mención a los proveedores (regla de marca)', () => {
+    const html = `<p>Lámpara de mesa regulable. Enviado por Dropea desde España.</p>
+<h2>Sobre BigBuy</h2><p>Somos mayoristas europeos.</p>
+<h2>Características</h2><ul><li>Luz cálida</li><li>Producto de Dropea</li></ul>
+<table><tr><td>Marca</td><td>BigBuy Home</td></tr><tr><td>Potencia</td><td>5 W</td></tr></table>`;
+    const texto = descripcionParaGuardar(html);
+    expect(texto).not.toMatch(/dropea|bigbuy|mayorista/i);
+    expect(texto).toContain('Lámpara de mesa regulable.');
+    expect(texto).toContain('Luz cálida');
+    expect(texto).toContain('5 W');
+  });
 });

@@ -9,6 +9,7 @@
 //  - Dropea: cada 4 horas (60 peticiones/minuto; el catálogo son ~42).
 //  - BigBuy: una vez al día (10 listados masivos por hora).
 // Se pueden cambiar con SINCRONIZACION_DROPEA_CRON y SINCRONIZACION_BIGBUY_CRON.
+import { sinProveedor } from '../common/marca';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AjustesService } from '../common/ajustes.service';
@@ -180,9 +181,9 @@ export class SincronizacionService implements OnApplicationBootstrap {
           subproveedor: p.subproveedor ?? null,
           grupo: p.grupo ?? null,
           principal,
-          opcion: p.opcion ?? null,
+          opcion: p.opcion ? sinProveedor(p.opcion) : null,
           categoriaId: p.categoriaId,
-          nombre: p.nombre,
+          nombre: sinProveedor(p.nombre),
           // Sin HTML y sin secciones para vendedores (catalogo/descripcion.ts)
           descripcion: descripcionParaGuardar(p.descripcion ?? '', p.nombre),
           imagenes: p.imagenes,

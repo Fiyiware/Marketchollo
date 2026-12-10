@@ -12,6 +12,7 @@
 // El cliente paga siempre el envío: nunca menos de lo que nos cuesta, y el
 // envío gratis solo se da si el margen de los productos lo cubre.
 // pedidos.service vuelve a comprobarlo antes de crear el pedido.
+import { etiquetaEnvio, sinProveedor } from '../common/marca';
 import { beneficioPedido } from '../pedidos/margen';
 import { Grupo, repartirPorProveedor } from '../pedidos/reparto';
 
@@ -103,7 +104,8 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
 
   const lineas: LineaCalculada[] = [];
   for (const [productoId, pedida] of cantidades) {
-    const p = productos.get(productoId);
+    const crudo = productos.get(productoId);
+    const p = crudo && { ...crudo, nombre: sinProveedor(crudo.nombre), opcion: crudo.opcion && sinProveedor(crudo.opcion) };
     if (!p || !p.activo) {
       avisos.push('Un producto de tu carrito ya no está disponible y lo hemos quitado.');
       continue;
@@ -158,7 +160,7 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
     const llegaAlMinimo = subtotalCent >= regla.envioGratisDesdeCent;
     const gratis = llegaAlMinimo && ajusteParaMargen(subtotalCent, suyos, ctx.ivaDeducible) === 0;
     if (llegaAlMinimo && !gratis) {
-      avisos.push(`El envío ${regla.nombre} no es gratis en este pedido porque el margen de estos productos no cubre el envío.`);
+      avisos.push('El envío de parte de tu pedido no es gratis porque esos productos ya van muy ajustados de precio.');
     }
     const base = gratis ? 0 : tarifa;
     const ajusteMargenCent = ajusteParaMargen(subtotalCent + base, suyos, ctx.ivaDeducible);
@@ -202,7 +204,10 @@ export function beneficioCarrito(r: ResumenCarrito, ivaDeducible: boolean): numb
   }, 0);
 }
 
-/** Lo que ve el cliente: sin coste ni margen. Del proveedor, solo el nombre del envío. */
+/**
+ * Lo que ve el cliente: sin coste, sin margen y sin proveedor. Cada envío se
+ * llama "Envío" o "Envío (paquete N)" (regla de marca, common/marca.ts).
+ */
 export function carritoPublico(r: ResumenCarrito) {
   return {
     lineas: r.lineas.map((l) => ({
@@ -220,8 +225,8 @@ export function carritoPublico(r: ResumenCarrito) {
     subtotalCent: r.subtotalCent,
     envioCent: r.envioCent,
     totalCent: r.totalCent,
-    envios: r.envios.map((e) => ({
-      nombre: e.nombre,
+    envios: r.envios.map((e, i) => ({
+      nombre: etiquetaEnvio(i, r.envios.length),
       subtotalCent: e.subtotalCent,
       envioCent: e.envioCent,
       faltaParaEnvioGratisCent: e.faltaParaEnvioGratisCent,

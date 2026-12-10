@@ -1,3 +1,5 @@
+import { sinProveedor } from '../common/marca';
+import { imagenesParaCliente, imagenParaCliente } from '../imagenes/rutas';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AjustesService } from '../common/ajustes.service';
@@ -49,8 +51,8 @@ export class CatalogoService {
     ]);
     return {
       plazoDevolucionDias: ajustes.plazoDevolucionDias,
+      // Sin el nombre del proveedor: para el cliente todo lo envía Marketchollo.
       envios: proveedores.map((p) => ({
-        nombre: p.nombre,
         envioCent: p.envioCent,
         envioGratisDesdeCent: p.envioGratisDesdeCent,
       })),
@@ -129,22 +131,21 @@ export class CatalogoService {
       ...publico,
       descripcion: descripcionPlana(bloques),
       descripcionBloques: bloques,
-      imagenes: p.imagenes,
-      opcion: p.opcion,
+      imagenes: imagenesParaCliente(p.imagenes),
+      opcion: p.opcion && sinProveedor(p.opcion),
       maxCantidad: publico.disponible ? Math.min(p.stock, MAX_UNIDADES_POR_LINEA) : 0,
       envio: {
-        nombre: p.proveedor.nombre,
         envioCent: p.proveedor.envioCent,
         envioGratisDesdeCent: p.proveedor.envioGratisDesdeCent,
       },
       opciones: hermanas
         .map((h) => ({
           id: h.id,
-          opcion: h.opcion,
+          opcion: h.opcion && sinProveedor(h.opcion),
           precioCent: h.pvpCent,
           antesCent: precioAntes(h.pvpCent, h.pvrCent),
           disponible: h.stock > 0,
-          imagen: h.imagenes[0] ?? null,
+          imagen: imagenParaCliente(h.imagenes[0]),
         })),
 
     };

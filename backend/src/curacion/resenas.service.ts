@@ -2,6 +2,7 @@
 // otra variante del mismo), una por cliente y producto, y moderadas: no se
 // ven hasta que el admin las aprueba. La nota media y el número de opiniones
 // de la ficha salen de las aprobadas.
+import { imagenParaCliente } from '../imagenes/rutas';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { claveGrupo } from './mas-vendidos';
@@ -128,7 +129,7 @@ export class ResenasService {
         motivoRechazo: r.motivoRechazo,
         fecha: r.createdAt,
         cliente: { nombre: r.usuario.nombre, email: r.usuario.email },
-        producto: { id: r.producto.id, nombre: r.producto.nombre, opcion: r.producto.opcion, imagen: r.producto.imagenes[0] ?? null },
+        producto: { id: r.producto.id, nombre: r.producto.nombre, opcion: r.producto.opcion, imagen: imagenParaCliente(r.producto.imagenes[0]) },
       })),
     };
   }

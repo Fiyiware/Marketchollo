@@ -1,12 +1,12 @@
-// Datos de la tienda que cambian desde el panel sin publicar la app: envío de
-// cada proveedor y plazo de devolución. Se piden una vez al abrir.
+// Datos de la tienda que cambian desde el panel sin publicar la app: tarifas
+// de envío y plazo de devolución. Se piden una vez al abrir.
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { api, Tienda } from './api';
 
 // Mientras llega la respuesta (o si falla): los valores por defecto
 const POR_DEFECTO: Tienda = {
   plazoDevolucionDias: 14,
-  envios: [{ nombre: 'Dropea', envioCent: 599, envioGratisDesdeCent: 2900 }],
+  envios: [{ envioCent: 599, envioGratisDesdeCent: 2900 }],
 };
 
 const Ctx = createContext<Tienda>(POR_DEFECTO);
