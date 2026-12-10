@@ -52,7 +52,7 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
 
 ### Envío por proveedor y margen nunca negativo (decisión del 10/12/2026)
 
-- Cada proveedor tiene su envío y su mínimo para envío gratis (Dropea 3,99 €,
+- Cada proveedor tiene su envío y su mínimo para envío gratis (Dropea 5,99 €,
   gratis desde 29 €; BigBuy 5,99 €, gratis desde 49 €). Si el carrito mezcla
   los dos, el cliente ve "Envío Dropea" y "Envío BigBuy" por separado, y el
   envío gratis de cada uno solo cuenta su parte del carrito.

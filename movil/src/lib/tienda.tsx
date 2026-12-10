@@ -6,7 +6,7 @@ import { api, Tienda } from './api';
 // Mientras llega la respuesta (o si falla): los valores por defecto
 const POR_DEFECTO: Tienda = {
   plazoDevolucionDias: 14,
-  envios: [{ nombre: 'Dropea', envioCent: 399, envioGratisDesdeCent: 2900 }],
+  envios: [{ nombre: 'Dropea', envioCent: 599, envioGratisDesdeCent: 2900 }],
 };
 
 const Ctx = createContext<Tienda>(POR_DEFECTO);

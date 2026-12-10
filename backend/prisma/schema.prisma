@@ -54,7 +54,7 @@ model Proveedor {
   // Envío que se le cobra al cliente por la parte del carrito de este
   // proveedor, y desde cuánto es gratis. Cada proveedor tiene los suyos: un
   // pedido mixto paga "Envío Dropea" y "Envío BigBuy" por separado.
-  envioCent             Int       @default(399)
+  envioCent             Int       @default(599)
   envioGratisDesdeCent  Int       @default(2900)
   ultimaSincronizacion  DateTime?
 

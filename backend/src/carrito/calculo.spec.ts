@@ -25,7 +25,7 @@ const producto = (id: string, extra: Partial<ProductoParaCarrito> = {}): Product
 // Los mismos valores que pone la tienda por defecto
 const ctx = (ivaDeducible = false): ContextoCarrito => ({
   envios: new Map([
-    ['dropea', { nombre: 'Dropea', envioCent: 399, envioGratisDesdeCent: 2900 }],
+    ['dropea', { nombre: 'Dropea', envioCent: 599, envioGratisDesdeCent: 2900 }],
     ['bigbuy', { nombre: 'BigBuy', envioCent: 599, envioGratisDesdeCent: 4900 }],
   ]),
   ivaDeducible,
@@ -40,8 +40,8 @@ describe('calcularCarrito', () => {
   it('cobra el envío del proveedor por debajo de su mínimo y dice cuánto falta', () => {
     const r = calcularCarrito([{ productoId: 'a', cantidad: 2 }], mapa(producto('a')), ctx());
     expect(r.subtotalCent).toBe(1980);
-    // La tarifa es 3,99 €, pero el paquete nos cuesta más: se cobra lo que cuesta
-    const envio = Math.max(399, minimoEnvio(costeEnvioDropea(600)));
+    // La tarifa es 5,99 €, pero el paquete nos cuesta más: se cobra lo que cuesta
+    const envio = Math.max(599, minimoEnvio(costeEnvioDropea(600)));
     expect(r.envioCent).toBe(envio);
     expect(r.totalCent).toBe(1980 + envio);
     expect(r.envios[0]).toMatchObject({ nombre: 'Dropea', faltaParaEnvioGratisCent: 920, ajusteMargenCent: 0 });
@@ -94,7 +94,7 @@ describe('calcularCarrito', () => {
       ),
       ctx(),
     );
-    const dropea = Math.max(399, minimoEnvio(costeEnvioDropea(300)));
+    const dropea = Math.max(599, minimoEnvio(costeEnvioDropea(300)));
     const bigbuy = Math.max(599, minimoEnvio(costeEnvioBigBuy(300)));
     expect(r.envios.map((e) => [e.nombre, e.envioCent])).toEqual([
       ['Dropea', dropea],
@@ -145,7 +145,7 @@ describe('margen nunca negativo', () => {
       expect(dropea.nombre).toBe('Dropea');
       expect(bigbuy.nombre).toBe('BigBuy');
       // Ninguno llega a su mínimo de envío gratis
-      expect(dropea.envioCent).toBeGreaterThanOrEqual(399);
+      expect(dropea.envioCent).toBeGreaterThanOrEqual(599);
       expect(bigbuy.envioCent).toBeGreaterThanOrEqual(599);
       expect(beneficioCarrito(r, ivaDeducible)).toBeGreaterThanOrEqual(0);
       // Y cada parte por separado tampoco pierde
