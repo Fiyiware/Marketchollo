@@ -48,16 +48,14 @@ export function repartir(total: number, pesos: number[]): number[] {
 }
 
 /**
- * Lo que cobra el repartidor en cada paquete: sus productos, su parte del
- * envío de su proveedor y su parte del recargo. Suma exactamente el total.
+ * Lo que cobra el repartidor en cada paquete: sus productos, su envío y su
+ * parte del recargo. Suma exactamente el total.
  */
 export function cobrosPorPaquete(r: ResumenCarrito, recargoCent: number): number[] {
   const subtotales = r.paquetes.map((p) => p.lineas.reduce((s, l) => s + l.totalCent, 0));
   const cobros = [...subtotales];
-  for (const e of r.envios) {
-    const indices = r.paquetes.map((p, i) => (p.proveedorId === e.proveedorId ? i : -1)).filter((i) => i >= 0);
-    repartir(e.envioCent, indices.map((i) => subtotales[i])).forEach((parte, k) => (cobros[indices[k]] += parte));
-  }
+  // Cada paquete tiene su propio envío (calculo.ts)
+  for (const e of r.envios) cobros[e.paquete] += e.envioCent;
   repartir(recargoCent, subtotales).forEach((parte, i) => (cobros[i] += parte));
   return cobros;
 }

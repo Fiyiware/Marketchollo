@@ -27,13 +27,14 @@ export class AdminController {
   async resumen() {
     const [ajustes, porEstado, errores, proveedores, pagados, noPublicables, resenasPendientes] = await Promise.all([
       this.ajustes.leer(),
-      this.prisma.pedido.groupBy({ by: ['estado'], _count: { _all: true }, _sum: { totalCent: true } }),
+      // Los pedidos de prueba (Stripe en modo test) no cuentan como ventas
+      this.prisma.pedido.groupBy({ by: ['estado'], where: { prueba: false }, _count: { _all: true }, _sum: { totalCent: true } }),
       this.prisma.subPedido.count({ where: { estado: 'error' } }),
       this.prisma.proveedor.findMany({
         include: { sincronizaciones: { orderBy: { inicio: 'desc' }, take: 1 }, _count: { select: { productos: { where: { activo: true } } } } },
       }),
       this.prisma.pedido.findMany({
-        where: { estado: { notIn: ['pendiente_pago', 'cancelado'] } },
+        where: { estado: { notIn: ['pendiente_pago', 'cancelado'] }, prueba: false },
         include: { subpedidos: true },
       }),
       this.prisma.producto.count({ where: { activo: true, publicable: false } }),
@@ -51,6 +52,7 @@ export class AdminController {
       // Productos que el proveedor tiene pero no pasan el filtro de rentabilidad
       productosNoPublicables: noPublicables,
       resenasPendientes,
+      pedidosDePrueba: await this.prisma.pedido.count({ where: { prueba: true } }),
       proveedores: proveedores.map((p) => ({
         id: p.id,
         activo: p.activo,
@@ -66,10 +68,10 @@ export class AdminController {
   }
 
   @Get('pedidos')
-  async listarPedidos(@Query('estado') estado?: string) {
+  async listarPedidos(@Query('estado') estado?: string, @Query('prueba') prueba?: string) {
     const ajustes = await this.ajustes.leer();
     const pedidos = await this.prisma.pedido.findMany({
-      where: estado ? { estado } : {},
+      where: { ...(estado ? { estado } : {}), ...(prueba === 'si' ? { prueba: true } : prueba === 'no' ? { prueba: false } : {}) },
       orderBy: { createdAt: 'desc' },
       include: { subpedidos: { include: { lineas: true } } },
       take: 100,
@@ -77,6 +79,8 @@ export class AdminController {
     return pedidos.map((p) => ({
       ...p,
       numero: numeroPedido(p.numero),
+      // "prueba": pagado con Stripe en modo test, no se ha mandado a proveedores
+      etiqueta: p.prueba ? 'prueba' : null,
       margen: beneficioPedido(p.totalCent, p.subpedidos, ajustes.ivaDeducible),
     }));
   }

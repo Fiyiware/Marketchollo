@@ -200,6 +200,9 @@ model Pedido {
   metodoPago      String    @default("tarjeta")
   // Recargo por pagar al recibir (incluido en totalCent)
   recargoPagoCent Int       @default(0)
+  // Pago de prueba de Stripe (livemode=false / sk_test_): pagado, pero NO se
+  // manda a ningún proveedor ni cuenta como venta. Se ve como "prueba" en /admin.
+  prueba          Boolean   @default(false)
   stripeSesionId  String?   @unique
   pagadoEn        DateTime?
   createdAt       DateTime  @default(now())

@@ -7,7 +7,7 @@
 import Head from 'expo-router/head';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { admin, ApiError, FilaRendimiento, OrdenRendimiento, ResenaAdmin, Umbrales } from '../lib/api';
+import { admin, ApiError, FilaRendimiento, OrdenRendimiento, PedidoAdmin, ResenaAdmin, Umbrales } from '../lib/api';
 import { guardar, leer } from '../lib/almacen';
 import { euros } from '../lib/dinero';
 import { colors, font, radius } from '../theme/tokens';
@@ -16,7 +16,7 @@ import { Pantalla } from '../ui/pantalla';
 import { Aviso, Boton, Cargando, Chip, Envoltorio, Estrellas, MasVendido, Texto, Titulo } from '../ui/primitivos';
 
 const CLAVE = 'mc-admin-token';
-type Seccion = 'rendimiento' | 'resenas' | 'umbrales' | 'pagos';
+type Seccion = 'rendimiento' | 'pedidos' | 'resenas' | 'umbrales' | 'pagos';
 
 export default function PantallaAdmin() {
   const [token, setToken] = useState<string | null>(null);
@@ -67,6 +67,9 @@ export default function PantallaAdmin() {
               <Chip activo={seccion === 'pagos'} onPress={() => setSeccion('pagos')}>
                 Pagos
               </Chip>
+              <Chip activo={seccion === 'pedidos'} onPress={() => setSeccion('pedidos')}>
+                Pedidos
+              </Chip>
               <Pressable onPress={salir} accessibilityRole="button" style={{ marginLeft: 'auto', padding: 8 }}>
                 <Text style={{ color: colors.apagado, textDecorationLine: 'underline' }}>Salir</Text>
               </Pressable>
@@ -74,6 +77,7 @@ export default function PantallaAdmin() {
             {seccion === 'rendimiento' ? <Rendimiento token={token} alFallar={salir} /> : null}
             {seccion === 'resenas' ? <ModerarResenas token={token} alFallar={salir} /> : null}
             {seccion === 'umbrales' ? <EditarUmbrales token={token} alFallar={salir} /> : null}
+            {seccion === 'pedidos' ? <ListaPedidos token={token} alFallar={salir} /> : null}
             {seccion === 'pagos' ? (
               <EditarUmbrales
                 token={token}
@@ -129,6 +133,57 @@ function useFallo(alFallar: () => void) {
     [alFallar],
   );
   return { error, setError, manejar };
+}
+
+// ---------- Pedidos ----------
+
+const PAGO: Record<string, string> = { tarjeta: 'Tarjeta', contra_reembolso: 'Al recibir' };
+
+/** Últimos pedidos. Los de prueba (Stripe en modo test) llevan la etiqueta PRUEBA y no van a proveedores. */
+function ListaPedidos({ token, alFallar }: { token: string; alFallar: () => void }) {
+  const [pedidos, setPedidos] = useState<PedidoAdmin[] | null>(null);
+  const { error, manejar } = useFallo(alFallar);
+  useEffect(() => {
+    admin.pedidos(token).then(setPedidos, manejar);
+  }, [token, manejar]);
+  if (!pedidos) return error ? <Aviso tipo="error">{error}</Aviso> : <Cargando />;
+  if (!pedidos.length) return <Texto apagado>Todavía no hay pedidos.</Texto>;
+  return (
+    <View style={{ gap: 8 }}>
+      {pedidos.map((p) => (
+        <View
+          key={p.id}
+          style={{ borderWidth: 1, borderColor: colors.linea, borderRadius: radius.sm, padding: 12, gap: 4, backgroundColor: p.prueba ? '#f4f3ee' : colors.blanco }}
+        >
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <Text style={{ fontFamily: font.semi, fontSize: 16, color: colors.tinta }}>{p.numero}</Text>
+            {p.prueba ? (
+              <View style={{ backgroundColor: colors.tinta, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
+                <Text style={{ fontFamily: font.semi, fontSize: 11, color: colors.amarillo }}>PRUEBA</Text>
+              </View>
+            ) : null}
+            <Text style={{ color: colors.apagado }}>
+              {p.estado} · {PAGO[p.metodoPago] ?? p.metodoPago} · {euros(p.totalCent)}
+            </Text>
+          </View>
+          <Text style={{ color: colors.apagado, fontSize: 13 }}>
+            {new Date(p.createdAt).toLocaleString('es-ES')} · {p.email}
+          </Text>
+          {p.prueba ? (
+            <Text style={{ fontSize: 13, color: colors.tinta }}>Pago de prueba: no se ha mandado a ningún proveedor.</Text>
+          ) : (
+            p.subpedidos.map((s) => (
+              <Text key={s.id} style={{ fontSize: 13, color: s.estado === 'error' ? colors.rojo : colors.apagado }}>
+                Paquete: {s.estado}
+                {s.refProveedor ? ` · ref. ${s.refProveedor}` : ''}
+                {s.error ? ` · ${s.error}` : ''}
+              </Text>
+            ))
+          )}
+        </View>
+      ))}
+    </View>
+  );
 }
 
 // ---------- Rendimiento ----------

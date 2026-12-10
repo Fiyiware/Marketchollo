@@ -130,6 +130,8 @@ export interface LineaCarrito {
 export interface ResumenCarrito {
   lineas: {
     productoId: string;
+    // En qué paquete va (índice de `envios`)
+    paquete: number;
     nombre: string;
     opcion: string | null;
     imagen: string | null;
@@ -152,7 +154,15 @@ export interface ResumenCarrito {
   };
   // Un envío por almacén, cada uno con su mínimo para envío gratis. `nombre`
   // es la etiqueta que se enseña tal cual: "Envío" o "Envío (paquete N)".
-  envios: { nombre: string; subtotalCent: number; envioCent: number; faltaParaEnvioGratisCent: number; envioGratisDesdeCent: number }[];
+  // Uno por paquete; `sugerencias`: productos que van en ese mismo paquete
+  envios: {
+    nombre: string;
+    subtotalCent: number;
+    envioCent: number;
+    faltaParaEnvioGratisCent: number;
+    envioGratisDesdeCent: number;
+    sugerencias: Producto[];
+  }[];
   paquetes: number;
   plazo: { min: number; max: number } | null;
   avisos: string[];
@@ -280,7 +290,20 @@ export interface Umbrales {
   reembolsoMaxCent: number;
 }
 
+export interface PedidoAdmin {
+  id: string;
+  numero: string;
+  estado: string;
+  email: string;
+  totalCent: number;
+  metodoPago: MetodoPago;
+  prueba: boolean;
+  createdAt: string;
+  subpedidos: { id: string; estado: string; error: string | null; refProveedor: string | null }[];
+}
+
 export const admin = {
+  pedidos: (t: string) => pedir<PedidoAdmin[]>('/admin/pedidos', { admin: t }),
   rendimiento: (t: string, f: { revisar?: boolean; orden?: OrdenRendimiento; q?: string; pagina?: number }) => {
     const p = new URLSearchParams();
     if (f.revisar) p.set('revisar', '1');

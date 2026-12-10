@@ -32,7 +32,7 @@ import {
 import { traducirCategoria } from '../categorias';
 import { catalogoEjemplo } from '../ejemplo/catalogo-ejemplo';
 import { crearPedidoSimulado, estadoSimulado } from '../ejemplo/pedidos-ejemplo';
-import { costeEnvioDropea, pesoTotal } from '../envios';
+import { costeEnvioDropea, pesoFacturable, pesoTotal } from '../envios';
 import { imagenesParaTienda } from '../../imagenes/rutas';
 import { lineasParaCobrar } from '../../pagos/contra-reembolso';
 import { ErrorTransitorio } from '../adaptador';
@@ -113,6 +113,42 @@ function aCentimos(valor: unknown): number | undefined {
 function aGramos(peso: number | undefined): number | undefined {
   if (!peso || peso <= 0) return undefined;
   return peso < 50 ? Math.round(peso * 1000) : Math.round(peso);
+}
+
+/**
+ * Medidas en cm, vengan como objeto ({length, width, height}, con o sin
+ * unidad), lista [l, a, al] o texto "20x10x5". Si parecen metros o
+ * milímetros, se pasan a cm.
+ */
+export function aCentimetros(valor: unknown): { largo: number; ancho: number; alto: number } | null {
+  let n: number[] = [];
+  let unidad = '';
+  if (typeof valor === 'string') n = (valor.match(/\d+(?:[.,]\d+)?/g) ?? []).map((x) => Number(x.replace(',', '.')));
+  else if (Array.isArray(valor)) n = valor.map(Number);
+  else if (valor && typeof valor === 'object') {
+    const o = valor as Record<string, unknown>;
+    const de = (...k: string[]) => Number(k.map((x) => o[x]).find((x) => x !== undefined && x !== null && x !== ''));
+    n = [de('length', 'largo', 'l', 'depth'), de('width', 'ancho', 'w'), de('height', 'alto', 'h')];
+    unidad = String(o.unit ?? o.units ?? '').toLowerCase();
+  }
+  if (n.length < 3 || n.slice(0, 3).some((x) => !Number.isFinite(x) || x <= 0)) return null;
+  let [largo, ancho, alto] = n.slice(0, 3);
+  const f = unidad === 'mm' ? 0.1 : unidad === 'm' ? 100 : unidad ? 1 : Math.max(largo, ancho, alto) <= 3 ? 100 : Math.max(largo, ancho, alto) > 400 ? 0.1 : 1;
+  [largo, ancho, alto] = [largo * f, ancho * f, alto * f];
+  return { largo, ancho, alto };
+}
+
+/**
+ * Peso por unidad para el envío: el facturable (real o volumétrico, el
+ * mayor). Si `weight` viene a 0, se usa `estimated_weight`.
+ */
+export function pesoDeVariante(v: Record<string, any>, pr: Record<string, any>): number | undefined {
+  const num = (x: unknown) => Number(texto(x, 'value', 'amount')) || undefined;
+  const real =
+    aGramos(num(campo(v, 'weight')) ?? num(campo(pr, 'weight'))) ??
+    aGramos(num(campo(v, 'estimated_weight')) ?? num(campo(pr, 'estimated_weight')));
+  const medidas = aCentimetros(campo(v, 'dimensions', 'size') ?? campo(pr, 'dimensions', 'size'));
+  return pesoFacturable(real, medidas);
 }
 
 /**
@@ -332,7 +368,11 @@ export class DropeaAdapter implements AdaptadorProveedor {
     const primeraConStock = variantes.findIndex(conStock);
     if (primeraConStock > 0) variantes.unshift(...variantes.splice(primeraConStock, 1));
     const ajusteIva = this.precioConIva ? 1 / 1.21 : 1;
-    const dueno = texto(campo(pr, 'owner_user_id', 'owner_id', 'supplier_id', 'owner'), 'id');
+    // Paquete: un pedido de Dropea es un proveedor (owner) + un tipo de
+    // fulfillment. Los productos con la misma clave van en el mismo paquete.
+    const owner = texto(campo(pr, 'owner_user_id', 'owner_id', 'supplier_id', 'owner'), 'id');
+    const fulfillment = texto(campo(pr, 'fulfillment_type', 'fulfillment', 'fulfilment_type', 'fulfillment_method'), 'type', 'name');
+    const dueno = owner !== undefined || fulfillment ? `${owner ?? ''}${fulfillment ? `:${fulfillment}` : ''}` : undefined;
 
     return variantes.flatMap((v) => {
       const ref = texto(campo(v, 'variant_id', 'id', 'sku'));
@@ -358,7 +398,7 @@ export class DropeaAdapter implements AdaptadorProveedor {
           costeCent: Math.round(coste * ajusteIva),
           pvrCent: aCentimos(campo(v, 'recommended_sale_price', 'recommended_price', 'pvr', 'retail_price')),
           stock: Number.isFinite(stock) ? Math.max(0, stock) : 0,
-          pesoGramos: aGramos(Number(texto(campo(v, 'weight') ?? campo(pr, 'weight'), 'value', 'amount')) || undefined),
+          pesoGramos: pesoDeVariante(v, pr),
           plazoMinDias: 1,
           plazoMaxDias: 3,
         },

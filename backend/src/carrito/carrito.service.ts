@@ -1,6 +1,8 @@
 // El carrito vive en el dispositivo (web o app): así se puede llenar sin
 // cuenta, como en cualquier tienda. El servidor solo lo valida y le pone
 // precio, para que lo que se enseña y lo que se cobra salgan del mismo sitio.
+import { EN_TIENDA } from '../catalogo/catalogo.service';
+import { productoPublico } from '../catalogo/vista';
 import { imagenParaCliente } from '../imagenes/rutas';
 import { Injectable } from '@nestjs/common';
 import { AjustesService } from '../common/ajustes.service';
@@ -69,6 +71,32 @@ export class CarritoService {
       ]),
     );
     return { resumen: calcularCarrito(lineas, productos, ctx), ivaDeducible: ctx.ivaDeducible };
+  }
+
+  /**
+   * "Añade más a este envío": productos que van en el MISMO paquete (mismo
+   * proveedor y almacén), así no se paga otro envío. Uno por paquete.
+   */
+  async sugerencias(r: ResumenCarrito, porPaquete = 6) {
+    const enCarrito = r.lineas.map((l) => l.productoId);
+    return Promise.all(
+      r.paquetes.map(async (p) => {
+        const filas = await this.prisma.producto.findMany({
+          where: {
+            ...EN_TIENDA,
+            proveedorId: p.proveedorId,
+            subproveedor: p.subproveedor,
+            principal: true,
+            stock: { gt: 0 },
+            id: { notIn: enCarrito },
+          },
+          include: { categoria: true },
+          orderBy: [{ ventas30d: 'desc' }, { descuentoPct: 'desc' }],
+          take: porPaquete,
+        });
+        return filas.map(productoPublico);
+      }),
+    );
   }
 
   /** Métodos de pago para este carrito. Sin método pedido: tarjeta si la hay; si no, al recibir. */

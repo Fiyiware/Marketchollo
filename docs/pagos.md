@@ -29,6 +29,35 @@ Las variables `CONTRA_REEMBOLSO`, `RECARGO_REEMBOLSO_CENT` y `REEMBOLSO_MAX_CENT
 4. **Correo y página del pedido**: dicen «Pagarás X € al repartidor». Si hay varios paquetes, también cuánto se paga con cada uno.
 5. **Cobro**: el pedido queda «En preparación» hasta que se entrega. Al entregarse, se apunta `pagadoEn`.
 
+## Pagos de prueba de Stripe
+
+Si el evento del webhook trae `livemode=false`, o `STRIPE_SECRET_KEY` empieza
+por `sk_test_`, el pedido queda **pagado** pero marcado como `prueba`:
+
+- no se manda a ningún proveedor (ni se crea en Dropea);
+- no cuenta en ventas, stock, más vendidos ni en el resumen de /admin;
+- en `/admin → Pedidos` sale con la etiqueta «PRUEBA» (filtro `?prueba=si|no`);
+- el correo de confirmación lleva `[PRUEBA]` en el asunto.
+
+Así se puede probar el checkout con la tarjeta 4242 4242 4242 4242. Al pasar a
+claves `sk_live_` los pedidos vuelven a ir a los proveedores sin tocar nada.
+
+## Envío por paquete
+
+Un paquete es un proveedor de Dropea (`owner_id`) más su tipo de fulfillment:
+Dropea no junta productos de proveedores distintos (MIXED_SUPPLIERS). Cada
+paquete tiene su envío, su mínimo para el envío gratis y su ajuste para no
+perder dinero. Al cliente solo se le dice «Envío (paquete N)».
+
+- Peso facturable = máx(peso real, volumétrico L×A×Al/6000). Si `weight` es 0
+  se usa `estimated_weight`; los 500 g por defecto solo si no hay nada.
+- Tarifa TIPSA 24 (`backend/src/proveedores/envios.ts`): 0–1 kg 3,68 €;
+  1–2 kg 3,94 €; 2–3 kg 4,20 €; 3–5 kg 4,73 €; 5–10 kg 6,20 €; +5 % de
+  combustible (temporal).
+- En el carrito: «Te faltan X € para envío gratis en este paquete» y
+  «Añade más a este envío: no pagas un envío extra», con productos del mismo
+  paquete.
+
 ## Pendiente de verificar con Dropea
 
 - Si admite dos líneas de la misma variante con precios distintos. El reparto solo las crea si los céntimos no cuadran por unidades y no hay ninguna línea de 1 unidad.
