@@ -13,8 +13,8 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-// `export =` en los tipos de stripe: con `import Stripe from` y sin esModuleInterop,
-// compila pero en ejecución `stripe_1.default` no existe y todo cobro con tarjeta falla.
+// `export =` en los tipos de stripe: con `import Stripe from` y sin esModuleInterop
+// compila, pero en ejecución `stripe_1.default` no existe y todo cobro con tarjeta falla.
 import Stripe = require('stripe');
 import { etiquetaEnvio, sinProveedor } from '../common/marca';
 import { enviosDe, PedidosService, numeroPedido } from '../pedidos/pedidos.service';

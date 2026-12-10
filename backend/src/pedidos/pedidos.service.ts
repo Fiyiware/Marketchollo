@@ -225,7 +225,10 @@ export class PedidosService {
   ) {
     const adaptador = this.proveedores.de(sub.proveedorId);
     try {
-      let ref = sub.refProveedor;
+      // "undefined": referencia mal guardada por un fallo anterior al leer la
+      // respuesta de Dropea. Se vuelve a crear con la MISMA clave de
+      // idempotencia, así Dropea devuelve el pedido que ya creó.
+      let ref = sub.refProveedor && sub.refProveedor !== 'undefined' ? sub.refProveedor : null;
       let confirmado = false;
       if (!ref) {
         const r = await adaptador.crearPedido({
