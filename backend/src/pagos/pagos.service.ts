@@ -1,0 +1,132 @@
+// Cobro con Stripe Checkout (tarjeta, Apple Pay, Google Pay), en euros.
+//
+// El pedido se da por pagado SOLO cuando Stripe lo confirma por webhook,
+// nunca por lo que diga la app al volver (eso se puede falsificar).
+//
+// Sin STRIPE_SECRET_KEY y fuera de producción, el pago se simula: el pedido
+// pasa a pagado al momento y sigue el flujo entero (proveedores en modo
+// ejemplo, correo al log). En producción sin clave, el pago no está disponible.
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import Stripe from 'stripe';
+import { PedidosService, numeroPedido } from '../pedidos/pedidos.service';
+import { PrismaService } from '../prisma/prisma.service';
+
+export type Origen = 'web' | 'app';
+
+@Injectable()
+export class PagosService {
+  private readonly logger = new Logger(PagosService.name);
+  private cliente: Stripe | null = null;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pedidos: PedidosService,
+  ) {}
+
+  get configurado() {
+    return Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+  }
+
+  private stripe(): Stripe {
+    const clave = process.env.STRIPE_SECRET_KEY?.trim();
+    if (!clave) throw new ServiceUnavailableException('El pago no está disponible ahora mismo.');
+    this.cliente ??= new Stripe(clave);
+    return this.cliente;
+  }
+
+  /** Dirección pública del servidor, para que Stripe sepa a dónde volver. */
+  base(): string {
+    return (
+      process.env.URL_PUBLICA?.trim() ||
+      (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : 'http://localhost:3000')
+    ).replace(/\/$/, '');
+  }
+
+  async crearCheckout(usuarioId: string, pedidoId: string, origen: Origen) {
+    const pedido = await this.prisma.pedido.findFirst({
+      where: { id: pedidoId, usuarioId },
+      include: { subpedidos: { include: { lineas: true } } },
+    });
+    if (!pedido) throw new NotFoundException('Pedido no encontrado.');
+    if (pedido.estado !== 'pendiente_pago') throw new BadRequestException('Este pedido ya está pagado.');
+
+    if (!this.configurado) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new ServiceUnavailableException('El pago no está disponible ahora mismo.');
+      }
+      this.logger.warn(`Pago SIMULADO del pedido ${pedidoId} (falta STRIPE_SECRET_KEY)`);
+      await this.pedidos.marcarPagado(pedido.id, null, pedido.totalCent);
+      return { pagado: true as const, simulado: true };
+    }
+
+    const lineas = pedido.subpedidos.flatMap((s) => s.lineas);
+    const sesion = await this.stripe().checkout.sessions.create(
+      {
+        mode: 'payment',
+        locale: 'es',
+        customer_email: pedido.email,
+        client_reference_id: pedido.id,
+        line_items: [
+          ...lineas.map((l) => ({
+            quantity: l.cantidad,
+            price_data: {
+              currency: 'eur',
+              unit_amount: l.precioUnidadCent,
+              product_data: { name: l.opcion ? `${l.nombre} (${l.opcion})` : l.nombre },
+            },
+          })),
+          ...(pedido.envioCent > 0
+            ? [
+                {
+                  quantity: 1,
+                  price_data: {
+                    currency: 'eur',
+                    unit_amount: pedido.envioCent,
+                    product_data: { name: 'Envío' },
+                  },
+                },
+              ]
+            : []),
+        ],
+        metadata: { pedidoId: pedido.id, numero: numeroPedido(pedido.numero) },
+        payment_intent_data: { metadata: { pedidoId: pedido.id } },
+        // Caduca a los 30 min: los precios y el stock pueden moverse.
+        expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
+        success_url: `${this.base()}/api/pagos/vuelta?estado=ok&pedido=${pedido.id}&origen=${origen}`,
+        cancel_url: `${this.base()}/api/pagos/vuelta?estado=cancelado&pedido=${pedido.id}&origen=${origen}`,
+      },
+      // Dos toques en "Pagar" dan la misma página, no dos cobros posibles.
+      { idempotencyKey: `checkout:${pedido.id}:${Math.floor(Date.now() / (10 * 60_000))}` },
+    );
+    if (!sesion.url) throw new ServiceUnavailableException('Stripe no ha devuelto la página de pago.');
+    return { url: sesion.url };
+  }
+
+  async webhook(cuerpo: Buffer, firma: string | undefined) {
+    const secreto = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+    if (!secreto || !firma) throw new BadRequestException('Falta la firma del webhook.');
+    let evento: Stripe.Event;
+    try {
+      evento = this.stripe().webhooks.constructEvent(cuerpo, firma, secreto);
+    } catch {
+      throw new BadRequestException('Firma del webhook no válida.');
+    }
+    if (
+      evento.type === 'checkout.session.completed' ||
+      evento.type === 'checkout.session.async_payment_succeeded'
+    ) {
+      const s = evento.data.object;
+      const pedidoId = s.metadata?.pedidoId || s.client_reference_id;
+      if (s.payment_status === 'paid' && pedidoId) {
+        await this.pedidos.marcarPagado(pedidoId, s.id, s.amount_total ?? 0);
+      }
+    }
+    return { ok: true };
+  }
+}

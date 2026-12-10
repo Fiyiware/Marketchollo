@@ -1,0 +1,139 @@
+// Panel de administración (por API). Todo exige la cabecera x-admin-token.
+// Aquí sí se ven costes, proveedores y márgenes.
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { AdminGuard } from '../common/admin.guard';
+import { AjustesService } from '../common/ajustes.service';
+import { beneficioUnidad } from '../catalogo/precios';
+import { beneficioPedido } from '../pedidos/margen';
+import { numeroPedido, PedidosService } from '../pedidos/pedidos.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { IdProveedor } from '../proveedores/adaptador';
+import { ProveedoresService } from '../proveedores/proveedores.service';
+import { SincronizacionService } from '../sincronizacion/sincronizacion.service';
+import { AjustesDto, MargenDto } from './dto/ajustes.dto';
+
+@Controller('admin')
+@UseGuards(AdminGuard)
+export class AdminController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ajustes: AjustesService,
+    private readonly sincronizacion: SincronizacionService,
+    private readonly pedidos: PedidosService,
+    private readonly proveedores: ProveedoresService,
+  ) {}
+
+  @Get('resumen')
+  async resumen() {
+    const [ajustes, porEstado, errores, proveedores, pagados] = await Promise.all([
+      this.ajustes.leer(),
+      this.prisma.pedido.groupBy({ by: ['estado'], _count: { _all: true }, _sum: { totalCent: true } }),
+      this.prisma.subPedido.count({ where: { estado: 'error' } }),
+      this.prisma.proveedor.findMany({
+        include: { sincronizaciones: { orderBy: { inicio: 'desc' }, take: 1 }, _count: { select: { productos: { where: { activo: true } } } } },
+      }),
+      this.prisma.pedido.findMany({
+        where: { estado: { notIn: ['pendiente_pago', 'cancelado'] } },
+        include: { subpedidos: true },
+      }),
+    ]);
+    const beneficio = pagados.reduce(
+      (t, p) => t + beneficioPedido(p.totalCent, p.subpedidos, ajustes.ivaDeducible).beneficioCent,
+      0,
+    );
+    return {
+      pedidos: porEstado.map((e) => ({ estado: e.estado, cuantos: e._count._all, totalCent: e._sum.totalCent ?? 0 })),
+      ventasCent: pagados.reduce((t, p) => t + p.totalCent, 0),
+      beneficioEstimadoCent: beneficio,
+      subpedidosConError: errores,
+      proveedores: proveedores.map((p) => ({
+        id: p.id,
+        activo: p.activo,
+        modo: this.proveedores.de(p.id).modo,
+        margenPct: p.margenPct,
+        productosActivos: p._count.productos,
+        ultimaSincronizacion: p.sincronizaciones[0] ?? null,
+      })),
+      ajustes,
+    };
+  }
+
+  @Get('pedidos')
+  async listarPedidos(@Query('estado') estado?: string) {
+    const ajustes = await this.ajustes.leer();
+    const pedidos = await this.prisma.pedido.findMany({
+      where: estado ? { estado } : {},
+      orderBy: { createdAt: 'desc' },
+      include: { subpedidos: { include: { lineas: true } } },
+      take: 100,
+    });
+    return pedidos.map((p) => ({
+      ...p,
+      numero: numeroPedido(p.numero),
+      margen: beneficioPedido(p.totalCent, p.subpedidos, ajustes.ivaDeducible),
+    }));
+  }
+
+  @Post('subpedidos/:id/reintentar')
+  @HttpCode(200)
+  async reintentar(@Param('id', ParseUUIDPipe) id: string) {
+    const sub = await this.prisma.subPedido.update({
+      where: { id },
+      data: { intentos: 0 },
+    });
+    await this.pedidos.enviarAProveedores(sub.pedidoId);
+    return this.prisma.subPedido.findUnique({ where: { id } });
+  }
+
+  @Get('ajustes')
+  leerAjustes() {
+    return this.ajustes.leer();
+  }
+
+  /** Cambia margen/envío y vuelve a poner precio a todo el catálogo. */
+  @Put('ajustes')
+  async guardarAjustes(@Body() dto: AjustesDto) {
+    const ajustes = await this.ajustes.guardar(dto);
+    const recalculados = await this.sincronizacion.recalcularPrecios();
+    return { ajustes, recalculados };
+  }
+
+  @Put('proveedores/:id')
+  async proveedor(@Param('id') id: string, @Body() dto: MargenDto) {
+    this.proveedores.de(id); // 404 si no existe
+    const p = await this.prisma.proveedor.update({ where: { id }, data: dto });
+    await this.sincronizacion.recalcularPrecios();
+    return p;
+  }
+
+  @Post('sincronizar/:proveedor')
+  @HttpCode(200)
+  sincronizar(@Param('proveedor') proveedor: string) {
+    this.proveedores.de(proveedor);
+    return this.sincronizacion.sincronizar(proveedor as IdProveedor);
+  }
+
+  @Get('productos')
+  async productos(@Query('q') q?: string, @Query('proveedor') proveedor?: string) {
+    const ajustes = await this.ajustes.leer();
+    const filas = await this.prisma.producto.findMany({
+      where: {
+        ...(q ? { nombre: { contains: q, mode: 'insensitive' } } : {}),
+        ...(proveedor ? { proveedorId: proveedor } : {}),
+      },
+      orderBy: { nombre: 'asc' },
+      take: 200,
+    });
+    return filas.map((p) => ({
+      ...p,
+      beneficioUnidadCent: beneficioUnidad(p.pvpCent, p.costeCent, ajustes.ivaDeducible),
+    }));
+  }
+
+  @Put('productos/:id')
+  async producto(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MargenDto) {
+    await this.prisma.producto.update({ where: { id }, data: dto });
+    await this.sincronizacion.recalcularPrecios();
+    return this.prisma.producto.findUnique({ where: { id } });
+  }
+}

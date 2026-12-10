@@ -1,0 +1,105 @@
+// Listado con filtros (hasta X €) y orden, para una categoría o una búsqueda.
+import { Link } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { api, Orden, Producto } from '../lib/api';
+import { colors, font } from '../theme/tokens';
+import { Cuadricula } from './cuadricula';
+import { Pantalla } from './pantalla';
+import { Aviso, Boton, Cargando, Chip, Envoltorio, Texto, Titulo } from './primitivos';
+
+const PRECIOS: [number, string][] = [
+  [0, 'Todos los precios'],
+  [15, 'Hasta 15 €'],
+  [25, 'Hasta 25 €'],
+  [40, 'Hasta 40 €'],
+];
+const ORDENES: [Orden, string][] = [
+  ['relevancia', 'Relevancia'],
+  ['precio_asc', 'Más baratos'],
+  ['precio_desc', 'Más caros'],
+  ['descuento', 'Mayor descuento'],
+  ['valoracion', 'Mejor valorados'],
+];
+
+export function Listado({ titulo, categoria, q }: { titulo: string; categoria?: string; q?: string }) {
+  const [max, setMax] = useState(0);
+  const [orden, setOrden] = useState<Orden>('relevancia');
+  const [productos, setProductos] = useState<Producto[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [pagina, setPagina] = useState(1);
+  const [error, setError] = useState<string | null>(null);
+  const [cargandoMas, setCargandoMas] = useState(false);
+
+  const cargar = useCallback(
+    async (p: number) => {
+      const r = await api.productos({ categoria, q, max: max || undefined, orden, pagina: p });
+      setTotal(r.total);
+      setPagina(p);
+      setProductos((prev) => (p === 1 ? r.productos : [...(prev ?? []), ...r.productos]));
+    },
+    [categoria, q, max, orden],
+  );
+
+  useEffect(() => {
+    setProductos(null);
+    cargar(1).catch((e: Error) => setError(e.message));
+  }, [cargar]);
+
+  const verMas = async () => {
+    setCargandoMas(true);
+    await cargar(pagina + 1).catch((e: Error) => setError(e.message));
+    setCargandoMas(false);
+  };
+
+  return (
+    <Pantalla atras>
+      <Envoltorio estilo={{ paddingVertical: 24, gap: 16 }}>
+        <Text style={{ fontFamily: font.texto, fontSize: 14, color: colors.apagado }}>
+          <Link href="/">Inicio</Link> › {titulo}
+        </Text>
+        <Titulo>{titulo}</Titulo>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {PRECIOS.map(([v, t]) => (
+            <Chip key={v} activo={max === v} onPress={() => setMax(v)}>
+              {t}
+            </Chip>
+          ))}
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
+          <Texto apagado estilo={{ fontSize: 14 }}>
+            Ordenar:
+          </Texto>
+          {ORDENES.map(([v, t]) => (
+            <Chip key={v} activo={orden === v} onPress={() => setOrden(v)}>
+              {t}
+            </Chip>
+          ))}
+        </ScrollView>
+        {error ? <Aviso tipo="error">{error}</Aviso> : null}
+        {!productos && !error ? <Cargando /> : null}
+        {productos && productos.length === 0 ? (
+          <View style={{ padding: 32, alignItems: 'center', gap: 12 }}>
+            <Texto apagado>No hay productos con este filtro.</Texto>
+            {max ? (
+              <Boton variante="fantasma" onPress={() => setMax(0)}>
+                Quitar filtro
+              </Boton>
+            ) : null}
+          </View>
+        ) : null}
+        {productos?.length ? <Cuadricula productos={productos} /> : null}
+        {productos && productos.length < total ? (
+          <Boton variante="fantasma" onPress={verMas} cargando={cargandoMas} estilo={{ alignSelf: 'center' }}>
+            Ver más
+          </Boton>
+        ) : null}
+        {productos ? (
+          <Texto apagado estilo={{ fontSize: 13 }}>
+            {productos.length} de {total} productos
+          </Texto>
+        ) : null}
+      </Envoltorio>
+    </Pantalla>
+  );
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Hereda todo del proyecto y solo añade los tipos del runner.
+    "types": ["node", "jest"],
+    "rootDir": "."
+  },
+  "include": ["src/**/*"]
+}

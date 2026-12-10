@@ -1,0 +1,41 @@
+/* Marketchollo — colores y tipografía (fuente del diseño).
+   La app usa los mismos valores en movil/src/theme/tokens.ts.
+
+   VOZ      tienda de todos los días: alegre pero ordenada, como una tienda que ya vende
+   IDEA     la etiqueta amarilla de precio de un puesto de chollos: etiquetas, agujeros, precios grandes
+   COLOR    amarillo chollo de campo, tinta casi negra, rojo vivo para descuentos, tarjetas blancas
+   TIPO     Archivo 900 para precios y títulos + Inter para el texto
+   LOGO     A "Etiqueta": "Market" + "chollo" dentro de la etiqueta (assets/logo-horizontal.svg)
+            Icono: la etiqueta girada con la M, sobre negro (assets/logo-icono.svg) */
+
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@700;900&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --amarillo: #ffd60a;
+  --tinta: #141414;
+  --rojo: #e8261c;
+  --blanco: #ffffff;
+  --suave: #f4f3ee;
+  --linea: #e4e2d9;
+  --apagado: #5d5b55;
+  --estrella: #d98e00;
+  --verde: #1f8a4c;
+
+  /* Fondos de categoría (tarjetas y productos sin foto) */
+  --cat-electronica: #cfe3ff;
+  --cat-hogar: #ffe1c7;
+  --cat-moda: #ffd3df;
+  --cat-belleza: #f3dcff;
+  --cat-deporte: #cdf3e1;
+  --cat-juguetes: #fff0a8;
+  --cat-mascotas: #e8e0d2;
+  --cat-jardin: #d6efc2;
+
+  --fuente-titulo: 'Archivo', Inter, sans-serif; /* 900 precios y títulos, 700 subtítulos */
+  --fuente-texto: 'Inter', system-ui, sans-serif;
+
+  --radio-sm: 8px;
+  --radio-md: 12px;
+  --radio-lg: 16px;
+  --ancho-max: 1240px;
+}
