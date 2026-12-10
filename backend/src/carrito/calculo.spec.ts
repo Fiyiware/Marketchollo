@@ -32,14 +32,18 @@ const ctx = (ivaDeducible = false): ContextoCarrito => ({
   costeEnvioPaquete: (proveedorId, lineas) =>
     (proveedorId === 'bigbuy' ? costeEnvioBigBuy : costeEnvioDropea)(pesoTotal(lineas)),
 });
+// Lo mínimo que se cobra de envío: lo que nos cuesta, con IVA (sin ser autónomo) y Stripe
+const minimoEnvio = (coste: number) => Math.ceil((coste * 1.21) / 0.985);
 const mapa = (...ps: ProductoParaCarrito[]) => new Map(ps.map((p) => [p.id, p]));
 
 describe('calcularCarrito', () => {
   it('cobra el envío del proveedor por debajo de su mínimo y dice cuánto falta', () => {
     const r = calcularCarrito([{ productoId: 'a', cantidad: 2 }], mapa(producto('a')), ctx());
     expect(r.subtotalCent).toBe(1980);
-    expect(r.envioCent).toBe(399);
-    expect(r.totalCent).toBe(2379);
+    // La tarifa es 3,99 €, pero el paquete nos cuesta más: se cobra lo que cuesta
+    const envio = Math.max(399, minimoEnvio(costeEnvioDropea(600)));
+    expect(r.envioCent).toBe(envio);
+    expect(r.totalCent).toBe(1980 + envio);
     expect(r.envios[0]).toMatchObject({ nombre: 'Dropea', faltaParaEnvioGratisCent: 920, ajusteMargenCent: 0 });
   });
 
@@ -90,11 +94,13 @@ describe('calcularCarrito', () => {
       ),
       ctx(),
     );
+    const dropea = Math.max(399, minimoEnvio(costeEnvioDropea(300)));
+    const bigbuy = Math.max(599, minimoEnvio(costeEnvioBigBuy(300)));
     expect(r.envios.map((e) => [e.nombre, e.envioCent])).toEqual([
-      ['Dropea', 399],
-      ['BigBuy', 599],
+      ['Dropea', dropea],
+      ['BigBuy', bigbuy],
     ]);
-    expect(r.envioCent).toBe(998);
+    expect(r.envioCent).toBe(dropea + bigbuy);
   });
 
   it('enseña el nombre del envío pero no el coste ni las referencias del proveedor', () => {
@@ -150,18 +156,31 @@ describe('margen nunca negativo', () => {
     }
   });
 
-  it('sin ser autónomo, los auriculares solos pierden unos céntimos y se suman al envío', () => {
-    // 6,90 + 3,99 = 10,89 €; coste (4,15 + 4,86) × 1,21 = 10,90 €; Stripe 0,41 €
+  it('auriculares solos: el cliente paga al menos lo que nos cuesta el envío', () => {
     const r = calcularCarrito([{ productoId: 'auriculares', cantidad: 1 }], mapa(auriculares), ctx(false));
-    expect(r.envios[0].ajusteMargenCent).toBeGreaterThan(0);
-    expect(r.envios[0].envioCent).toBe(399 + r.envios[0].ajusteMargenCent);
+    expect(r.envios[0].envioCent).toBeGreaterThanOrEqual(minimoEnvio(costeEnvioDropea(200)));
     expect(beneficioCarrito(r, false)).toBeGreaterThanOrEqual(0);
-    expect(beneficioCarrito(r, false)).toBeLessThan(5); // se sube lo justo
   });
 
-  it('también con envío gratis alcanzado', () => {
-    // 5 auriculares = 34,50 € > 29 €: envío gratis, pero nosotros pagamos el paquete
-    const r = calcularCarrito([{ productoId: 'auriculares', cantidad: 5 }], mapa(auriculares), ctx(false));
+  it('envío gratis alcanzado pero el margen no lo cubre: se cobra el envío', () => {
+    // 30 € > 29 €, pero con coste 24 € (29,04 € con IVA) el margen no paga el paquete
+    const justo = producto('justo', { pvpCent: 3000, costeCent: 2400 });
+    const r = calcularCarrito([{ productoId: 'justo', cantidad: 1 }], mapa(justo), ctx(false));
+    expect(r.envios[0].envioCent).toBeGreaterThanOrEqual(minimoEnvio(costeEnvioDropea(300)));
+    expect(r.avisos.join(' ')).toContain('no es gratis');
+    expect(beneficioCarrito(r, false)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('nunca se cobra de envío menos de lo que nos cuesta', () => {
+    // El comedero (2,2 kg) nos cuesta más de 5,99 € de envío con IVA
+    const r = calcularCarrito([{ productoId: 'comedero', cantidad: 1 }], mapa(comedero), ctx(false));
+    const coste = r.paquetes[0].costeEnvioEstimadoCent * 1.21;
+    expect(r.envios[0].envioCent).toBeGreaterThanOrEqual(Math.ceil(coste));
+  });
+
+  it('envío gratis cuando se llega al mínimo y el margen lo cubre', () => {
+    const r = calcularCarrito([{ productoId: 'a', cantidad: 3 }], mapa(producto('a')), ctx(false));
+    expect(r.envioCent).toBe(0);
     expect(beneficioCarrito(r, false)).toBeGreaterThanOrEqual(0);
   });
 });

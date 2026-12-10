@@ -56,6 +56,12 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
   gratis desde 29 €; BigBuy 5,99 €, gratis desde 49 €). Si el carrito mezcla
   los dos, el cliente ve "Envío Dropea" y "Envío BigBuy" por separado, y el
   envío gratis de cada uno solo cuenta su parte del carrito.
+- **El cliente paga siempre el envío; nosotros nunca.** Lo que se cobra de
+  envío nunca baja de lo que nos cuesta el paquete (con el IVA que no podemos
+  deducir y la comisión de Stripe), aunque la tarifa configurada sea menor.
+- El envío gratis solo se da si la parte de ese proveedor llega a su mínimo
+  **y** el margen de los productos cubre el envío. Si no lo cubre, se cobra el
+  envío y el carrito avisa.
 - Con el envío que nos cobran de verdad (uno por paquete), se calcula el
   beneficio de la parte de cada proveedor. Si sale negativo, la diferencia se
   suma a su envío (`carrito/calculo.ts`, `ajusteParaMargen`). Al crear el

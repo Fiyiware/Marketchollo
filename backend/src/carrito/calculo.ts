@@ -9,6 +9,8 @@
 // MARGEN NUNCA NEGATIVO: con el envío que pagamos de verdad (uno por paquete)
 // se calcula el beneficio de la parte de cada proveedor. Si queda por debajo
 // de 0, la diferencia se suma al envío de ese proveedor (ajusteMargenCent).
+// El cliente paga siempre el envío: nunca menos de lo que nos cuesta, y el
+// envío gratis solo se da si el margen de los productos lo cubre.
 // pedidos.service vuelve a comprobarlo antes de crear el pedido.
 import { beneficioPedido } from '../pedidos/margen';
 import { Grupo, repartirPorProveedor } from '../pedidos/reparto';
@@ -144,9 +146,21 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
   const envios = proveedores.map((proveedorId) => {
     const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 399, envioGratisDesdeCent: 2900 };
     const subtotalCent = lineas.filter((l) => l.proveedorId === proveedorId).reduce((s, l) => s + l.totalCent, 0);
-    const gratis = subtotalCent >= regla.envioGratisDesdeCent;
-    const base = gratis ? 0 : regla.envioCent;
     const suyos = paquetes.filter((p) => p.proveedorId === proveedorId);
+    // El envío lo paga siempre el cliente: nunca se le cobra menos de lo que
+    // nos cuesta a nosotros (con el IVA que no podemos deducir y la comisión
+    // de Stripe sobre ese importe).
+    const costeEnvioNuestro = suyos.reduce((s, p) => s + p.costeEnvioEstimadoCent, 0);
+    const minimoCliente = Math.ceil((costeEnvioNuestro * (ctx.ivaDeducible ? 1 : 1.21)) / 0.985);
+    const tarifa = Math.max(regla.envioCent, minimoCliente);
+    // Envío gratis solo si la parte de ese proveedor llega a su mínimo Y el
+    // margen de los productos cubre el envío (el beneficio no queda negativo).
+    const llegaAlMinimo = subtotalCent >= regla.envioGratisDesdeCent;
+    const gratis = llegaAlMinimo && ajusteParaMargen(subtotalCent, suyos, ctx.ivaDeducible) === 0;
+    if (llegaAlMinimo && !gratis) {
+      avisos.push(`El envío ${regla.nombre} no es gratis en este pedido porque el margen de estos productos no cubre el envío.`);
+    }
+    const base = gratis ? 0 : tarifa;
     const ajusteMargenCent = ajusteParaMargen(subtotalCent + base, suyos, ctx.ivaDeducible);
     return {
       proveedorId,
@@ -154,7 +168,7 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
       subtotalCent,
       envioCent: base + ajusteMargenCent,
       ajusteMargenCent,
-      faltaParaEnvioGratisCent: gratis ? 0 : regla.envioGratisDesdeCent - subtotalCent,
+      faltaParaEnvioGratisCent: llegaAlMinimo ? 0 : regla.envioGratisDesdeCent - subtotalCent,
       envioGratisDesdeCent: regla.envioGratisDesdeCent,
     };
   });
