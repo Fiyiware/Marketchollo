@@ -1,8 +1,9 @@
-import { Controller, Get, Param, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AdminGuard } from '../common/admin.guard';
 import { ImagenesService } from './imagenes.service';
+import { varianteDe } from './procesar';
 
 // Las imágenes no cuentan para el límite por IP: una página de categoría ya
 // son 24 de golpe.
@@ -10,13 +11,15 @@ import { ImagenesService } from './imagenes.service';
 export class ImagenesController {
   constructor(private readonly imagenes: ImagenesService) {}
 
-  // /api/img/<token>: URL opaca, sin el nombre del proveedor (token.ts)
+  // /api/img/<token>: URL opaca, sin el nombre del proveedor (token.ts).
+  // ?v=m es la miniatura (600 px) de tarjetas y carrito.
   @Get('img/:token')
   @SkipThrottle()
-  async imagen(@Param('token') token: string, @Res() res: Response) {
-    const r = await this.imagenes.servir(token);
+  async imagen(@Param('token') token: string, @Query('v') v: string | undefined, @Res() res: Response) {
+    const r = await this.imagenes.servir(token, varianteDe(v));
     if ('redirigir' in r) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+      // Corto: si el objeto faltara en el bucket, en una hora se vuelve a comprobar
+      res.setHeader('Cache-Control', 'public, max-age=3600');
       return res.redirect(302, r.redirigir);
     }
     res.setHeader('Content-Type', r.tipo);
@@ -30,5 +33,17 @@ export class ImagenesController {
   @UseGuards(AdminGuard)
   estado() {
     return this.imagenes.estado();
+  }
+
+  /**
+   * Revisa ya (sin esperar a la tarea diaria) que las copiadas siguen en el
+   * bucket y recalcula qué productos tienen fotos rotas o ninguna.
+   */
+  @Post('admin/imagenes/revisar')
+  @UseGuards(AdminGuard)
+  async revisar() {
+    const bucket = await this.imagenes.revisarBucket();
+    const rotas = await this.imagenes.actualizarRotas();
+    return { bucket, rotas };
   }
 }

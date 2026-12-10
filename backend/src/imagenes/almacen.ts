@@ -7,7 +7,7 @@
 //   IMAGENES_REGION            o REGION            (por defecto 'auto')
 //   IMAGENES_ACCESS_KEY_ID     o ACCESS_KEY_ID
 //   IMAGENES_SECRET_ACCESS_KEY o SECRET_ACCESS_KEY
-import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export interface ConfigAlmacen {
@@ -67,6 +67,28 @@ export class Almacen {
       }),
     );
     await this.s3.send(new DeleteObjectCommand({ Bucket: this.c.bucket, Key: de })).catch(() => undefined);
+  }
+
+  /**
+   * ¿Está el objeto en el bucket? true/false; si el bucket no contesta
+   * (red, permisos), lanza: quien llama decide qué hacer.
+   */
+  async existe(clave: string): Promise<boolean> {
+    try {
+      await this.s3.send(new HeadObjectCommand({ Bucket: this.c.bucket, Key: clave }));
+      return true;
+    } catch (e) {
+      const err = e as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (err.name === 'NotFound' || err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404) return false;
+      throw e;
+    }
+  }
+
+  /** Lee un objeto del bucket (para sacar la miniatura de una copiada sin pedirla al proveedor). */
+  async leer(clave: string): Promise<Buffer> {
+    const r = await this.s3.send(new GetObjectCommand({ Bucket: this.c.bucket, Key: clave }));
+    if (!r.Body) throw new Error('Objeto vacío');
+    return Buffer.from(await r.Body.transformToByteArray());
   }
 
   /** URL firmada para leerla (el bucket es privado). */

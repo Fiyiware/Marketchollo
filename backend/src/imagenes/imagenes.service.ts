@@ -1,13 +1,20 @@
-// Sirve y copia las imágenes de los proveedores (ver rutas.ts, token.ts y
-// docs/imagenes.md). El cliente solo ve /api/img/<token>: ni el proveedor ni
-// su ruta salen en la URL, tampoco en la del bucket (la clave es un hash).
+// Sirve y copia las imágenes de los proveedores (ver rutas.ts, token.ts,
+// procesar.ts y docs/imagenes.md). El cliente solo ve /api/img/<token> (y
+// /api/img/<token>?v=m para la miniatura): ni el proveedor ni su ruta salen
+// en la URL, tampoco en la del bucket (la clave es un hash).
 //
 //  - Con bucket: una tarea copia las pendientes poco a poco (primero la
-//    primera imagen de cada producto publicado) y la tienda redirige a una
-//    URL firmada del bucket. Si alguien pide una que aún no está, se trae en
-//    ese momento y se guarda.
-//  - Sin bucket: se pide a Dropea en cada visita que no esté en la caché del
-//    navegador o en la de memoria. Funciona, pero gasta cupo de la API.
+//    primera imagen de cada producto publicado), ya reducidas con sharp:
+//    'grande' (1600 px) y 'mini' (600 px), en WebP. La tienda redirige a una
+//    URL firmada del bucket, pero ANTES comprueba que el objeto existe
+//    (HeadObject, con caché): si falta, se vuelve a pedir al proveedor y se
+//    guarda otra vez. Una tarea diaria revisa todas las copiadas.
+//  - Sin bucket: se pide al proveedor, se reduce y se sirve (con caché en
+//    memoria y del navegador). Funciona, pero gasta cupo de la API.
+//
+// Las que el proveedor no tiene (404) o que no son una imagen pasan a 'rota':
+// la tienda usa la siguiente de la galería (Producto.imagenesRotas) y, si no
+// queda ninguna, el producto sale "para revisar: sin foto". Nunca se borra nada.
 //
 // El token de Dropea nunca sale del servidor.
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
@@ -15,15 +22,27 @@ import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { Almacen, configAlmacen } from './almacen';
 import { CacheBytes, Limitador } from './limitador';
+import { Procesada, procesarAmbas, Variante } from './procesar';
 import { claveBucket, origenDeGuardada, rutaValida } from './rutas';
 import { abrir } from './token';
+import { rotasDeProducto } from './elegir';
 
-const MAX_BYTES = 8 * 1024 * 1024;
-const TIPOS = /^image\/(jpeg|png|webp|gif|avif)$/i;
+// Lo que nos bajamos como mucho del origen. Antes eran 8 MB y se servía tal
+// cual; ahora se reduce con sharp, así que un GIF de 36 MB también vale.
+const MAX_BYTES = (Number(process.env.IMAGENES_MAX_MB) || 60) * 1024 * 1024;
+const TIPOS = /^image\/(jpeg|jpg|pjpeg|png|webp|gif|avif|bmp|tiff)$/i;
 const FIRMA_SEGUNDOS = 7 * 24 * 3600;
 const MAX_INTENTOS = 5;
+// Cuánto nos fiamos de que un objeto sigue en el bucket sin volver a mirarlo
+const EXISTE_MS = 30 * 60_000;
+const FORMATO_ACTUAL = 1;
 
 export type Servida = { redirigir: string } | { cuerpo: Buffer; tipo: string };
+
+/** Clave en el bucket de cada variante (un hash: sin el nombre del proveedor). */
+export function claveVariante(origen: string, v: Variante): string {
+  return v === 'grande' ? claveBucket(origen) : `${claveBucket(origen)}-m`;
+}
 
 @Injectable()
 export class ImagenesService {
@@ -36,8 +55,11 @@ export class ImagenesService {
   private readonly limitador = new Limitador(Number(process.env.IMAGENES_POR_MINUTO) || 30);
   private readonly cache = new CacheBytes<{ bytes: number; cuerpo: Buffer; tipo: string }>(64 * 1024 * 1024);
   private readonly firmas = new Map<string, { url: string; hasta: number }>();
-  private readonly enVuelo = new Map<string, Promise<{ cuerpo: Buffer; tipo: string }>>();
+  private readonly existen = new Map<string, number>();
+  private readonly enVuelo = new Map<string, Promise<Record<Variante, Procesada>>>();
   private copiando = false;
+  private revisando = false;
+  private hayRotasNuevas = false;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -52,24 +74,84 @@ export class ImagenesService {
     return (process.env.DROPEA_API_URL?.trim() || 'https://es.public-api.dropea.com').replace(/\/$/, '');
   }
 
-  /** Lo que contesta GET /api/img/<token>. */
-  async servir(token: string): Promise<Servida> {
+  /** Lo que contesta GET /api/img/<token>[?v=m]. */
+  async servir(token: string, variante: Variante = 'grande'): Promise<Servida> {
     const origen = abrir(token);
     if (!origen || !this.servible(origen)) throw new NotFoundException();
 
-    if (this.almacen) {
-      const fila = await this.prisma.imagen.findUnique({ where: { clave: origen } });
-      if (fila?.estado === 'copiada') return { redirigir: await this.firmada(claveBucket(origen)) };
-    }
-    const enCache = this.cache.get(origen);
+    const enCache = this.cache.get(`${variante}:${origen}`);
     if (enCache) return enCache;
 
-    // Si ya se está trayendo (dos visitas a la vez), se espera a esa
-    const img = await this.traerUnaVez(origen, 8_000);
     if (this.almacen) {
-      await this.guardarEnBucket(origen, img).catch((e) => this.logger.warn(`Bucket: ${(e as Error).message}`));
+      const fila = await this.prisma.imagen.findUnique({ where: { clave: origen } });
+      if (fila?.estado === 'rota') throw new NotFoundException();
+      if (fila?.estado === 'copiada') {
+        const desdeBucket = await this.desdeBucket(origen, fila.formato, variante).catch((e) => {
+          this.logger.warn(`Bucket: ${(e as Error).message}`);
+          return null;
+        });
+        if (desdeBucket) return desdeBucket;
+        // Dice "copiada" pero no está en el bucket: se vuelve a traer del proveedor
+        this.logger.warn(`Imagen ${claveBucket(origen)} no estaba en el bucket: se vuelve a copiar`);
+        await this.prisma.imagen.update({ where: { clave: origen }, data: { estado: 'pendiente', prioridad: 0 } });
+      }
     }
-    return img;
+
+    // Si ya se está trayendo (dos visitas a la vez), se espera a esa
+    const ambas = await this.traerUnaVez(origen, 8_000);
+    if (this.almacen) {
+      await this.guardarEnBucket(origen, ambas).catch((e) => this.logger.warn(`Bucket: ${(e as Error).message}`));
+    }
+    return ambas[variante];
+  }
+
+  /**
+   * La variante desde el bucket: redirección firmada si el objeto está, la
+   * miniatura recién hecha si es una copia antigua (sin miniatura) o null si
+   * el objeto no está.
+   */
+  private async desdeBucket(origen: string, formato: number, variante: Variante): Promise<Servida | null> {
+    if (formato >= FORMATO_ACTUAL) {
+      const k = claveVariante(origen, variante);
+      return (await this.existe(k)) ? { redirigir: await this.firmada(k) } : null;
+    }
+    // Copia antigua: el original tal cual, sin miniatura
+    const kg = claveVariante(origen, 'grande');
+    if (!(await this.existe(kg))) return null;
+    if (variante === 'grande') return { redirigir: await this.firmada(kg) };
+    return (await this.reprocesar(origen)).mini;
+  }
+
+  private async existe(clave: string): Promise<boolean> {
+    const hasta = this.existen.get(clave);
+    if (hasta && hasta > Date.now()) return true;
+    const si = await this.almacen!.existe(clave);
+    if (si) {
+      this.existen.set(clave, Date.now() + EXISTE_MS);
+      if (this.existen.size > 100_000) this.existen.clear();
+    } else {
+      this.existen.delete(clave);
+      this.firmas.delete(clave);
+    }
+    return si;
+  }
+
+  /** Copia antigua → grande + miniatura en WebP, leyendo del bucket (sin gastar cupo del proveedor). */
+  private async reprocesar(origen: string): Promise<Record<Variante, Procesada>> {
+    const clave = `bucket:${origen}`;
+    let p = this.enVuelo.get(clave);
+    if (!p) {
+      p = (async () => {
+        const original = await this.almacen!.leer(claveVariante(origen, 'grande'));
+        const ambas = await procesarAmbas(original).catch(() => {
+          throw new NotFoundException('No es una imagen.');
+        });
+        await this.guardarEnBucket(origen, ambas);
+        return ambas;
+      })().finally(() => this.enVuelo.delete(clave));
+      this.enVuelo.set(clave, p);
+    }
+    return p;
   }
 
   /** Solo rutas de medios de Dropea (con su token) o https públicas. */
@@ -81,15 +163,29 @@ export class ImagenesService {
     return !/^(localhost|.*\.local|.*\.internal|\d+\.\d+\.\d+\.\d+|\[.*\])$/i.test(host);
   }
 
-  private traerUnaVez(clave: string, esperaMax: number) {
-    let p = this.enVuelo.get(clave);
+  /** Trae del origen y saca las dos variantes, una sola vez aunque la pidan varios a la vez. */
+  private traerUnaVez(origen: string, esperaMax: number) {
+    let p = this.enVuelo.get(origen);
     if (!p) {
-      p = this.traer(clave, esperaMax).finally(() => this.enVuelo.delete(clave));
-      this.enVuelo.set(clave, p);
+      p = this.traer(origen, esperaMax)
+        .then((original) =>
+          procesarAmbas(original).catch(() => {
+            throw new NotFoundException('No es una imagen.');
+          }),
+        )
+        .catch(async (e) => {
+          // El proveedor no la tiene o no es una imagen: rota (la tienda salta a la siguiente)
+          if (e instanceof NotFoundException) await this.marcarRota(origen, (e as Error).message);
+          throw e;
+        })
+        .finally(() => this.enVuelo.delete(origen));
+      this.enVuelo.set(origen, p);
     }
-    return p.then((img) => {
-      this.cache.set(clave, { ...img, bytes: img.cuerpo.length });
-      return img;
+    return p.then((ambas) => {
+      for (const v of ['grande', 'mini'] as const) {
+        this.cache.set(`${v}:${origen}`, { ...ambas[v], bytes: ambas[v].cuerpo.length });
+      }
+      return ambas;
     });
   }
 
@@ -97,7 +193,7 @@ export class ImagenesService {
    * Pide la imagen a su origen: a Dropea con el token y respetando el cupo
    * de su API; a un CDN público, tal cual. Sin seguir redirecciones.
    */
-  private async traer(origen: string, esperaMax: number): Promise<{ cuerpo: Buffer; tipo: string }> {
+  private async traer(origen: string, esperaMax: number): Promise<Buffer> {
     const deDropea = origen.startsWith('dropea/');
     if (deDropea && !(await this.limitador.esperarFicha(esperaMax))) {
       throw new ServiceUnavailableException('Imagen no disponible ahora mismo.');
@@ -108,26 +204,36 @@ export class ImagenesService {
     const res = await fetch(url, {
       headers: deDropea ? { Authorization: `Bearer ${this.token}`, Accept: 'image/*' } : { Accept: 'image/*' },
       redirect: deDropea ? 'follow' : 'error',
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(30_000),
     }).catch((e: Error) => {
       throw new ServiceUnavailableException(`El origen no responde: ${e.message}`);
     });
-    if (res.status === 404) throw new NotFoundException();
+    if (res.status === 404 || res.status === 410) throw new NotFoundException();
     if (!res.ok) throw new ServiceUnavailableException(`El origen respondió ${res.status}`);
     const tipo = (res.headers.get('content-type') ?? '').split(';')[0].trim();
     if (!TIPOS.test(tipo)) throw new NotFoundException('No es una imagen.');
+    if (Number(res.headers.get('content-length')) > MAX_BYTES) throw new NotFoundException('Imagen demasiado grande.');
     const cuerpo = Buffer.from(await res.arrayBuffer());
     if (cuerpo.length > MAX_BYTES) throw new NotFoundException('Imagen demasiado grande.');
-    return { cuerpo, tipo };
+    return cuerpo;
   }
 
-  private async guardarEnBucket(clave: string, img: { cuerpo: Buffer; tipo: string }) {
-    await this.almacen!.guardar(claveBucket(clave), img.cuerpo, img.tipo);
-    await this.prisma.imagen.upsert({
-      where: { clave },
-      update: { estado: 'copiada', tipo: img.tipo, bytes: img.cuerpo.length, error: null },
-      create: { clave, estado: 'copiada', tipo: img.tipo, bytes: img.cuerpo.length },
-    });
+  private async guardarEnBucket(clave: string, ambas: Record<Variante, Procesada>) {
+    for (const v of ['grande', 'mini'] as const) {
+      const k = claveVariante(clave, v);
+      await this.almacen!.guardar(k, ambas[v].cuerpo, ambas[v].tipo);
+      this.existen.set(k, Date.now() + EXISTE_MS);
+    }
+    const data = { estado: 'copiada', formato: FORMATO_ACTUAL, tipo: ambas.grande.tipo, bytes: ambas.grande.cuerpo.length, error: null };
+    await this.prisma.imagen.upsert({ where: { clave }, update: data, create: { clave, ...data } });
+  }
+
+  private async marcarRota(clave: string, motivo: string) {
+    const error = (motivo || 'Not Found').slice(0, 300);
+    await this.prisma.imagen
+      .upsert({ where: { clave }, update: { estado: 'rota', error }, create: { clave, estado: 'rota', error } })
+      .catch(() => undefined);
+    this.hayRotasNuevas = true;
   }
 
   private async firmada(clave: string): Promise<string> {
@@ -154,67 +260,193 @@ export class ImagenesService {
     }
   }
 
-  /** Cada minuto: copia al bucket las pendientes que quepan en el cupo. */
+  /** Cada minuto: copia al bucket las pendientes que quepan en el cupo y rehace las copias antiguas. */
   @Cron(process.env.IMAGENES_CRON || '30 * * * * *', { name: 'copiar-imagenes' })
-  async copiarPendientes(max = Number(process.env.IMAGENES_POR_MINUTO) || 30): Promise<{ copiadas: number; fallidas: number }> {
-    const r = { copiadas: 0, fallidas: 0 };
-    if (!this.almacen || !this.token || this.copiando) return r;
+  async copiarPendientes(max = Number(process.env.IMAGENES_POR_MINUTO) || 30): Promise<{ copiadas: number; fallidas: number; rotas: number; rehechas: number }> {
+    const r = { copiadas: 0, fallidas: 0, rotas: 0, rehechas: 0 };
+    if (!this.almacen || this.copiando) return r;
     this.copiando = true;
     try {
       await this.moverAntiguas();
-      const pendientes = await this.prisma.imagen.findMany({
-        where: { OR: [{ estado: 'pendiente' }, { estado: 'error', intentos: { lt: MAX_INTENTOS } }] },
-        orderBy: [{ prioridad: 'asc' }, { intentos: 'asc' }, { createdAt: 'asc' }],
-        take: max,
-      });
-      for (const p of pendientes) {
-        // Las visitas de la tienda van primero: si no hay cupo, se para
-        if (this.limitador.espera() > 0) break;
-        try {
-          if (!this.servible(p.clave)) throw new NotFoundException('Origen no válido.');
-          const img = await this.traerUnaVez(p.clave, 0);
-          await this.guardarEnBucket(p.clave, img);
-          r.copiadas++;
-        } catch (e) {
-          if (e instanceof ServiceUnavailableException && /no disponible ahora/.test(e.message)) break;
-          r.fallidas++;
-          await this.prisma.imagen.update({
-            where: { clave: p.clave },
-            data: { estado: 'error', intentos: { increment: 1 }, error: (e as Error).message.slice(0, 300) },
-          });
+      if (this.token) {
+        const pendientes = await this.prisma.imagen.findMany({
+          where: { OR: [{ estado: 'pendiente' }, { estado: 'error', intentos: { lt: MAX_INTENTOS } }] },
+          orderBy: [{ prioridad: 'asc' }, { intentos: 'asc' }, { createdAt: 'asc' }],
+          take: max,
+        });
+        for (const p of pendientes) {
+          // Las visitas de la tienda van primero: si no hay cupo, se para
+          if (this.limitador.espera() > 0) break;
+          try {
+            if (!this.servible(p.clave)) throw new NotFoundException('Origen no válido.');
+            const ambas = await this.traerUnaVez(p.clave, 0);
+            await this.guardarEnBucket(p.clave, ambas);
+            r.copiadas++;
+          } catch (e) {
+            if (e instanceof ServiceUnavailableException && /no disponible ahora/.test(e.message)) break;
+            if (e instanceof NotFoundException) {
+              // traerUnaVez ya la ha marcado como rota (o el origen no es válido)
+              await this.marcarRota(p.clave, e.message);
+              r.rotas++;
+              continue;
+            }
+            r.fallidas++;
+            await this.prisma.imagen.update({
+              where: { clave: p.clave },
+              data: { estado: 'error', intentos: { increment: 1 }, error: (e as Error).message.slice(0, 300) },
+            });
+          }
         }
       }
+      r.rehechas = await this.rehacerAntiguas();
+      if (this.hayRotasNuevas) await this.actualizarRotas();
     } finally {
       this.copiando = false;
     }
-    if (r.copiadas || r.fallidas) this.logger.log(`Imágenes: ${r.copiadas} copiadas, ${r.fallidas} fallidas`);
+    if (r.copiadas || r.fallidas || r.rotas || r.rehechas) {
+      this.logger.log(`Imágenes: ${r.copiadas} copiadas, ${r.rehechas} reducidas, ${r.rotas} rotas, ${r.fallidas} fallidas`);
+    }
     return r;
+  }
+
+  /**
+   * Las copiadas antes de sharp (formato 0) son el original tal cual y no
+   * tienen miniatura: se rehacen desde el propio bucket, sin cupo del proveedor.
+   */
+  private async rehacerAntiguas(max = Number(process.env.IMAGENES_REHACER_POR_MINUTO) || 40): Promise<number> {
+    const filas = await this.prisma.imagen.findMany({
+      where: { estado: 'copiada', formato: { lt: FORMATO_ACTUAL } },
+      orderBy: [{ prioridad: 'asc' }, { createdAt: 'asc' }],
+      take: max,
+    });
+    let n = 0;
+    for (const f of filas) {
+      try {
+        if (!(await this.existe(claveVariante(f.clave, 'grande')))) {
+          await this.prisma.imagen.update({ where: { clave: f.clave }, data: { estado: 'pendiente', prioridad: 0 } });
+          continue;
+        }
+        await this.reprocesar(f.clave);
+        n++;
+      } catch (e) {
+        if (e instanceof NotFoundException) {
+          // Lo del bucket no es una imagen: se vuelve a pedir al proveedor
+          await this.prisma.imagen.update({ where: { clave: f.clave }, data: { estado: 'pendiente', prioridad: 0 } });
+        } else {
+          this.logger.warn(`Rehacer ${claveBucket(f.clave)}: ${(e as Error).message}`);
+          break;
+        }
+      }
+    }
+    return n;
   }
 
   /**
    * Las copiadas antes de la regla de marca están en el bucket con la ruta de
    * Dropea como clave ('dropea/product/...'). Se pasan a la clave nueva (un
    * hash) dentro del propio bucket, sin gastar cupo de la API de Dropea.
+   * Solo cuentan como copiadas si el objeto está de verdad en su sitio nuevo.
    */
   private async moverAntiguas(max = 200) {
     const filas = await this.prisma.imagen.findMany({ where: { estado: 'mover' }, take: max });
     for (const f of filas) {
+      const destino = claveBucket(f.clave);
       const hecho = await this.almacen!
-        .mover(f.clave, claveBucket(f.clave))
-        .then(() => true)
+        .mover(f.clave, destino)
+        .then(() => this.almacen!.existe(destino))
         .catch(() => false);
       // Si no estaba en el bucket, se vuelve a copiar desde el proveedor
-      await this.prisma.imagen.update({ where: { clave: f.clave }, data: { estado: hecho ? 'copiada' : 'pendiente' } });
+      await this.prisma.imagen.update({
+        where: { clave: f.clave },
+        data: hecho ? { estado: 'copiada', formato: 0 } : { estado: 'pendiente', prioridad: 0 },
+      });
     }
+  }
+
+  /**
+   * Cada día: comprueba que todas las "copiadas" siguen en el bucket. Las que
+   * falten vuelven a 'pendiente' y la tarea de cada minuto las copia otra vez.
+   */
+  @Cron(process.env.IMAGENES_REVISAR_CRON || '0 10 4 * * *', { name: 'revisar-bucket' })
+  async revisarBucket(): Promise<{ revisadas: number; faltaban: number }> {
+    const r = { revisadas: 0, faltaban: 0 };
+    if (!this.almacen || this.revisando) return r;
+    this.revisando = true;
+    try {
+      let desde: string | undefined;
+      for (;;) {
+        const filas = await this.prisma.imagen.findMany({
+          where: { estado: 'copiada', ...(desde ? { clave: { gt: desde } } : {}) },
+          orderBy: { clave: 'asc' },
+          select: { clave: true, formato: true },
+          take: 400,
+        });
+        if (!filas.length) break;
+        desde = filas[filas.length - 1].clave;
+        // De 8 en 8 para no saturar el bucket
+        for (let i = 0; i < filas.length; i += 8) {
+          await Promise.all(
+            filas.slice(i, i + 8).map(async (f) => {
+              const claves = f.formato >= FORMATO_ACTUAL
+                ? [claveVariante(f.clave, 'grande'), claveVariante(f.clave, 'mini')]
+                : [claveVariante(f.clave, 'grande')];
+              // Sin caché: se mira el bucket de verdad
+              const todas = await Promise.all(claves.map((k) => this.almacen!.existe(k))).catch(() => null);
+              r.revisadas++;
+              if (todas && todas.every(Boolean)) return;
+              if (!todas) return; // el bucket no contesta: se deja para mañana
+              r.faltaban++;
+              claves.forEach((k) => this.existen.delete(k));
+              await this.prisma.imagen.update({ where: { clave: f.clave }, data: { estado: 'pendiente', prioridad: 0 } });
+            }),
+          );
+        }
+      }
+    } finally {
+      this.revisando = false;
+    }
+    this.logger.log(`Bucket revisado: ${r.revisadas} imágenes, ${r.faltaban} faltaban (se vuelven a copiar)`);
+    return r;
+  }
+
+  /**
+   * Pasa a cada producto qué imágenes están rotas (Producto.imagenesRotas) y
+   * si le queda alguna que se vea (conImagen). Cada 10 minutos si hay rotas
+   * nuevas, y siempre una vez a la hora.
+   */
+  @Cron(process.env.IMAGENES_ROTAS_CRON || '0 5 * * * *', { name: 'imagenes-rotas' })
+  async actualizarRotas(): Promise<{ productos: number; sinImagen: number }> {
+    this.hayRotasNuevas = false;
+    const rotas = new Set(
+      (await this.prisma.imagen.findMany({ where: { estado: 'rota' }, select: { clave: true } })).map((f) => f.clave),
+    );
+    const productos = await this.prisma.producto.findMany({ select: { id: true, imagenes: true, imagenesRotas: true, conImagen: true } });
+    let cambiados = 0;
+    let sinImagen = 0;
+    for (const p of productos) {
+      const { imagenesRotas, conImagen } = rotasDeProducto(p.imagenes, rotas);
+      if (!conImagen) sinImagen++;
+      if (conImagen === p.conImagen && imagenesRotas.join('\n') === p.imagenesRotas.join('\n')) continue;
+      await this.prisma.producto.update({ where: { id: p.id }, data: { imagenesRotas, conImagen } });
+      cambiados++;
+    }
+    if (cambiados) this.logger.log(`Imágenes rotas: ${cambiados} productos actualizados, ${sinImagen} sin ninguna foto`);
+    return { productos: cambiados, sinImagen };
   }
 
   /** Para el panel: cuántas hay en cada estado. */
   async estado() {
-    const filas = await this.prisma.imagen.groupBy({ by: ['estado'], _count: { _all: true } });
+    const [filas, sinImagen, antiguas] = await Promise.all([
+      this.prisma.imagen.groupBy({ by: ['estado'], _count: { _all: true } }),
+      this.prisma.producto.count({ where: { conImagen: false, activo: true, retirado: false } }),
+      this.prisma.imagen.count({ where: { estado: 'copiada', formato: { lt: FORMATO_ACTUAL } } }),
+    ]);
     return {
       bucket: this.conBucket,
       cupoPorMinuto: Number(process.env.IMAGENES_POR_MINUTO) || 30,
       ...Object.fromEntries(filas.map((f) => [f.estado, f._count._all])),
+      sinMiniatura: antiguas,
+      productosSinImagen: sinImagen,
     };
   }
 }

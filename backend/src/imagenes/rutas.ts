@@ -62,17 +62,18 @@ export function claveBucket(origen: string): string {
 }
 
 /**
- * La URL que ve el cliente: /api/img/<token>. Ni el proveedor ni su ruta
- * aparecen (regla de marca). null si la imagen no es servible.
+ * La URL que ve el cliente: /api/img/<token> (grande, para la ficha) o
+ * /api/img/<token>?v=m (miniatura de 600 px, para tarjetas y carrito). Ni el
+ * proveedor ni su ruta aparecen (regla de marca). null si no es servible.
  */
-export function imagenParaCliente(guardada: string | null | undefined): string | null {
+export function imagenParaCliente(guardada: string | null | undefined, mini = false): string | null {
   if (!guardada) return null;
   const origen = origenDeGuardada(guardada);
-  return origen ? `/api/img/${cerrar(origen)}` : null;
+  return origen ? `/api/img/${cerrar(origen)}${mini ? '?v=m' : ''}` : null;
 }
 
-export function imagenesParaCliente(guardadas: string[]): string[] {
-  return guardadas.map(imagenParaCliente).filter((u): u is string => !!u);
+export function imagenesParaCliente(guardadas: string[], mini = false): string[] {
+  return guardadas.map((g) => imagenParaCliente(g, mini)).filter((u): u is string => !!u);
 }
 
 /**

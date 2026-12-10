@@ -1,7 +1,9 @@
 // Galería de la ficha: imágenes deslizables (una por pantalla) con
 // miniaturas debajo. Con una sola imagen, o ninguna, es el Arte de siempre.
+// Las imágenes que no cargan se quitan de la galería (y de las miniaturas):
+// nunca se ve un hueco roto.
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, View } from 'react-native';
 import { urlImagen } from '../lib/api';
 import { colors, radius } from '../theme/tokens';
@@ -15,16 +17,25 @@ interface Props {
   nombre: string;
 }
 
-export function Galeria({ imagenes, color, categoriaId, descuentoPct, nombre }: Props) {
+export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nombre }: Props) {
   const [ancho, setAncho] = useState(0);
   const [actual, setActual] = useState(0);
+  const [rotas, setRotas] = useState<Set<string>>(new Set());
   const lista = useRef<FlatList<string>>(null);
+  const imagenes = useMemo(() => todas.filter((u) => !rotas.has(u)), [todas, rotas]);
+  const quitar = useCallback((u: string) => setRotas((r) => (r.has(u) ? r : new Set(r).add(u))), []);
 
   // Al cambiar de variante, vuelta a la primera
   useEffect(() => {
     setActual(0);
+    setRotas(new Set());
     lista.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [imagenes.join('|')]);
+  }, [todas.join('|')]);
+
+  // Si se quita una, que la posición no se salga de la lista
+  useEffect(() => {
+    if (actual > imagenes.length - 1) setActual(Math.max(0, imagenes.length - 1));
+  }, [imagenes.length, actual]);
 
   if (imagenes.length <= 1) {
     return <Arte imagen={imagenes[0] ?? null} color={color} categoriaId={categoriaId} descuentoPct={descuentoPct} nombre={nombre} radio={radius.lg} />;
@@ -59,7 +70,7 @@ export function Galeria({ imagenes, color, categoriaId, descuentoPct, nombre }: 
             getItemLayout={(_, i) => ({ length: ancho, offset: ancho * i, index: i })}
             renderItem={({ item, index }) => (
               <View style={{ width: ancho, height: ancho }}>
-                <Arte imagen={item} color={color} categoriaId={categoriaId} nombre={`${nombre}, imagen ${index + 1} de ${imagenes.length}`} descuentoPct={index === 0 ? descuentoPct : undefined} estilo={{ width: ancho }} />
+                <Arte imagen={item} onSinImagen={() => quitar(item)} color={color} categoriaId={categoriaId} nombre={`${nombre}, imagen ${index + 1} de ${imagenes.length}`} descuentoPct={index === 0 ? descuentoPct : undefined} estilo={{ width: ancho }} />
               </View>
             )}
           />
@@ -98,7 +109,7 @@ export function Galeria({ imagenes, color, categoriaId, descuentoPct, nombre }: 
               backgroundColor: colors.blanco,
             }}
           >
-            <Image source={{ uri: urlImagen(item) }} style={{ flex: 1 }} resizeMode="contain" />
+            <Image source={{ uri: urlImagen(miniatura(item)) }} onError={() => quitar(item)} style={{ flex: 1 }} resizeMode="contain" />
           </Pressable>
         )}
       />
@@ -132,4 +143,9 @@ function Flecha({ lado, visible, onPress }: { lado: 'izq' | 'der'; visible: bool
       <Icono size={22} color={colors.tinta} />
     </Pressable>
   );
+}
+
+/** Las miniaturas de abajo piden la versión pequeña (600 px), no la grande. */
+function miniatura(u: string): string {
+  return u.startsWith('/api/img/') && !u.includes('?') ? `${u}?v=m` : u;
 }

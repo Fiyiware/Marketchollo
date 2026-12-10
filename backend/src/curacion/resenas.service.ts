@@ -3,6 +3,7 @@
 // ven hasta que el admin las aprueba. La nota media y el número de opiniones
 // de la ficha salen de las aprobadas.
 import { imagenParaCliente } from '../imagenes/rutas';
+import { imagenPrincipal } from '../imagenes/elegir';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { claveGrupo } from './mas-vendidos';
@@ -114,7 +115,7 @@ export class ResenasService {
         take: porPagina,
         include: {
           usuario: { select: { nombre: true, email: true } },
-          producto: { select: { id: true, nombre: true, opcion: true, imagenes: true } },
+          producto: { select: { id: true, nombre: true, opcion: true, imagenes: true, imagenesRotas: true } },
         },
       }),
     ]);
@@ -129,7 +130,7 @@ export class ResenasService {
         motivoRechazo: r.motivoRechazo,
         fecha: r.createdAt,
         cliente: { nombre: r.usuario.nombre, email: r.usuario.email },
-        producto: { id: r.producto.id, nombre: r.producto.nombre, opcion: r.producto.opcion, imagen: imagenParaCliente(r.producto.imagenes[0]) },
+        producto: { id: r.producto.id, nombre: r.producto.nombre, opcion: r.producto.opcion, imagen: imagenParaCliente(imagenPrincipal(r.producto), true) },
       })),
     };
   }
