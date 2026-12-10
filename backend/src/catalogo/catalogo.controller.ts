@@ -1,7 +1,7 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { CatalogoService, Orden } from './catalogo.service';
 
-const ORDENES: Orden[] = ['relevancia', 'precio_asc', 'precio_desc', 'descuento', 'valoracion'];
+const ORDENES: Orden[] = ['relevancia', 'precio_asc', 'precio_desc', 'descuento', 'valoracion', 'ventas'];
 
 // Todo público: se puede mirar la tienda sin cuenta.
 @Controller()

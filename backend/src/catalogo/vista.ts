@@ -13,6 +13,8 @@ export interface ProductoPublico {
   descuentoPct: number;
   valoracion: number | null;
   opiniones: number;
+  // Distintivo "Más vendido" (de los primeros de su categoría en 30 días)
+  masVendido: boolean;
   disponible: boolean;
   plazo: { min: number; max: number };
 }
@@ -39,7 +41,8 @@ export function productoPublico(p: Producto & { categoria: Categoria }): Product
     descuentoPct: antes ? p.descuentoPct : 0,
     valoracion: p.valoracion,
     opiniones: p.opiniones,
-    disponible: p.activo && p.stock > 0,
+    masVendido: p.masVendido,
+    disponible: p.activo && p.publicable && !p.retirado && p.stock > 0,
     plazo: { min: p.plazoMinDias, max: p.plazoMaxDias },
   };
 }

@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import type { Producto } from '../lib/api';
 import { colors, font, radius } from '../theme/tokens';
 import { Arte } from './arte';
-import { Estrellas, Precio } from './primitivos';
+import { Estrellas, MasVendido, Precio } from './primitivos';
 
 export function TarjetaProducto({ p, ancho }: { p: Producto; ancho?: number }) {
   return (
@@ -23,6 +23,7 @@ export function TarjetaProducto({ p, ancho }: { p: Producto; ancho?: number }) {
       >
         <Arte imagen={p.imagen} color={p.categoria.color} categoriaId={p.categoria.id} descuentoPct={p.descuentoPct} nombre={p.nombre} />
         <View style={{ padding: 12, gap: 6 }}>
+          {p.masVendido ? <MasVendido pequeno /> : null}
           <Text numberOfLines={2} style={{ fontFamily: font.medio, fontSize: 15, lineHeight: 20, color: colors.tinta, minHeight: 40 }}>
             {p.nombre}
           </Text>

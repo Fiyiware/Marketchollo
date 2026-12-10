@@ -49,7 +49,8 @@ export class CarritoService {
           costeCent: p.costeCent,
           pesoGramos: p.pesoGramos,
           stock: p.stock,
-          activo: p.activo,
+          // Lo que no pasa el filtro de rentabilidad no se vende, aunque siga en un carrito viejo
+          activo: p.activo && p.publicable && !p.retirado,
           plazoMinDias: p.plazoMinDias,
           plazoMaxDias: p.plazoMaxDias,
         },

@@ -25,7 +25,7 @@ export class AdminController {
 
   @Get('resumen')
   async resumen() {
-    const [ajustes, porEstado, errores, proveedores, pagados] = await Promise.all([
+    const [ajustes, porEstado, errores, proveedores, pagados, noPublicables, resenasPendientes] = await Promise.all([
       this.ajustes.leer(),
       this.prisma.pedido.groupBy({ by: ['estado'], _count: { _all: true }, _sum: { totalCent: true } }),
       this.prisma.subPedido.count({ where: { estado: 'error' } }),
@@ -36,6 +36,8 @@ export class AdminController {
         where: { estado: { notIn: ['pendiente_pago', 'cancelado'] } },
         include: { subpedidos: true },
       }),
+      this.prisma.producto.count({ where: { activo: true, publicable: false } }),
+      this.prisma.resena.count({ where: { estado: 'pendiente' } }),
     ]);
     const beneficio = pagados.reduce(
       (t, p) => t + beneficioPedido(p.totalCent, p.subpedidos, ajustes.ivaDeducible).beneficioCent,
@@ -46,6 +48,9 @@ export class AdminController {
       ventasCent: pagados.reduce((t, p) => t + p.totalCent, 0),
       beneficioEstimadoCent: beneficio,
       subpedidosConError: errores,
+      // Productos que el proveedor tiene pero no pasan el filtro de rentabilidad
+      productosNoPublicables: noPublicables,
+      resenasPendientes,
       proveedores: proveedores.map((p) => ({
         id: p.id,
         activo: p.activo,

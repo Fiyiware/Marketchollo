@@ -13,6 +13,7 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AjustesService } from '../common/ajustes.service';
 import { margenAplicable, precioDeProducto } from '../catalogo/precios';
+import { evaluarRentabilidad, ReglasRentabilidad } from '../curacion/rentabilidad';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdaptadorProveedor, IdProveedor } from '../proveedores/adaptador';
 import { CATEGORIAS } from '../proveedores/categorias';
@@ -25,6 +26,8 @@ export interface ResumenSincronizacion {
   creados: number;
   actualizados: number;
   desactivados: number;
+  /** Vistos que no pasan el filtro de rentabilidad (se guardan, no se publican). */
+  noRentables: number;
   error?: string;
   /** Forma de la respuesta del proveedor si no llegó nada válido. */
   diagnostico?: string;
@@ -95,6 +98,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
       creados: 0,
       actualizados: 0,
       desactivados: 0,
+      noRentables: 0,
     };
     if (this.enCurso.has(id)) {
       return { ...resumen, error: 'Ya hay una sincronización en curso de este proveedor.' };
@@ -128,6 +132,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
           creados: resumen.creados,
           actualizados: resumen.actualizados,
           desactivados: resumen.desactivados,
+          noRentables: resumen.noRentables,
           error: resumen.error ?? null,
           fin: new Date(),
         },
@@ -135,13 +140,15 @@ export class SincronizacionService implements OnApplicationBootstrap {
     }
     this.logger.log(
       `Sincronizado ${id} (${resumen.modo}): ${resumen.vistos} vistos, ${resumen.creados} nuevos, ` +
-        `${resumen.actualizados} actualizados, ${resumen.desactivados} desactivados`,
+        `${resumen.actualizados} actualizados, ${resumen.desactivados} desactivados, ` +
+        `${resumen.noRentables} sin publicar por rentabilidad`,
     );
     return resumen;
   }
 
   private async recorrer(a: AdaptadorProveedor, margenProveedor: number | null, r: ResumenSincronizacion) {
     const ajustes = await this.ajustes.leer();
+    const reglas = reglasRentabilidad(ajustes);
     const gruposVistos = new Set<string>();
     const ahora = new Date();
 
@@ -150,7 +157,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
         r.vistos++;
         const existente = await this.prisma.producto.findUnique({
           where: { proveedorId_refProveedor: { proveedorId: a.id, refProveedor: p.refProveedor } },
-          select: { id: true, margenPct: true },
+          select: { id: true, margenPct: true, publicarSiempre: true },
         });
         const regla = {
           margenPct: margenAplicable(ajustes.margenPct, margenProveedor, existente?.margenPct),
@@ -158,6 +165,11 @@ export class SincronizacionService implements OnApplicationBootstrap {
           terminacionCent: ajustes.terminacionCent,
         };
         const { pvpCent, descuentoPct } = precioDeProducto(p.costeCent, p.pvrCent, regla);
+        const rentable = evaluarRentabilidad(
+          { pvpCent, costeCent: p.costeCent, publicarSiempre: existente?.publicarSiempre },
+          reglas,
+        );
+        if (!rentable.publicable) r.noRentables++;
         const principal = p.grupo ? !gruposVistos.has(p.grupo) : true;
         if (p.grupo) gruposVistos.add(p.grupo);
 
@@ -180,16 +192,24 @@ export class SincronizacionService implements OnApplicationBootstrap {
           plazoMinDias: p.plazoMinDias ?? 1,
           plazoMaxDias: p.plazoMaxDias ?? 3,
           activo: true,
+          publicable: rentable.publicable,
+          motivoNoPublicable: rentable.motivo,
           vistoEn: ahora,
-          ...(p.valoracion !== undefined ? { valoracion: p.valoracion } : {}),
-          ...(p.opiniones !== undefined ? { opiniones: p.opiniones } : {}),
         };
         if (existente) {
+          // La nota y las opiniones ya no se pisan: salen de nuestras reseñas
+          // (curacion/resenas.service.ts).
           await this.prisma.producto.update({ where: { id: existente.id }, data: datos });
           r.actualizados++;
         } else {
           await this.prisma.producto.create({
-            data: { ...datos, proveedorId: a.id, refProveedor: p.refProveedor },
+            data: {
+              ...datos,
+              proveedorId: a.id,
+              refProveedor: p.refProveedor,
+              ...(p.valoracion !== undefined ? { valoracion: p.valoracion } : {}),
+              ...(p.opiniones !== undefined ? { opiniones: p.opiniones } : {}),
+            },
           });
           r.creados++;
         }
@@ -199,15 +219,17 @@ export class SincronizacionService implements OnApplicationBootstrap {
 
   /**
    * Vuelve a poner precio a todo con los ajustes actuales, sin llamar a los
-   * proveedores. Se usa al cambiar el margen desde el panel.
+   * proveedores, y vuelve a pasar el filtro de rentabilidad. Se usa al cambiar
+   * el margen o los umbrales desde el panel.
    */
   async recalcularPrecios(): Promise<number> {
     const ajustes = await this.ajustes.leer();
+    const reglas = reglasRentabilidad(ajustes);
     const proveedores = new Map(
       (await this.prisma.proveedor.findMany()).map((p) => [p.id, p.margenPct]),
     );
     const productos = await this.prisma.producto.findMany({
-      select: { id: true, costeCent: true, pvrCent: true, margenPct: true, proveedorId: true },
+      select: { id: true, costeCent: true, pvrCent: true, margenPct: true, proveedorId: true, publicarSiempre: true },
     });
     for (const p of productos) {
       const precio = precioDeProducto(p.costeCent, p.pvrCent, {
@@ -215,8 +237,31 @@ export class SincronizacionService implements OnApplicationBootstrap {
         margenMinCent: ajustes.margenMinCent,
         terminacionCent: ajustes.terminacionCent,
       });
-      await this.prisma.producto.update({ where: { id: p.id }, data: precio });
+      const rentable = evaluarRentabilidad(
+        { pvpCent: precio.pvpCent, costeCent: p.costeCent, publicarSiempre: p.publicarSiempre },
+        reglas,
+      );
+      await this.prisma.producto.update({
+        where: { id: p.id },
+        data: { ...precio, publicable: rentable.publicable, motivoNoPublicable: rentable.motivo },
+      });
     }
     return productos.length;
   }
+}
+
+export function reglasRentabilidad(a: {
+  filtroRentabilidad: boolean;
+  pvpMinimoCent: number;
+  beneficioMinimoCent: number;
+  margenNetoMinimoPct: number;
+  ivaDeducible: boolean;
+}): ReglasRentabilidad {
+  return {
+    filtroRentabilidad: a.filtroRentabilidad,
+    pvpMinimoCent: a.pvpMinimoCent,
+    beneficioMinimoCent: a.beneficioMinimoCent,
+    margenNetoMinimoPct: a.margenNetoMinimoPct,
+    ivaDeducible: a.ivaDeducible,
+  };
 }

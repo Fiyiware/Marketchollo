@@ -24,7 +24,7 @@ export class ApiError extends Error {
   }
 }
 
-async function pedir<T>(ruta: string, opciones: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
+async function pedir<T>(ruta: string, opciones: { method?: string; body?: unknown; token?: string; admin?: string } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${baseUrl()}${ruta}`, {
@@ -32,6 +32,7 @@ async function pedir<T>(ruta: string, opciones: { method?: string; body?: unknow
       headers: {
         'Content-Type': 'application/json',
         ...(opciones.token ? { Authorization: `Bearer ${opciones.token}` } : {}),
+        ...(opciones.admin ? { 'x-admin-token': opciones.admin } : {}),
       },
       body: opciones.body !== undefined ? JSON.stringify(opciones.body) : undefined,
     });
@@ -72,6 +73,7 @@ export interface Producto {
   descuentoPct: number;
   valoracion: number | null;
   opiniones: number;
+  masVendido: boolean;
   disponible: boolean;
   plazo: { min: number; max: number };
 }
@@ -96,7 +98,7 @@ export interface Tienda {
   envios: EnvioProveedor[];
 }
 
-export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion';
+export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion' | 'ventas';
 
 export interface LineaCarrito {
   productoId: string;
@@ -168,6 +170,97 @@ export interface Pedido {
   }[];
 }
 
+export interface Resenas {
+  media: number | null;
+  total: number;
+  reparto: number[]; // [1★, 2★, 3★, 4★, 5★]
+  pagina: number;
+  resenas: { id: string; estrellas: number; comentario: string; autor: string; opcion: string | null; fecha: string; compraVerificada: boolean }[];
+}
+
+export interface MiResena {
+  puede: boolean;
+  motivo: string | null;
+  resena: { estrellas: number; comentario: string; estado: 'pendiente' | 'aprobada' | 'rechazada'; motivoRechazo: string | null } | null;
+}
+
+// ---------- Admin (panel de curación) ----------
+
+export interface FilaRendimiento {
+  id: string;
+  nombre: string;
+  proveedorId: string;
+  categoriaId: string;
+  imagen: string | null;
+  pvpCent: number;
+  costeCent: number;
+  beneficioUnidadCent: number;
+  publicable: boolean;
+  motivoNoPublicable: string | null;
+  publicarSiempre: boolean;
+  retirado: boolean;
+  masVendido: boolean;
+  ventas30d: number;
+  ventas90d: number;
+  ventasTotales: number;
+  notaMedia: number | null;
+  resenas: number;
+  resenasPendientes: number;
+  incidencias90d: number;
+  devoluciones90d: number;
+  ultimaVentaEn: string | null;
+  diasSinVender: number;
+  revisar: boolean;
+  motivos: string[];
+  revisionPospuestaHasta: string | null;
+}
+
+export type OrdenRendimiento = 'revisar' | 'ventas' | 'nota' | 'incidencias' | 'sin_vender';
+
+export interface ResenaAdmin {
+  id: string;
+  estrellas: number;
+  comentario: string;
+  estado: string;
+  motivoRechazo: string | null;
+  fecha: string;
+  cliente: { nombre: string; email: string };
+  producto: { id: string; nombre: string; opcion: string | null; imagen: string | null };
+}
+
+export interface Umbrales {
+  filtroRentabilidad: boolean;
+  pvpMinimoCent: number;
+  beneficioMinimoCent: number;
+  margenNetoMinimoPct: number;
+  masVendidoMinUnidades: number;
+  masVendidoTopCategoria: number;
+  revisarNotaMax: number;
+  revisarNotaMinResenas: number;
+  revisarIncidenciasMin: number;
+  revisarIncidenciasPct: number;
+  revisarDiasSinVenta: number;
+}
+
+export const admin = {
+  rendimiento: (t: string, f: { revisar?: boolean; orden?: OrdenRendimiento; q?: string; pagina?: number }) => {
+    const p = new URLSearchParams();
+    if (f.revisar) p.set('revisar', '1');
+    if (f.orden) p.set('orden', f.orden);
+    if (f.q) p.set('q', f.q);
+    if (f.pagina) p.set('pagina', String(f.pagina));
+    return pedir<{ total: number; paraRevisar: number; pagina: number; productos: FilaRendimiento[] }>(`/admin/rendimiento?${p}`, { admin: t });
+  },
+  decidir: (t: string, id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) =>
+    pedir<{ ok: true }>(`/admin/productos/${id}/decision`, { method: 'PUT', admin: t, body: d }),
+  resenas: (t: string, estado: string) => pedir<{ total: number; resenas: ResenaAdmin[] }>(`/admin/resenas?estado=${estado}`, { admin: t }),
+  moderar: (t: string, id: string, estado: 'aprobada' | 'rechazada', motivo?: string) =>
+    pedir(`/admin/resenas/${id}`, { method: 'PUT', admin: t, body: { estado, motivo } }),
+  umbrales: (t: string) => pedir<{ umbrales: Umbrales; fijadosPorVariable: string[]; variables: Record<string, string> }>('/admin/curacion', { admin: t }),
+  guardarUmbrales: (t: string, u: Partial<Umbrales>) =>
+    pedir<{ umbrales: Umbrales; fijadosPorVariable: string[]; recalculados: number }>('/admin/curacion', { method: 'PUT', admin: t, body: u }),
+};
+
 // ---------- Llamadas ----------
 
 export const api = {
@@ -184,6 +277,10 @@ export const api = {
     return pedir<{ productos: Producto[]; total: number; pagina: number }>(`/productos?${p}`);
   },
   ficha: (id: string) => pedir<Ficha>(`/productos/${id}`),
+  resenas: (id: string, pagina = 1) => pedir<Resenas>(`/productos/${id}/resenas?pagina=${pagina}`),
+  miResena: (token: string, id: string) => pedir<MiResena>(`/productos/${id}/resenas/mia`, { token }),
+  escribirResena: (token: string, id: string, d: { estrellas: number; comentario: string }) =>
+    pedir<{ id: string; estado: string }>(`/productos/${id}/resenas`, { method: 'POST', token, body: d }),
   carrito: (lineas: LineaCarrito[]) => pedir<ResumenCarrito>('/carrito/resumen', { method: 'POST', body: { lineas } }),
 
   registro: (d: { email: string; password: string; nombre: string }) =>
