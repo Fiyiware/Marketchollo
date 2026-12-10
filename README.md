@@ -49,7 +49,7 @@ vacía se carga el catálogo de prueba (29 productos en 8 categorías), los
 pedidos a proveedores se simulan y el pago con Stripe también (el pedido pasa a
 pagado al momento). Los correos se escriben en el log.
 
-Para ver qué modo tiene cada cosa: `GET /api/version`.
+Para ver qué modo tiene cada cosa (proveedores y pagos): `GET /api/admin/estado` con el token de admin. `GET /api/version` es público y solo dice la app y la versión (lo usa el healthcheck).
 
 ## Tests
 
