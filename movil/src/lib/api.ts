@@ -15,6 +15,16 @@ function baseUrl(): string {
   return host ? `http://${host}:3000/api` : 'http://localhost:3000/api';
 }
 
+/**
+ * Las imágenes que servimos nosotros llegan como '/api/imagenes/...'. En la
+ * web es el mismo dominio; en la app hay que ponerle delante el servidor.
+ */
+export function urlImagen(u: string): string {
+  if (!u.startsWith('/api/')) return u;
+  const base = baseUrl();
+  return base.startsWith('http') ? base.replace(/\/api\/?$/, '') + u : u;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,

@@ -32,6 +32,7 @@ import { traducirCategoria } from '../categorias';
 import { catalogoEjemplo } from '../ejemplo/catalogo-ejemplo';
 import { crearPedidoSimulado, estadoSimulado } from '../ejemplo/pedidos-ejemplo';
 import { costeEnvioDropea, pesoTotal } from '../envios';
+import { imagenesParaTienda } from '../../imagenes/rutas';
 import { ErrorProveedor, esperar, peticionJson } from '../http';
 
 const POR_PAGINA = 100;
@@ -295,10 +296,9 @@ export class DropeaAdapter implements AdaptadorProveedor {
           categoriaId: traducirCategoria(categoria, nombre),
           nombre,
           descripcion: texto(campo(pr, 'description', 'body_html'), 'es', 'text', 'html') ?? '',
-          // Las imágenes de Dropea piden el token: hay que copiarlas a nuestro
-          // almacén (pendiente, ver pendiente-produccion.md). De momento solo
-          // usamos las URL públicas.
-          imagenes: [...new Set([...imagenesVariante, ...imagenes])].filter((u) => !u.includes('/api/media/')),
+          // Las imágenes de Dropea piden el token: se guardan como URL nuestra
+          // (/api/imagenes/dropea/...) y las sirve imagenes/imagenes.service.ts.
+          imagenes: imagenesParaTienda([...imagenesVariante, ...imagenes]),
           ean: texto(campo(v, 'ean', 'barcode')),
           costeCent: Math.round(coste * ajusteIva),
           pvrCent: aCentimos(campo(v, 'recommended_sale_price', 'recommended_price', 'pvr', 'retail_price')),
