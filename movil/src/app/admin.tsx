@@ -16,7 +16,7 @@ import { Pantalla } from '../ui/pantalla';
 import { Aviso, Boton, Cargando, Chip, Envoltorio, Estrellas, MasVendido, Texto, Titulo } from '../ui/primitivos';
 
 const CLAVE = 'mc-admin-token';
-type Seccion = 'rendimiento' | 'resenas' | 'umbrales';
+type Seccion = 'rendimiento' | 'resenas' | 'umbrales' | 'pagos';
 
 export default function PantallaAdmin() {
   const [token, setToken] = useState<string | null>(null);
@@ -64,6 +64,9 @@ export default function PantallaAdmin() {
               <Chip activo={seccion === 'umbrales'} onPress={() => setSeccion('umbrales')}>
                 Umbrales
               </Chip>
+              <Chip activo={seccion === 'pagos'} onPress={() => setSeccion('pagos')}>
+                Pagos
+              </Chip>
               <Pressable onPress={salir} accessibilityRole="button" style={{ marginLeft: 'auto', padding: 8 }}>
                 <Text style={{ color: colors.apagado, textDecorationLine: 'underline' }}>Salir</Text>
               </Pressable>
@@ -71,6 +74,16 @@ export default function PantallaAdmin() {
             {seccion === 'rendimiento' ? <Rendimiento token={token} alFallar={salir} /> : null}
             {seccion === 'resenas' ? <ModerarResenas token={token} alFallar={salir} /> : null}
             {seccion === 'umbrales' ? <EditarUmbrales token={token} alFallar={salir} /> : null}
+            {seccion === 'pagos' ? (
+              <EditarUmbrales
+                token={token}
+                alFallar={salir}
+                campos={CAMPOS_PAGOS}
+                interruptor={{ clave: 'contraReembolso', si: 'Pago al recibir activado', no: 'Desactivado' }}
+                nota="Contra reembolso («Paga al recibir»): el cliente paga al repartidor. El recargo se suma al pedido como línea aparte «Pago al recibir». Solo se ofrece para productos que lo admiten y hasta el importe máximo."
+                boton="Guardar pagos"
+              />
+            ) : null}
           </>
         )}
       </Envoltorio>
@@ -372,7 +385,14 @@ function ModerarResenas({ token, alFallar }: { token: string; alFallar: () => vo
 // ---------- Umbrales ----------
 
 // Cómo se edita cada umbral: en euros, en % o tal cual.
-const CAMPOS: { clave: keyof Umbrales; etiqueta: string; tipo: 'euros' | 'pct' | 'numero' | 'decimal' }[] = [
+type CampoUmbral = { clave: keyof Umbrales; etiqueta: string; tipo: 'euros' | 'pct' | 'numero' | 'decimal' };
+
+const CAMPOS_PAGOS: CampoUmbral[] = [
+  { clave: 'recargoReembolsoCent', etiqueta: 'Recargo por pagar al recibir (€, 0 = sin recargo)', tipo: 'euros' },
+  { clave: 'reembolsoMaxCent', etiqueta: 'Pedido máximo para pagar al recibir (€)', tipo: 'euros' },
+];
+
+const CAMPOS: CampoUmbral[] = [
   { clave: 'pvpMinimoCent', etiqueta: 'Precio de venta mínimo (€, IVA incl.)', tipo: 'euros' },
   { clave: 'beneficioMinimoCent', etiqueta: 'Beneficio neto mínimo por unidad (€)', tipo: 'euros' },
   { clave: 'margenNetoMinimoPct', etiqueta: 'Margen neto mínimo (% del precio)', tipo: 'pct' },
@@ -400,7 +420,24 @@ function deTexto(t: string, tipo: string): number | null {
   return n;
 }
 
-function EditarUmbrales({ token, alFallar }: { token: string; alFallar: () => void }) {
+const NOTA_UMBRALES =
+  'El beneficio neto es el precio menos el coste con el IVA del proveedor (no deducible mientras no seas autónomo) y la comisión de Stripe. El envío no cuenta: lo paga el cliente. Al cambiar el filtro se recalcula todo el catálogo.';
+
+function EditarUmbrales({
+  token,
+  alFallar,
+  campos: CAMPOS_EDITABLES = CAMPOS,
+  interruptor = { clave: 'filtroRentabilidad', si: 'Filtro de rentabilidad activado', no: 'Desactivado' },
+  nota = NOTA_UMBRALES,
+  boton = 'Guardar umbrales',
+}: {
+  token: string;
+  alFallar: () => void;
+  campos?: CampoUmbral[];
+  interruptor?: { clave: 'filtroRentabilidad' | 'contraReembolso'; si: string; no: string };
+  nota?: string;
+  boton?: string;
+}) {
   const [u, setU] = useState<Umbrales | null>(null);
   const [fijados, setFijados] = useState<string[]>([]);
   const [variables, setVariables] = useState<Record<string, string>>({});
@@ -413,9 +450,9 @@ function EditarUmbrales({ token, alFallar }: { token: string; alFallar: () => vo
   const poner = useCallback((x: Umbrales, f: string[]) => {
     setU(x);
     setFijados(f);
-    setFiltro(x.filtroRentabilidad);
-    setTextos(Object.fromEntries(CAMPOS.map((c) => [c.clave, aTexto(x[c.clave] as number, c.tipo)])));
-  }, []);
+    setFiltro(x[interruptor.clave]);
+    setTextos(Object.fromEntries(CAMPOS_EDITABLES.map((c) => [c.clave, aTexto(x[c.clave] as number, c.tipo)])));
+  }, [CAMPOS_EDITABLES, interruptor.clave]);
 
   useEffect(() => {
     admin.umbrales(token).then((r) => {
@@ -429,13 +466,13 @@ function EditarUmbrales({ token, alFallar }: { token: string; alFallar: () => vo
     setError(null);
     setHecho(null);
     const cambios: Partial<Umbrales> = {};
-    for (const c of CAMPOS) {
+    for (const c of CAMPOS_EDITABLES) {
       if (fijados.includes(c.clave)) continue;
       const v = deTexto(textos[c.clave] ?? '', c.tipo);
       if (v === null) return setError(`Revisa «${c.etiqueta}».`);
       if (v !== u[c.clave]) (cambios as Record<string, number>)[c.clave] = v;
     }
-    if (!fijados.includes('filtroRentabilidad') && filtro !== u.filtroRentabilidad) cambios.filtroRentabilidad = filtro;
+    if (!fijados.includes(interruptor.clave) && filtro !== u[interruptor.clave]) cambios[interruptor.clave] = filtro;
     if (!Object.keys(cambios).length) return setHecho('No hay cambios.');
     setGuardando(true);
     try {
@@ -453,19 +490,19 @@ function EditarUmbrales({ token, alFallar }: { token: string; alFallar: () => vo
 
   return (
     <View style={{ gap: 14, maxWidth: 620 }}>
-      <Texto apagado>
-        El beneficio neto es el precio menos el coste con el IVA del proveedor (no deducible mientras no seas autónomo) y la comisión
-        de Stripe. El envío no cuenta: lo paga el cliente. Al cambiar el filtro se recalcula todo el catálogo.
-      </Texto>
+      <Texto apagado>{nota}</Texto>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Chip activo={filtro} onPress={() => !fijados.includes('filtroRentabilidad') && setFiltro(true)}>
-          Filtro de rentabilidad activado
+        <Chip activo={filtro} onPress={() => !fijados.includes(interruptor.clave) && setFiltro(true)}>
+          {interruptor.si}
         </Chip>
-        <Chip activo={!filtro} onPress={() => !fijados.includes('filtroRentabilidad') && setFiltro(false)}>
-          Desactivado
+        <Chip activo={!filtro} onPress={() => !fijados.includes(interruptor.clave) && setFiltro(false)}>
+          {interruptor.no}
         </Chip>
       </View>
-      {CAMPOS.map((c) => (
+      {fijados.includes(interruptor.clave) ? (
+        <Text style={{ fontSize: 12, color: colors.apagado }}>Fijado con la variable {variables[interruptor.clave]} en Railway.</Text>
+      ) : null}
+      {CAMPOS_EDITABLES.map((c) => (
         <View key={c.clave} style={{ gap: 2 }}>
           <Campo
             etiqueta={c.etiqueta}
@@ -482,7 +519,7 @@ function EditarUmbrales({ token, alFallar }: { token: string; alFallar: () => vo
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
       {hecho ? <Aviso>{hecho}</Aviso> : null}
       <Boton onPress={guardarTodo} cargando={guardando} estilo={{ alignSelf: 'flex-start' }}>
-        Guardar umbrales
+        {boton}
       </Boton>
     </View>
   );

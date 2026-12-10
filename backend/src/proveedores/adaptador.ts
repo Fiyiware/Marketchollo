@@ -63,6 +63,11 @@ export interface BorradorPedidoProveedor {
   claveIdempotencia: string;
   direccion: DireccionEnvio;
   lineas: LineaEnvio[];
+  /**
+   * Contra reembolso: lo que el repartidor cobra al cliente por este paquete
+   * (productos + su parte del envío y del recargo). null/undefined = prepagado.
+   */
+  cobroReembolsoCent?: number | null;
 }
 
 export interface ResultadoPedidoProveedor {

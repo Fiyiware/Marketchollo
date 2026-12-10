@@ -141,3 +141,54 @@ describe('DropeaAdapter', () => {
     expect(adaptador.costeEnvio([{ refProveedor: 'x', cantidad: 1, precioUnidadCent: 890, pesoGramos: 600 }])).toBe(486);
   });
 });
+
+describe('DropeaAdapter: pedido contra reembolso', () => {
+  const antes = { ...process.env };
+  afterEach(() => {
+    process.env = { ...antes };
+    jest.restoreAllMocks();
+  });
+
+  it('manda COD con Idempotency-Key, precios que suman lo que cobra el repartidor, y luego confirma', async () => {
+    Object.assign(process.env, { DROPEA_API_KEY: 'tok', DROPEA_STORE_ID: '20694', DROPEA_API_URL: 'http://dropea.test' });
+    const llamadas: { url: string; init: RequestInit }[] = [];
+    jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+      llamadas.push({ url: String(url), init: init! });
+      return new Response(JSON.stringify({ id: 777, status: 'PENDING' }), { status: 200 });
+    });
+    const a = new DropeaAdapter();
+    const r = await a.crearPedido({
+      referenciaInterna: 'MC-000010-abc',
+      claveIdempotencia: '5b1f0c1e-0000-4000-8000-000000000001',
+      direccion: { nombre: 'Ana', apellidos: 'Pérez', email: 'a@b.es', telefono: '600000000', direccion: 'Mayor 1', ciudad: 'Madrid', provincia: 'Madrid', codigoPostal: '28001', pais: 'ES' },
+      lineas: [{ refProveedor: '12', cantidad: 2, precioUnidadCent: 990, pesoGramos: 300 }],
+      cobroReembolsoCent: 2589,
+    });
+    await a.confirmarPedido(r.refProveedor);
+    const cuerpo = JSON.parse(String(llamadas[0].init.body));
+    expect(llamadas[0].url).toBe('http://dropea.test/dropshipper/orders');
+    expect((llamadas[0].init.headers as Record<string, string>)['Idempotency-Key']).toBe('5b1f0c1e-0000-4000-8000-000000000001');
+    expect(cuerpo.payment_method).toBe('COD');
+    expect(cuerpo.customer_details.phone).toBe('600000000');
+    const total = cuerpo.line_items.reduce((s: number, l: { unit_price: number; quantity: number }) => s + Math.round(l.unit_price * 100) * l.quantity, 0);
+    expect(total).toBe(2589);
+    expect(llamadas[1].url).toBe('http://dropea.test/dropshipper/orders/777/confirm');
+    expect(llamadas[1].init.method).toBe('POST');
+  });
+
+  it('con tarjeta sigue siendo prepagado', async () => {
+    Object.assign(process.env, { DROPEA_API_KEY: 'tok', DROPEA_STORE_ID: '20694', DROPEA_API_URL: 'http://dropea.test' });
+    let cuerpo: { payment_method?: string } = {};
+    jest.spyOn(global, 'fetch').mockImplementation(async (_u, init) => {
+      cuerpo = JSON.parse(String(init!.body));
+      return new Response(JSON.stringify({ id: 1 }), { status: 200 });
+    });
+    await new DropeaAdapter().crearPedido({
+      referenciaInterna: 'x',
+      claveIdempotencia: 'k',
+      direccion: { nombre: 'A', apellidos: 'B', email: 'a@b.es', telefono: '600000000', direccion: 'd', ciudad: 'c', provincia: 'p', codigoPostal: '28001', pais: 'ES' },
+      lineas: [{ refProveedor: '12', cantidad: 1, precioUnidadCent: 990, pesoGramos: 300 }],
+    });
+    expect(cuerpo.payment_method).toBe('STRIPE');
+  });
+});

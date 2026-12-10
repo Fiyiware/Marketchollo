@@ -1,0 +1,35 @@
+# Pagos: tarjeta y «Paga al recibir» (contra reembolso)
+
+## Métodos
+
+| Método | Cuándo se ofrece |
+|---|---|
+| Paga al recibir (contra reembolso) | Activado en `/admin → Pagos`, todos los productos del carrito lo admiten (hoy, los de Dropea) y el total no pasa del máximo. Es el método por defecto mientras no haya `STRIPE_SECRET_KEY`. |
+| Tarjeta (Stripe) | Con `STRIPE_SECRET_KEY`. Sin ella, el pago simulado solo existe fuera de producción (`NODE_ENV !== 'production'`). |
+
+El teléfono es obligatorio: el repartidor lo necesita.
+
+## Ajustes (`/admin → Pagos`)
+
+- **Interruptor**: activa o desactiva el pago al recibir.
+- **Recargo**: por defecto 0 €. Se suma como línea aparte «Pago al recibir».
+- **Pedido máximo**: por defecto 150 €, con envío y recargo incluidos.
+
+Las variables `CONTRA_REEMBOLSO`, `RECARGO_REEMBOLSO_CENT` y `REEMBOLSO_MAX_CENT` son opcionales. Si se ponen, mandan sobre el panel.
+
+## Cómo va un pedido contra reembolso
+
+1. **Antes de aceptarlo** (`pagos/contra-reembolso.ts`), se calcula lo que cobra el repartidor en cada paquete: sus productos más su parte del envío y del recargo.
+   - Se comprueba que cubre el coste de sus productos y su envío, con IVA.
+   - Si no lo cubre, no se ofrece, para no recibir el `ORDER_TOTAL_BELOW_COST` de Dropea.
+2. **Al crearlo**, se manda ya a Dropea con `POST /dropshipper/orders`:
+   - `payment_method: "COD"` e `Idempotency-Key`. Después se llama a `POST /dropshipper/orders/{id}/confirm`.
+   - Dropea no tiene campo de envío, así que el envío y el recargo van repartidos en los `unit_price`. La suma de las líneas es exactamente lo que cobra el repartidor.
+3. **Si Dropea devuelve `ORDER_TOTAL_BELOW_COST`**, el pedido se anula y el cliente ve el motivo al momento. Otros fallos se reintentan como con tarjeta.
+4. **Correo y página del pedido**: dicen «Pagarás X € al repartidor». Si hay varios paquetes, también cuánto se paga con cada uno.
+5. **Cobro**: el pedido queda «En preparación» hasta que se entrega. Al entregarse, se apunta `pagadoEn`.
+
+## Pendiente de verificar con Dropea
+
+- Si admite dos líneas de la misma variante con precios distintos. El reparto solo las crea si los céntimos no cuadran por unidades y no hay ninguna línea de 1 unidad.
+- La comisión de contra reembolso (`cod_commission`). Para cubrirla está el recargo.

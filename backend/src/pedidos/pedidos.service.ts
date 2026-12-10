@@ -22,6 +22,7 @@ import { CuracionService } from '../curacion/curacion.service';
 import { correoPaqueteEnviado, correoPedidoConfirmado } from '../notificaciones/plantillas';
 import { CorreoService } from '../notificaciones/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { esTotalBajoCoste } from '../pagos/contra-reembolso';
 import { ErrorTransitorio } from '../proveedores/adaptador';
 import { ProveedoresService } from '../proveedores/proveedores.service';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
@@ -62,6 +63,14 @@ export class PedidosService {
     if (!resumen.lineas.length) {
       throw new BadRequestException(resumen.avisos[0] ?? 'Tu carrito está vacío.');
     }
+    const pago = await this.carrito.pago(resumen, dto.metodoPago);
+    if (pago.metodo === 'tarjeta' && !pago.tarjeta) {
+      throw new BadRequestException('El pago con tarjeta no está disponible ahora mismo. Elige «Paga al recibir».');
+    }
+    const contraReembolso = pago.metodo === 'contra_reembolso';
+    if (contraReembolso && !pago.contraReembolso.disponible) {
+      throw new BadRequestException(pago.contraReembolso.motivo ?? 'El pago al recibir no está disponible para este pedido.');
+    }
     // Red de seguridad: el cálculo del carrito ya sube el envío para que el
     // margen no sea negativo. Si aun así lo fuera (un error de cálculo), el
     // pedido NO se crea.
@@ -76,17 +85,22 @@ export class PedidosService {
         email: usuario.email,
         subtotalCent: resumen.subtotalCent,
         envioCent: resumen.envioCent,
+        metodoPago: pago.metodo,
+        recargoPagoCent: pago.recargoCent,
+        // Contra reembolso: no hay que esperar a ningún pago
+        ...(contraReembolso ? { estado: 'en_preparacion' } : {}),
         envios: resumen.envios.map((e) => ({
           proveedorId: e.proveedorId,
           nombre: e.nombre,
           envioCent: e.envioCent,
           ajusteMargenCent: e.ajusteMargenCent,
         })),
-        totalCent: resumen.totalCent,
+        totalCent: pago.totalCent,
         ...dto.envio,
         pais: 'ES',
         subpedidos: {
-          create: resumen.paquetes.map((g) => ({
+          create: resumen.paquetes.map((g, i) => ({
+            cobroReembolsoCent: contraReembolso ? pago.contraReembolso.cobros[i] : null,
             proveedorId: g.proveedorId,
             subproveedor: g.subproveedor,
             costeProductosCent: g.lineas.reduce((s, l) => s + l.costeUnidadCent * l.cantidad, 0),
@@ -105,7 +119,36 @@ export class PedidosService {
         },
       },
     });
-    return { id: pedido.id, numero: numeroPedido(pedido.numero), totalCent: pedido.totalCent, avisos: resumen.avisos };
+    if (contraReembolso) await this.aceptarContraReembolso(pedido.id);
+    return {
+      id: pedido.id,
+      numero: numeroPedido(pedido.numero),
+      totalCent: pedido.totalCent,
+      metodoPago: pago.metodo,
+      avisos: resumen.avisos,
+    };
+  }
+
+  /**
+   * Contra reembolso: el pedido va YA al proveedor (COD + confirmar). Si el
+   * proveedor dice que el total no cubre su coste, el pedido se anula y el
+   * cliente lo sabe al momento. Otros fallos se reintentan como siempre.
+   */
+  private async aceptarContraReembolso(pedidoId: string) {
+    await this.enviarAProveedores(pedidoId);
+    const subs = await this.prisma.subPedido.findMany({ where: { pedidoId } });
+    if (subs.some((s) => esTotalBajoCoste(s.error))) {
+      for (const s of subs.filter((x) => x.refProveedor)) {
+        await this.proveedores.de(s.proveedorId).cancelarPedido(s.refProveedor!).catch(() => undefined);
+      }
+      await this.prisma.subPedido.updateMany({ where: { pedidoId }, data: { estado: 'cancelado' } });
+      await this.prisma.pedido.update({ where: { id: pedidoId }, data: { estado: 'cancelado' } });
+      this.logger.warn(`Pedido ${pedidoId} contra reembolso anulado: ORDER_TOTAL_BELOW_COST`);
+      throw new BadRequestException(
+        'No podemos aceptar este pedido para pagar al recibir: su importe no llega al mínimo. Añade algún producto más y vuelve a intentarlo.',
+      );
+    }
+    await this.alAceptar(pedidoId);
   }
 
   /** Lo llama el webhook de Stripe (o el pago simulado en desarrollo). Idempotente. */
@@ -126,6 +169,16 @@ export class PedidosService {
     });
     if (count === 0) return false; // otro aviso llegó a la vez
 
+    await this.alAceptar(pedidoId);
+    // Sin esperar: el webhook de Stripe tiene que contestar rápido.
+    void this.enviarAProveedores(pedidoId).catch((e) =>
+      this.logger.error(`Enviando ${pedidoId} a proveedores: ${(e as Error).message}`),
+    );
+    return true;
+  }
+
+  /** Pedido en firme (pagado con tarjeta o aceptado contra reembolso): ventas, stock y correo. */
+  private async alAceptar(pedidoId: string) {
     // Las ventas cuentan para "lo más vendido" y para el panel de rendimiento
     const lineas = await this.prisma.lineaPedido.findMany({ where: { subPedido: { pedidoId } } });
     const ahora = new Date();
@@ -138,11 +191,6 @@ export class PedidosService {
     void this.curacion.actualizarVentas().catch((e) => this.logger.error(`Más vendidos: ${(e as Error).message}`));
 
     await this.correoConfirmacion(pedidoId);
-    // Sin esperar: el webhook de Stripe tiene que contestar rápido.
-    void this.enviarAProveedores(pedidoId).catch((e) =>
-      this.logger.error(`Enviando ${pedidoId} a proveedores: ${(e as Error).message}`),
-    );
-    return true;
   }
 
   async enviarAProveedores(pedidoId: string) {
@@ -180,6 +228,7 @@ export class PedidosService {
             codigoPostal: pedido.codigoPostal,
             pais: pedido.pais,
           },
+          cobroReembolsoCent: sub.cobroReembolsoCent,
           lineas: sub.lineas.map((l) => ({
             refProveedor: l.producto.refProveedor,
             cantidad: l.cantidad,
@@ -266,11 +315,17 @@ export class PedidosService {
 
   private async recalcularEstado(pedidoId: string) {
     const p = await this.prisma.pedido.findUniqueOrThrow({ where: { id: pedidoId }, include: { subpedidos: true } });
-    const nuevo = estadoDelPedido(
+    let nuevo = estadoDelPedido(
       p.estado as EstadoPedido,
       p.subpedidos.map((s) => s.estado as EstadoSubPedido),
     );
-    if (nuevo !== p.estado) await this.prisma.pedido.update({ where: { id: pedidoId }, data: { estado: nuevo } });
+    const contraReembolso = p.metodoPago === 'contra_reembolso';
+    // Contra reembolso no hay "pagado" hasta que el repartidor cobra
+    if (contraReembolso && nuevo === 'pagado') nuevo = 'en_preparacion';
+    const cobrado = contraReembolso && nuevo === 'entregado' && !p.pagadoEn;
+    if (nuevo !== p.estado || cobrado) {
+      await this.prisma.pedido.update({ where: { id: pedidoId }, data: { estado: nuevo, ...(cobrado ? { pagadoEn: new Date() } : {}) } });
+    }
   }
 
   private async correoConfirmacion(pedidoId: string) {
@@ -285,8 +340,13 @@ export class PedidosService {
         s.lineas.map((l) => ({ ...l, totalCent: l.precioUnidadCent * l.cantidad })),
       ),
       envios: enviosDe(p.envios),
+      recargoPagoCent: p.recargoPagoCent,
       totalCent: p.totalCent,
       paquetes: p.subpedidos.length,
+      pagoAlRecibir:
+        p.metodoPago === 'contra_reembolso'
+          ? { totalCent: p.totalCent, porPaquete: p.subpedidos.map((s) => s.cobroReembolsoCent ?? 0) }
+          : null,
     });
     await this.correo.enviar(p.email, c.asunto, c.html);
   }
@@ -324,7 +384,12 @@ export class PedidosService {
       subtotalCent: p.subtotalCent,
       envioCent: p.envioCent,
       envios: enviosDe(p.envios).map((e, i, todos) => ({ nombre: etiquetaEnvio(i, todos.length), envioCent: e.envioCent })),
+      metodoPago: p.metodoPago,
+      recargoPagoCent: p.recargoPagoCent,
       totalCent: p.totalCent,
+      // "Pagarás X € al repartidor" (mientras no se haya entregado ni anulado)
+      pagoAlRecibirCent:
+        p.metodoPago === 'contra_reembolso' && !['entregado', 'cancelado'].includes(p.estado) ? p.totalCent : null,
       direccion: `${p.direccion}, ${p.codigoPostal} ${p.ciudad} (${p.provincia})`,
       paquetes: p.subpedidos.map((s, i) => ({
         numero: i + 1,
@@ -333,6 +398,7 @@ export class PedidosService {
         estado: ['error', 'pendiente', 'enviado_a_proveedor', 'confirmado'].includes(s.estado) ? 'en_preparacion' : s.estado,
         seguimiento: s.seguimiento,
         urlSeguimiento: urlSeguimientoPublica(s.urlSeguimiento),
+        cobroCent: s.cobroReembolsoCent,
         lineas: s.lineas.map((l) => ({
           productoId: l.productoId,
           nombre: sinProveedor(l.nombre),

@@ -22,6 +22,7 @@ export function ResumenTotales({ r }: { r: ResumenCarrito }) {
     <View style={{ gap: 8 }}>
       {fila('Productos', euros(r.subtotalCent))}
       {r.envios.map((e) => fila(e.nombre, e.envioCent ? euros(e.envioCent) : 'Gratis'))}
+      {r.recargoPagoCent ? fila('Pago al recibir', euros(r.recargoPagoCent)) : null}
       {fila('Total', euros(r.totalCent), true)}
       {pendientes.map((e) => (
         <View key={e.nombre} style={{ gap: 6, marginTop: 6 }}>

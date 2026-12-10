@@ -55,6 +55,7 @@ export class PagosService {
       include: { subpedidos: { include: { lineas: true } } },
     });
     if (!pedido) throw new NotFoundException('Pedido no encontrado.');
+    if (pedido.metodoPago === 'contra_reembolso') throw new BadRequestException('Este pedido se paga al recibir.');
     if (pedido.estado !== 'pendiente_pago') throw new BadRequestException('Este pedido ya está pagado.');
 
     if (!this.configurado) {

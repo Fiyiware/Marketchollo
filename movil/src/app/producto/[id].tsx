@@ -14,7 +14,7 @@ import { Galeria } from '../../ui/galeria';
 import { Cuadricula } from '../../ui/cuadricula';
 import { Pantalla } from '../../ui/pantalla';
 import { Paso } from '../../ui/paso';
-import { Aviso, Boton, Cargando, Envoltorio, Estrellas, MasVendido, Precio, Texto, Titulo } from '../../ui/primitivos';
+import { Aviso, Boton, Cargando, Envoltorio, Estrellas, MasVendido, PagaAlRecibir, Precio, Texto, Titulo } from '../../ui/primitivos';
 import { SeccionResenas } from '../../ui/resenas';
 
 
@@ -87,7 +87,12 @@ export default function PantallaProducto() {
           </View>
 
           <View style={{ flex: 1, width: '100%', gap: 14 }}>
-            {p.masVendido ? <MasVendido /> : null}
+            {p.masVendido || p.pagoAlRecibir ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {p.masVendido ? <MasVendido /> : null}
+                {p.pagoAlRecibir ? <PagaAlRecibir /> : null}
+              </View>
+            ) : null}
             <Titulo estilo={{ fontSize: 30, lineHeight: 34 }}>{p.nombre}</Titulo>
             {p.opiniones > 0 ? (
               <Estrellas valor={p.valoracion} opiniones={p.opiniones} />
@@ -197,7 +202,12 @@ export default function PantallaProducto() {
               </Texto>
             </View>
             <View style={{ gap: 4 }}>
-              {[`Devolución durante ${plazoDevolucionDias} días.`, 'Te devolvemos el dinero si no llega.', 'Seguimiento del envío desde que sale del almacén.'].map((t) => (
+              {[
+                ...(p.pagoAlRecibir ? ['Paga cuando lo recibas: en el checkout, elige «Paga al recibir».'] : []),
+                `Devolución durante ${plazoDevolucionDias} días.`,
+                'Te devolvemos el dinero si no llega.',
+                'Seguimiento del envío desde que sale del almacén.',
+              ].map((t) => (
                 <Texto key={t}>• {t}</Texto>
               ))}
               <Link href="/devoluciones" style={{ color: colors.apagado, textDecorationLine: 'underline', fontSize: 14 }}>

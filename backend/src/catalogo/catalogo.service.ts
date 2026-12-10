@@ -1,4 +1,5 @@
 import { sinProveedor } from '../common/marca';
+import { admiteReembolso, tarjetaDisponible } from '../pagos/contra-reembolso';
 import { imagenesParaCliente, imagenParaCliente } from '../imagenes/rutas';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -56,6 +57,13 @@ export class CatalogoService {
         envioCent: p.envioCent,
         envioGratisDesdeCent: p.envioGratisDesdeCent,
       })),
+      // Cómo se puede pagar (para el checkout y los distintivos "Paga al recibir")
+      pagos: {
+        tarjeta: tarjetaDisponible(),
+        contraReembolso: ajustes.contraReembolso,
+        recargoReembolsoCent: ajustes.recargoReembolsoCent,
+        reembolsoMaxCent: ajustes.reembolsoMaxCent,
+      },
     };
   }
 
@@ -127,12 +135,15 @@ export class CatalogoService {
       : [p];
     const bloques = descripcionParaMostrar(p.descripcion, p.nombre);
     const publico = productoPublico(p);
+    const ajustes = await this.ajustes.leer();
     return {
       ...publico,
       descripcion: descripcionPlana(bloques),
       descripcionBloques: bloques,
       imagenes: imagenesParaCliente(p.imagenes),
       opcion: p.opcion && sinProveedor(p.opcion),
+      // Distintivo "Paga al recibir"
+      pagoAlRecibir: ajustes.contraReembolso && admiteReembolso(p.proveedorId) && p.pvpCent <= ajustes.reembolsoMaxCent,
       maxCantidad: publico.disponible ? Math.min(p.stock, MAX_UNIDADES_POR_LINEA) : 0,
       envio: {
         envioCent: p.proveedor.envioCent,

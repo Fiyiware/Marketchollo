@@ -149,50 +149,61 @@ model Ajustes {
 
   // --- Curación del catálogo (ver docs/curacion-catalogo.md) ---
   // Filtro de rentabilidad: no se publica lo que no llegue a estos mínimos
-  filtroRentabilidad     Boolean  @default(true)
-  pvpMinimoCent          Int      @default(990)
-  beneficioMinimoCent    Int      @default(200)
+  filtroRentabilidad     Boolean @default(true)
+  pvpMinimoCent          Int     @default(990)
+  beneficioMinimoCent    Int     @default(200)
   // Beneficio neto / precio de venta: 0.15 = 15 %
-  margenNetoMinimoPct    Float    @default(0.15)
+  margenNetoMinimoPct    Float   @default(0.15)
   // "Más vendido": los N primeros de su categoría con al menos X unidades en 30 días
-  masVendidoMinUnidades  Int      @default(5)
-  masVendidoTopCategoria Int      @default(3)
+  masVendidoMinUnidades  Int     @default(5)
+  masVendidoTopCategoria Int     @default(3)
   // "Para revisar"
-  revisarNotaMax         Float    @default(3)
-  revisarNotaMinResenas  Int      @default(3)
-  revisarIncidenciasMin  Int      @default(3)
-  revisarIncidenciasPct  Float    @default(0.1)
-  revisarDiasSinVenta    Int      @default(60)
-  updatedAt              DateTime @updatedAt
+  revisarNotaMax         Float   @default(3)
+  revisarNotaMinResenas  Int     @default(3)
+  revisarIncidenciasMin  Int     @default(3)
+  revisarIncidenciasPct  Float   @default(0.1)
+  revisarDiasSinVenta    Int     @default(60)
+
+  // --- Pagos: contra reembolso ("Paga al recibir") ---
+  contraReembolso      Boolean  @default(true)
+  // Recargo que se suma como línea aparte "Pago al recibir" (0 = sin recargo)
+  recargoReembolsoCent Int      @default(0)
+  // Pedido máximo (total con envío y recargo) que se puede pagar al recibir
+  reembolsoMaxCent     Int      @default(15000)
+  updatedAt            DateTime @updatedAt
 }
 
 model Pedido {
-  id             String    @id @default(uuid())
+  id              String    @id @default(uuid())
   // Número legible para el cliente: MC-000123
-  numero         Int       @unique @default(autoincrement())
-  usuarioId      String?
-  usuario        Usuario?  @relation(fields: [usuarioId], references: [id])
-  email          String
+  numero          Int       @unique @default(autoincrement())
+  usuarioId       String?
+  usuario         Usuario?  @relation(fields: [usuarioId], references: [id])
+  email           String
   // 'pendiente_pago' | 'pagado' | 'en_preparacion' | 'enviado' | 'entregado' | 'cancelado' | 'incidencia'
-  estado         String    @default("pendiente_pago")
-  subtotalCent   Int
-  envioCent      Int // suma de los envíos de cada proveedor
+  estado          String    @default("pendiente_pago")
+  subtotalCent    Int
+  envioCent       Int // suma de los envíos de cada proveedor
   // Desglose: [{ proveedorId, nombre, envioCent, ajusteMargenCent }]
-  envios         Json      @default("[]")
-  totalCent      Int
+  envios          Json      @default("[]")
+  totalCent       Int
   // Dirección de envío (copiada: si el cliente la cambia luego, el pedido no)
-  nombre         String
-  apellidos      String
-  telefono       String
-  direccion      String
-  ciudad         String
-  provincia      String
-  codigoPostal   String
-  pais           String    @default("ES")
-  stripeSesionId String?   @unique
-  pagadoEn       DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  nombre          String
+  apellidos       String
+  telefono        String
+  direccion       String
+  ciudad          String
+  provincia       String
+  codigoPostal    String
+  pais            String    @default("ES")
+  // 'tarjeta' (Stripe) | 'contra_reembolso' (paga al repartidor)
+  metodoPago      String    @default("tarjeta")
+  // Recargo por pagar al recibir (incluido en totalCent)
+  recargoPagoCent Int       @default(0)
+  stripeSesionId  String?   @unique
+  pagadoEn        DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   subpedidos SubPedido[]
 
@@ -219,6 +230,9 @@ model SubPedido {
   costeProductosCent     Int
   // Lo que estimamos que nos cobra de envío (tabla propia); el real llega después
   costeEnvioEstimadoCent Int
+  // Contra reembolso: lo que cobra el repartidor por ESTE paquete (productos,
+  // su parte del envío y del recargo). null si está pagado con tarjeta.
+  cobroReembolsoCent     Int?
   costeRealCent          Int?
   seguimiento            String?
   urlSeguimiento         String?

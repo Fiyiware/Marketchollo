@@ -38,4 +38,8 @@ export class UmbralesDto {
   @IsOptional() @IsNumber() @Min(0) @Max(1) revisarIncidenciasPct?: number;
   // 0 = no avisar por días sin vender
   @IsOptional() @IsInt() @Min(0) @Max(3650) revisarDiasSinVenta?: number;
+  // Pagos: contra reembolso
+  @IsOptional() @IsBoolean() contraReembolso?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(5000) recargoReembolsoCent?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(1000000) reembolsoMaxCent?: number;
 }

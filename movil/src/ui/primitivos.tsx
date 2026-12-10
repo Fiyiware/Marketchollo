@@ -155,3 +155,27 @@ export function MasVendido({ pequeno }: { pequeno?: boolean }) {
     </View>
   );
 }
+
+/** Distintivo "Paga al recibir" (contra reembolso). */
+export function PagaAlRecibir({ pequeno, texto = 'Paga al recibir' }: { pequeno?: boolean; texto?: string }) {
+  return (
+    <View
+      accessibilityLabel={texto}
+      style={{
+        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        backgroundColor: '#e3f4e9',
+        borderColor: colors.verde,
+        borderWidth: 1,
+        borderRadius: 4,
+        paddingHorizontal: pequeno ? 6 : 8,
+        paddingVertical: pequeno ? 2 : 3,
+      }}
+    >
+      <Text style={{ fontSize: pequeno ? 11 : 12 }}>💶</Text>
+      <Text style={{ fontFamily: font.semi, fontSize: pequeno ? 11 : 12, color: colors.verde, letterSpacing: 0.2 }}>{texto}</Text>
+    </View>
+  );
+}

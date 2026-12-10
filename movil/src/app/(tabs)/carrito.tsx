@@ -12,7 +12,7 @@ import { Arte } from '../../ui/arte';
 import { Pantalla } from '../../ui/pantalla';
 import { Paso } from '../../ui/paso';
 import { ResumenTotales } from '../../ui/resumen-totales';
-import { Aviso, Boton, Cargando, Envoltorio, Texto, Titulo } from '../../ui/primitivos';
+import { Aviso, Boton, Cargando, Envoltorio, PagaAlRecibir, Texto, Titulo } from '../../ui/primitivos';
 
 export default function Carrito() {
   const { lineas, fijarCantidad, quitar } = useCarrito();
@@ -98,6 +98,11 @@ export default function Carrito() {
             </View>
             <View style={{ width: ancha ? 340 : '100%', backgroundColor: colors.suave, borderRadius: 14, padding: 20, gap: 16 }}>
               <ResumenTotales r={r} />
+              {r.pago?.contraReembolso.disponible ? (
+                <PagaAlRecibir texto="Puedes pagarlo al recibir" />
+              ) : r.pago?.contraReembolso.motivo && r.lineas.length ? (
+                <Texto apagado estilo={{ fontSize: 13 }}>{r.pago.contraReembolso.motivo}</Texto>
+              ) : null}
               <Boton onPress={() => router.push('/checkout')} desactivado={!r.lineas.length}>
                 Tramitar pedido
               </Boton>
