@@ -7,20 +7,25 @@
 //    primera imagen de cada producto publicado), ya reducidas con sharp:
 //    'grande' (1600 px) y 'mini' (600 px), en WebP. La tienda redirige a una
 //    URL firmada del bucket, pero ANTES comprueba que el objeto existe
-//    (HeadObject, con caché): si falta, se vuelve a pedir al proveedor y se
-//    guarda otra vez. Una tarea diaria revisa todas las copiadas.
+//    (HeadObject, con caché): si el bucket dice que NO está (404/NoSuchKey),
+//    se vuelve a pedir al proveedor y se guarda otra vez. Si el bucket no
+//    contesta (red, permisos, 5xx), se redirige como siempre: un fallo
+//    pasajero no cuenta como que falta. Una tarea diaria revisa todas.
 //  - Sin bucket: se pide al proveedor, se reduce y se sirve (con caché en
 //    memoria y del navegador). Funciona, pero gasta cupo de la API.
 //
 // Las que el proveedor no tiene (404) o que no son una imagen pasan a 'rota':
 // la tienda usa la siguiente de la galería (Producto.imagenesRotas) y, si no
-// queda ninguna, el producto sale "para revisar: sin foto". Nunca se borra nada.
+// queda ninguna, el producto sale "para revisar: sin foto". No es para
+// siempre: se reintenta con espera creciente (1 h, 6 h, 1 día, 3 días y
+// luego cada semana) y, si vuelve, el producto recupera la foto. Nunca se
+// borra nada.
 //
 // El token de Dropea nunca sale del servidor.
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
-import { Almacen, configAlmacen } from './almacen';
+import { Almacen, configAlmacen, esNoEncontrado } from './almacen';
 import { CacheBytes, Limitador } from './limitador';
 import { Procesada, procesarAmbas, Variante } from './procesar';
 import { claveBucket, origenDeGuardada, rutaValida } from './rutas';
@@ -36,6 +41,14 @@ const MAX_INTENTOS = 5;
 // Cuánto nos fiamos de que un objeto sigue en el bucket sin volver a mirarlo
 const EXISTE_MS = 30 * 60_000;
 const FORMATO_ACTUAL = 1;
+// Espera antes de volver a probar una 'rota' (según cuántas veces ha fallado)
+const ESPERAS_ROTA_H = [1, 6, 24, 72, 168];
+
+/** Cuándo se vuelve a probar una imagen rota que ya ha fallado `intentos` veces. */
+export function proximoReintento(intentos: number, ahora = Date.now()): Date {
+  const h = ESPERAS_ROTA_H[Math.min(Math.max(intentos, 0), ESPERAS_ROTA_H.length - 1)];
+  return new Date(ahora + h * 3600_000);
+}
 
 export type Servida = { redirigir: string } | { cuerpo: Buffer; tipo: string };
 
@@ -86,12 +99,9 @@ export class ImagenesService {
       const fila = await this.prisma.imagen.findUnique({ where: { clave: origen } });
       if (fila?.estado === 'rota') throw new NotFoundException();
       if (fila?.estado === 'copiada') {
-        const desdeBucket = await this.desdeBucket(origen, fila.formato, variante).catch((e) => {
-          this.logger.warn(`Bucket: ${(e as Error).message}`);
-          return null;
-        });
-        if (desdeBucket) return desdeBucket;
-        // Dice "copiada" pero no está en el bucket: se vuelve a traer del proveedor
+        const desdeBucket = await this.desdeBucket(origen, fila.formato, variante);
+        if (desdeBucket !== 'falta') return desdeBucket;
+        // El bucket confirma (404) que no está: se vuelve a traer del proveedor
         this.logger.warn(`Imagen ${claveBucket(origen)} no estaba en el bucket: se vuelve a copiar`);
         await this.prisma.imagen.update({ where: { clave: origen }, data: { estado: 'pendiente', prioridad: 0 } });
       }
@@ -107,19 +117,38 @@ export class ImagenesService {
 
   /**
    * La variante desde el bucket: redirección firmada si el objeto está, la
-   * miniatura recién hecha si es una copia antigua (sin miniatura) o null si
-   * el objeto no está.
+   * miniatura recién hecha si es una copia antigua (sin miniatura) o 'falta'
+   * solo si el bucket responde que no existe (404/NoSuchKey). Si el bucket
+   * no contesta, se redirige sin comprobar, como antes: el cliente no espera
+   * a Dropea ni la imagen se marca pendiente por un fallo pasajero.
    */
-  private async desdeBucket(origen: string, formato: number, variante: Variante): Promise<Servida | null> {
-    if (formato >= FORMATO_ACTUAL) {
-      const k = claveVariante(origen, variante);
-      return (await this.existe(k)) ? { redirigir: await this.firmada(k) } : null;
-    }
-    // Copia antigua: el original tal cual, sin miniatura
+  private async desdeBucket(origen: string, formato: number, variante: Variante): Promise<Servida | 'falta'> {
     const kg = claveVariante(origen, 'grande');
-    if (!(await this.existe(kg))) return null;
-    if (variante === 'grande') return { redirigir: await this.firmada(kg) };
-    return (await this.reprocesar(origen)).mini;
+    const k = formato >= FORMATO_ACTUAL ? claveVariante(origen, variante) : kg;
+    let esta: boolean;
+    try {
+      esta = await this.existe(k);
+    } catch (e) {
+      this.logger.warn(`Bucket sin respuesta al comprobar ${k}: ${(e as Error).message}. Se redirige igualmente.`);
+      return this.redirigirA(k);
+    }
+    if (!esta) return 'falta';
+    if (formato >= FORMATO_ACTUAL || variante === 'grande') return this.redirigirA(k);
+    // Copia antigua sin miniatura: se hace desde el bucket; si falla, la grande
+    try {
+      return (await this.reprocesar(origen)).mini;
+    } catch (e) {
+      this.logger.warn(`Miniatura de ${kg}: ${(e as Error).message}. Se sirve la grande.`);
+      return this.redirigirA(kg);
+    }
+  }
+
+  private async redirigirA(clave: string): Promise<Servida> {
+    try {
+      return { redirigir: await this.firmada(clave) };
+    } catch (e) {
+      throw new ServiceUnavailableException(`Imagen no disponible ahora mismo: ${(e as Error).message}`);
+    }
   }
 
   private async existe(clave: string): Promise<boolean> {
@@ -224,15 +253,28 @@ export class ImagenesService {
       await this.almacen!.guardar(k, ambas[v].cuerpo, ambas[v].tipo);
       this.existen.set(k, Date.now() + EXISTE_MS);
     }
-    const data = { estado: 'copiada', formato: FORMATO_ACTUAL, tipo: ambas.grande.tipo, bytes: ambas.grande.cuerpo.length, error: null };
+    const data = {
+      estado: 'copiada', formato: FORMATO_ACTUAL, tipo: ambas.grande.tipo, bytes: ambas.grande.cuerpo.length,
+      error: null, intentos: 0, reintentarEn: null,
+    };
     await this.prisma.imagen.upsert({ where: { clave }, update: data, create: { clave, ...data } });
   }
 
+  /**
+   * 'rota' con fecha de reintento: el 404 del proveedor puede ser pasajero
+   * (o venir justo cuando el bucket la había perdido), así que se vuelve a
+   * probar con espera creciente. Mientras, la tienda usa la siguiente foto.
+   */
   private async marcarRota(clave: string, motivo: string) {
     const error = (motivo || 'Not Found').slice(0, 300);
-    await this.prisma.imagen
-      .upsert({ where: { clave }, update: { estado: 'rota', error }, create: { clave, estado: 'rota', error } })
-      .catch(() => undefined);
+    try {
+      const fila = await this.prisma.imagen.findUnique({ where: { clave }, select: { estado: true, intentos: true } });
+      const fallos = fila?.estado === 'rota' ? fila.intentos : 0;
+      const data = { estado: 'rota', error, intentos: fallos + 1, reintentarEn: proximoReintento(fallos) };
+      await this.prisma.imagen.upsert({ where: { clave }, update: data, create: { clave, ...data } });
+    } catch {
+      // Si la base falla, se reintentará en la próxima visita o copia
+    }
     this.hayRotasNuevas = true;
   }
 
@@ -262,8 +304,10 @@ export class ImagenesService {
 
   /** Cada minuto: copia al bucket las pendientes que quepan en el cupo y rehace las copias antiguas. */
   @Cron(process.env.IMAGENES_CRON || '30 * * * * *', { name: 'copiar-imagenes' })
-  async copiarPendientes(max = Number(process.env.IMAGENES_POR_MINUTO) || 30): Promise<{ copiadas: number; fallidas: number; rotas: number; rehechas: number }> {
-    const r = { copiadas: 0, fallidas: 0, rotas: 0, rehechas: 0 };
+  async copiarPendientes(
+    max = Number(process.env.IMAGENES_POR_MINUTO) || 30,
+  ): Promise<{ copiadas: number; fallidas: number; rotas: number; rehechas: number; recuperadas: number }> {
+    const r = { copiadas: 0, fallidas: 0, rotas: 0, rehechas: 0, recuperadas: 0 };
     if (!this.almacen || this.copiando) return r;
     this.copiando = true;
     try {
@@ -274,19 +318,36 @@ export class ImagenesService {
           orderBy: [{ prioridad: 'asc' }, { intentos: 'asc' }, { createdAt: 'asc' }],
           take: max,
         });
+        // Con el cupo que sobre, las rotas a las que ya les toca reintento
+        if (pendientes.length < max) {
+          pendientes.push(
+            ...(await this.prisma.imagen.findMany({
+              where: { estado: 'rota', reintentarEn: { lte: new Date() } },
+              orderBy: [{ prioridad: 'asc' }, { reintentarEn: 'asc' }],
+              take: max - pendientes.length,
+            })),
+          );
+        }
         for (const p of pendientes) {
           // Las visitas de la tienda van primero: si no hay cupo, se para
           if (this.limitador.espera() > 0) break;
           try {
-            if (!this.servible(p.clave)) throw new NotFoundException('Origen no válido.');
+            if (!this.servible(p.clave)) {
+              await this.marcarRota(p.clave, 'Origen no válido.');
+              r.rotas++;
+              continue;
+            }
             const ambas = await this.traerUnaVez(p.clave, 0);
             await this.guardarEnBucket(p.clave, ambas);
-            r.copiadas++;
+            if (p.estado === 'rota') {
+              // Ha vuelto: los productos que la usaban recuperan la foto
+              r.recuperadas++;
+              this.hayRotasNuevas = true;
+            } else r.copiadas++;
           } catch (e) {
             if (e instanceof ServiceUnavailableException && /no disponible ahora/.test(e.message)) break;
             if (e instanceof NotFoundException) {
-              // traerUnaVez ya la ha marcado como rota (o el origen no es válido)
-              await this.marcarRota(p.clave, e.message);
+              // traerUnaVez ya la ha marcado como rota, con su próximo reintento
               r.rotas++;
               continue;
             }
@@ -303,8 +364,10 @@ export class ImagenesService {
     } finally {
       this.copiando = false;
     }
-    if (r.copiadas || r.fallidas || r.rotas || r.rehechas) {
-      this.logger.log(`Imágenes: ${r.copiadas} copiadas, ${r.rehechas} reducidas, ${r.rotas} rotas, ${r.fallidas} fallidas`);
+    if (r.copiadas || r.fallidas || r.rotas || r.rehechas || r.recuperadas) {
+      this.logger.log(
+        `Imágenes: ${r.copiadas} copiadas, ${r.rehechas} reducidas, ${r.recuperadas} recuperadas, ${r.rotas} rotas, ${r.fallidas} fallidas`,
+      );
     }
     return r;
   }
@@ -351,11 +414,19 @@ export class ImagenesService {
     const filas = await this.prisma.imagen.findMany({ where: { estado: 'mover' }, take: max });
     for (const f of filas) {
       const destino = claveBucket(f.clave);
-      const hecho = await this.almacen!
-        .mover(f.clave, destino)
-        .then(() => this.almacen!.existe(destino))
-        .catch(() => false);
-      // Si no estaba en el bucket, se vuelve a copiar desde el proveedor
+      let hecho: boolean;
+      try {
+        await this.almacen!.mover(f.clave, destino).catch(async (e) => {
+          // El origen ya no está: quizá se movió antes y solo falta apuntarlo
+          if (!esNoEncontrado(e)) throw e;
+        });
+        hecho = await this.almacen!.existe(destino);
+      } catch (e) {
+        // El bucket no contesta: se deja en 'mover' para el minuto siguiente
+        this.logger.warn(`Mover ${destino}: ${(e as Error).message}`);
+        break;
+      }
+      // Solo si el bucket confirma que no está, se vuelve a copiar desde el proveedor
       await this.prisma.imagen.update({
         where: { clave: f.clave },
         data: hecho ? { estado: 'copiada', formato: 0 } : { estado: 'pendiente', prioridad: 0 },

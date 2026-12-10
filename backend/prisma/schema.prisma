@@ -353,7 +353,8 @@ model Imagen {
   // Ruta en el proveedor, p. ej. 'dropea/product/123/456'. Es también la clave en el bucket.
   clave     String   @id
   // 'pendiente' | 'copiada' | 'error' | 'mover' (copiada con la clave antigua del bucket)
-  // | 'rota' (el origen no la tiene o no es una imagen: la tienda salta a la siguiente)
+  // | 'rota' (el origen no la tiene o no es una imagen: la tienda salta a la
+  //   siguiente; se reintenta en reintentarEn, con espera creciente)
   estado    String   @default("pendiente")
   // 0 = copiada tal cual (antes de sharp); 1 = grande + miniatura en WebP (procesar.ts)
   formato   Int      @default(0)
@@ -363,6 +364,8 @@ model Imagen {
   error     String?
   tipo      String?
   bytes     Int?
+  // Cuándo se vuelve a probar una 'rota' (1 h, 6 h, 1 día, 3 días, luego semanal)
+  reintentarEn DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
