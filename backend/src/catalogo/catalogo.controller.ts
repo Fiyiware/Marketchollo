@@ -26,6 +26,7 @@ export class CatalogoController {
   @Get('productos')
   listar(
     @Query('categoria') categoria?: string,
+    @Query('subcategoria') subcategoria?: string,
     @Query('q') q?: string,
     @Query('max') max?: string,
     @Query('orden') orden?: string,
@@ -33,6 +34,7 @@ export class CatalogoController {
   ) {
     return this.catalogo.listar({
       categoria: categoria || undefined,
+      subcategoria: subcategoria || undefined,
       q: q?.slice(0, 100),
       maxCent: max ? Math.round(Number(max) * 100) || undefined : undefined,
       orden: ORDENES.includes(orden as Orden) ? (orden as Orden) : undefined,

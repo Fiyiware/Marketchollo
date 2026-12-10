@@ -1,4 +1,4 @@
-import { etiquetaEnvio, mencionaProveedor, sinProveedor, urlSeguimientoPublica } from './marca';
+import { etiquetaEnvio, llevaMarcaVendedor, mencionaProveedor, nombreParaCliente, sinProveedor, urlSeguimientoPublica } from './marca';
 import { correoPaqueteEnviado, correoPedidoConfirmado } from '../notificaciones/plantillas';
 
 describe('regla de marca: el cliente no ve a los proveedores', () => {
@@ -44,5 +44,24 @@ describe('regla de marca: el cliente no ve a los proveedores', () => {
     expect(c.html).not.toMatch(/dropea|bigbuy|proveedor/i);
     const e = correoPaqueteEnviado('MC-000001', 'TS123', 'https://app.dropea.com/t/1');
     expect(e.html).not.toMatch(/dropea|Seguir el envío/i);
+  });
+});
+
+describe('nombre que ve el cliente', () => {
+  it('quita la marca del vendedor y su código', () => {
+    expect(nombreParaCliente('Antena de TV Digital 4K Green Lyca GL70888')).toBe('Antena de TV Digital 4K');
+    expect(nombreParaCliente('GREEN LYCA 51 en 1 – Juego de Destornillador de Precisión')).toBe('51 en 1 – Juego de Destornillador de Precisión');
+    expect(llevaMarcaVendedor('Báscula de Equipaje Green Lyca GL70513')).toBe(true);
+    expect(llevaMarcaVendedor('Lámpara verde')).toBe(false);
+  });
+
+  it('quita coletillas técnicas y emojis', () => {
+    expect(nombreParaCliente('Caja de embalaje (ID: 11913, SKU: CAJAEMBALAJE)')).toBe('Caja de embalaje');
+    expect(nombreParaCliente('Calentador de Cera 100W 💆‍♀️✨')).toBe('Calentador de Cera 100W');
+  });
+
+  it('pasa los nombres EN MAYÚSCULAS a normal, sin tocar siglas ni modelos', () => {
+    expect(nombreParaCliente('FOCO LED CON PLACA SOLAR 100W')).toBe('Foco LED con placa solar 100W');
+    expect(nombreParaCliente('Altavoz Charge 3')).toBe('Altavoz Charge 3');
   });
 });

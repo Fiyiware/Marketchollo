@@ -17,7 +17,12 @@ export interface ProductoProveedor {
   subproveedor?: string; // owner dentro de Dropea
   grupo?: string; // id del producto padre, para juntar variantes
   opcion?: string;
-  categoriaId: string; // ya traducida a nuestras categorías
+  categoriaId: string; // ya traducida a nuestras categorías (proveedores/categorias.ts)
+  subcategoriaId?: string | null;
+  // La regla por nombre y la del proveedor no encajan, o ha caído en 'otros'
+  categoriaDudosa?: boolean;
+  // Nombre de la categoría en el proveedor (solo para el panel)
+  categoriaProveedor?: string;
   nombre: string;
   descripcion?: string;
   imagenes: string[];

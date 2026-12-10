@@ -6,8 +6,8 @@
 //  - Umbrales: filtro de rentabilidad, "Más vendido" y "para revisar".
 import Head from 'expo-router/head';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { admin, ApiError, FilaRendimiento, OrdenRendimiento, PedidoAdmin, ResenaAdmin, Umbrales } from '../lib/api';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { admin, ApiError, CategoriaArbol, FilaRendimiento, OrdenRendimiento, PedidoAdmin, ResenaAdmin, Umbrales } from '../lib/api';
 import { guardar, leer } from '../lib/almacen';
 import { euros } from '../lib/dinero';
 import { colors, font, radius } from '../theme/tokens';
@@ -203,16 +203,72 @@ function Rendimiento({ token, alFallar }: { token: string; alFallar: () => void 
   const [busqueda, setBusqueda] = useState('');
   const [datos, setDatos] = useState<{ total: number; paraRevisar: number; productos: FilaRendimiento[] } | null>(null);
   const [pagina, setPagina] = useState(1);
+  const [motivo, setMotivo] = useState<string | undefined>(undefined);
+  const [arbol, setArbol] = useState<CategoriaArbol[]>([]);
+  const [aviso, setAviso] = useState<string | null>(null);
   const { error, setError, manejar } = useFallo(alFallar);
+
+  useEffect(() => {
+    admin.arbolCategorias(token).then(setArbol, manejar);
+  }, [token, manejar]);
 
   const cargar = useCallback(
     (p: number) =>
-      admin.rendimiento(token, { revisar: soloRevisar, orden, q: busqueda || undefined, pagina: p }).then((r) => {
+      admin.rendimiento(token, { revisar: soloRevisar, orden, q: busqueda || undefined, motivo, pagina: p }).then((r) => {
         setPagina(p);
         setDatos((prev) => (p === 1 || !prev ? r : { ...r, productos: [...prev.productos, ...r.productos] }));
       }, manejar),
-    [token, soloRevisar, orden, busqueda, manejar],
+    [token, soloRevisar, orden, busqueda, motivo, manejar],
   );
+
+  const cambiarCategoria = async (id: string, categoriaId: string | null, subcategoriaId?: string | null) => {
+    try {
+      await admin.fijarCategoria(token, id, categoriaId, subcategoriaId);
+      await cargar(1);
+    } catch (e) {
+      manejar(e);
+    }
+  };
+
+  const reclasificar = async () => {
+    try {
+      const r = await admin.reclasificar(token);
+      setAviso(`Categorías recalculadas: ${r.cambiados} de ${r.revisados} productos han cambiado (las fijadas a mano no se tocan).`);
+      await cargar(1);
+    } catch (e) {
+      manejar(e);
+    }
+  };
+
+  const importar = async () => {
+    try {
+      const texto = await elegirArchivoCsv();
+      if (!texto) return;
+      const filas = filasCsv(texto);
+      if (!filas.length) {
+        setAviso('El CSV no tiene filas con id y categoria.');
+        return;
+      }
+      let aplicadas = 0;
+      const invalidas: string[] = [];
+      const noEncontrados: string[] = [];
+      // De 400 en 400 (el servidor no acepta más de 500 por llamada)
+      for (let i = 0; i < filas.length; i += 400) {
+        const r = await admin.importarCategorias(token, filas.slice(i, i + 400));
+        aplicadas += r.aplicadas;
+        invalidas.push(...r.invalidas);
+        noEncontrados.push(...r.noEncontrados);
+      }
+      setAviso(
+        `Importadas ${aplicadas} categorías (quedan fijadas a mano).` +
+          (noEncontrados.length ? ` ${noEncontrados.length} ids no existen.` : '') +
+          (invalidas.length ? ` ${invalidas.length} filas con una categoría que no existe: ${invalidas.slice(0, 5).join('; ')}…` : ''),
+      );
+      await cargar(1);
+    } catch (e) {
+      manejar(e);
+    }
+  };
 
   useEffect(() => {
     setDatos(null);
@@ -243,6 +299,27 @@ function Rendimiento({ token, alFallar }: { token: string; alFallar: () => void 
           Todos
         </Chip>
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
+        <Texto apagado estilo={{ fontSize: 14 }}>
+          Motivo:
+        </Texto>
+        {MOTIVOS.map(([v, t]) => (
+          <Chip key={t} activo={motivo === v} onPress={() => setMotivo(v)}>
+            {t}
+          </Chip>
+        ))}
+      </ScrollView>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Boton variante="fantasma" onPress={() => void reclasificar()}>
+          Recalcular categorías
+        </Boton>
+        {Platform.OS === 'web' ? (
+          <Boton variante="fantasma" onPress={() => void importar()}>
+            Importar categorías (CSV)
+          </Boton>
+        ) : null}
+      </View>
+      {aviso ? <Aviso>{aviso}</Aviso> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {ORDENES.map(([v, t]) => (
           <Chip key={v} activo={orden === v} onPress={() => setOrden(v)}>
@@ -261,7 +338,7 @@ function Rendimiento({ token, alFallar }: { token: string; alFallar: () => void 
       {datos && datos.productos.length === 0 ? (
         <Aviso>{soloRevisar ? 'Nada para revisar ahora mismo.' : 'No hay productos con esta búsqueda.'}</Aviso>
       ) : null}
-      {datos?.productos.map((p) => <FilaProducto key={p.id} p={p} decidir={decidir} />)}
+      {datos?.productos.map((p) => <FilaProducto key={p.id} p={p} decidir={decidir} arbol={arbol} cambiarCategoria={cambiarCategoria} />)}
       {datos && datos.productos.length < datos.total ? (
         <Boton variante="fantasma" onPress={() => void cargar(pagina + 1)} estilo={{ alignSelf: 'center' }}>
           Ver más
@@ -288,11 +365,18 @@ function Dato({ etiqueta, valor, malo }: { etiqueta: string; valor: string; malo
 function FilaProducto({
   p,
   decidir,
+  arbol,
+  cambiarCategoria,
 }: {
   p: FilaRendimiento;
   decidir: (id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) => Promise<void>;
+  arbol: CategoriaArbol[];
+  cambiarCategoria: (id: string, categoriaId: string | null, subcategoriaId?: string | null) => Promise<void>;
 }) {
   const [ocupado, setOcupado] = useState(false);
+  const [editando, setEditando] = useState(false);
+  const cat = arbol.find((c) => c.id === p.categoriaId);
+  const sub = cat?.subcategorias.find((s) => s.id === p.subcategoriaId);
   const accion = async (d: Parameters<typeof decidir>[1]) => {
     setOcupado(true);
     await decidir(p.id, d);
@@ -314,9 +398,37 @@ function FilaProducto({
         {p.masVendido ? <MasVendido pequeno /> : null}
         <Text style={{ fontFamily: font.semi, fontSize: 16, color: colors.tinta, flexShrink: 1 }}>{p.nombre}</Text>
         <Text style={{ fontFamily: font.texto, fontSize: 13, color: colors.apagado }}>
-          {p.proveedorId} · {p.categoriaId} · {enTienda ? 'en la tienda' : p.retirado ? 'retirado por ti' : 'no publicado'}
+          {p.proveedorId} · {enTienda ? 'en la tienda' : p.retirado ? 'retirado por ti' : 'no publicado'}
         </Text>
       </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <Text style={{ fontFamily: font.medio, fontSize: 14, color: colors.tinta }}>
+          {cat?.nombre ?? p.categoriaId}
+          {sub ? ` › ${sub.nombre}` : ''}
+          {p.categoriaManual ? ' (fijada por ti)' : ' (automática)'}
+        </Text>
+        {p.categoriaProveedor ? (
+          <Text style={{ fontFamily: font.texto, fontSize: 13, color: colors.apagado }}>En el proveedor: {p.categoriaProveedor}</Text>
+        ) : null}
+        <Boton variante="fantasma" onPress={() => setEditando((e) => !e)}>
+          {editando ? 'Cerrar' : 'Cambiar categoría'}
+        </Boton>
+      </View>
+      {editando ? (
+        <ElegirCategoria
+          arbol={arbol}
+          categoriaId={p.categoriaId}
+          subcategoriaId={p.subcategoriaId}
+          manual={p.categoriaManual}
+          elegir={async (c, s) => {
+            setOcupado(true);
+            await cambiarCategoria(p.id, c, s);
+            setOcupado(false);
+            setEditando(false);
+          }}
+          ocupado={ocupado}
+        />
+      ) : null}
       {p.motivos.length ? (
         <Text style={{ fontFamily: font.medio, fontSize: 14, color: colors.rojo }}>Para revisar: {p.motivos.join(' · ')}</Text>
       ) : null}
@@ -578,4 +690,137 @@ function EditarUmbrales({
       </Boton>
     </View>
   );
+}
+
+// ---------- Categorías ----------
+
+const MOTIVOS: [string | undefined, string][] = [
+  [undefined, 'Todos'],
+  ['Sin foto', 'Sin foto'],
+  ['Categoría dudosa', 'Categoría dudosa'],
+  ['Posible duplicado', 'Duplicados'],
+  ['marca de vendedor', 'Marca de vendedor'],
+  ['Raro', 'Raros o de prueba'],
+  ['de ejemplo', 'De ejemplo'],
+];
+
+/** Elegir la categoría (y la subcategoría) de un producto. Queda fijada: la sincronización no la cambia. */
+function ElegirCategoria({
+  arbol,
+  categoriaId,
+  subcategoriaId,
+  manual,
+  elegir,
+  ocupado,
+}: {
+  arbol: CategoriaArbol[];
+  categoriaId: string;
+  subcategoriaId: string | null;
+  manual: boolean;
+  elegir: (categoriaId: string | null, subcategoriaId?: string | null) => Promise<void>;
+  ocupado: boolean;
+}) {
+  const [cat, setCat] = useState(categoriaId);
+  const [sub, setSub] = useState<string | null>(subcategoriaId);
+  const subs = arbol.find((c) => c.id === cat)?.subcategorias ?? [];
+  return (
+    <View style={{ gap: 8, padding: 12, borderRadius: radius.md, backgroundColor: colors.suave }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {arbol.map((c) => (
+          <Chip
+            key={c.id}
+            activo={cat === c.id}
+            onPress={() => {
+              setCat(c.id);
+              setSub(null);
+            }}
+          >
+            {c.nombre}
+          </Chip>
+        ))}
+      </View>
+      {subs.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <Chip activo={!sub} onPress={() => setSub(null)}>
+            Sin subcategoría
+          </Chip>
+          {subs.map((s) => (
+            <Chip key={s.id} activo={sub === s.id} onPress={() => setSub(s.id)}>
+              {s.nombre}
+            </Chip>
+          ))}
+        </View>
+      ) : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Boton variante="oscuro" cargando={ocupado} onPress={() => void elegir(cat, sub)}>
+          Guardar categoría
+        </Boton>
+        {manual ? (
+          <Boton variante="fantasma" cargando={ocupado} onPress={() => void elegir(null)}>
+            Volver a la automática
+          </Boton>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** En la web: abre el selector de archivos y devuelve el texto del CSV (o null). */
+function elegirArchivoCsv(): Promise<string | null> {
+  return new Promise((resolver) => {
+    if (typeof document === 'undefined') return resolver(null);
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,text/csv';
+    input.onchange = () => {
+      const f = input.files?.[0];
+      if (!f) return resolver(null);
+      f.text().then(resolver, () => resolver(null));
+    };
+    input.click();
+  });
+}
+
+/**
+ * Filas de un CSV con columnas id y categoria (y subcategoria). Vale el de la
+ * auditoría: usa categoria_propuesta y subcategoria_propuesta si están.
+ */
+function filasCsv(texto: string): { id: string; categoria: string; subcategoria?: string }[] {
+  const filas: string[][] = [];
+  let fila: string[] = [];
+  let celda = '';
+  let comillas = false;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (comillas) {
+      if (c === '"' && texto[i + 1] === '"') {
+        celda += '"';
+        i++;
+      } else if (c === '"') comillas = false;
+      else celda += c;
+    } else if (c === '"') comillas = true;
+    else if (c === ',') {
+      fila.push(celda);
+      celda = '';
+    } else if (c === '\n') {
+      fila.push(celda);
+      filas.push(fila);
+      fila = [];
+      celda = '';
+    } else if (c !== '\r') celda += c;
+  }
+  if (celda || fila.length) {
+    fila.push(celda);
+    filas.push(fila);
+  }
+  const [cabecera, ...resto] = filas;
+  if (!cabecera) return [];
+  const col = (...nombres: string[]) => nombres.map((n) => cabecera.indexOf(n)).find((i) => i >= 0) ?? -1;
+  const iId = col('id');
+  const iCat = col('categoria_propuesta', 'categoria');
+  const iSub = col('subcategoria_propuesta', 'subcategoria');
+  if (iId < 0 || iCat < 0) return [];
+  return resto
+    .map((f) => ({ id: f[iId]?.trim(), categoria: f[iCat]?.trim(), subcategoria: iSub >= 0 ? f[iSub]?.trim() || undefined : undefined }))
+    .filter((f): f is { id: string; categoria: string; subcategoria: string | undefined } => !!f.id && !!f.categoria && f.categoria !== 'ejemplo');
 }

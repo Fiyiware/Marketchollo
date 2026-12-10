@@ -30,6 +30,55 @@ export function sinProveedor(texto: string): string {
 }
 
 /**
+ * Marcas de vendedores dentro de Dropea que salen en el nombre del producto
+ * ("Antena TV Green Lyca GL70888"). Tampoco las ve el cliente: el producto es
+ * de Marketchollo. Con su código de modelo (GL + números) detrás.
+ */
+export const MARCAS_VENDEDOR = /\bgreen\s?-?lyca\b(?:\s+gl\s?-?\d{3,}\w*)?|\bgl\d{4,}\w*\b/gi;
+
+/** ¿El nombre lleva la marca de un vendedor? (para marcarlo en el panel) */
+export function llevaMarcaVendedor(texto: string | null | undefined): boolean {
+  if (!texto) return false;
+  MARCAS_VENDEDOR.lastIndex = 0;
+  const si = MARCAS_VENDEDOR.test(texto);
+  MARCAS_VENDEDOR.lastIndex = 0;
+  return si;
+}
+
+// Siglas que se quedan en mayúsculas al pasar un nombre "EN MAYÚSCULAS" a normal
+const SIGLAS = new Set(['LED', 'USB', 'TV', 'RGB', 'HD', 'UHD', 'GPS', 'IPL', 'TDT', 'SD', 'PC', 'LCD', 'UV', 'VR', 'XL', 'XXL', 'TWS', 'HDMI', 'WIFI', 'EVA', 'ABS', 'PVC', 'SPF', 'IP', 'CC', 'ML', 'MAX', 'PRO', 'II', 'III', 'IV']);
+
+/**
+ * El nombre que ve el cliente: sin proveedor, sin marca de vendedor, sin
+ * coletillas técnicas ("(ID: 11913, SKU: CAJA…)"), sin emojis y, si viene todo
+ * en mayúsculas, en minúsculas con la primera en mayúscula.
+ * El original se guarda aparte (Producto.nombreProveedor) para el panel.
+ */
+export function nombreParaCliente(nombre: string): string {
+  let t = sinProveedor(nombre ?? '');
+  MARCAS_VENDEDOR.lastIndex = 0;
+  t = t
+    .replace(MARCAS_VENDEDOR, ' ')
+    .replace(/[([]\s*(?:id|sku|ref|ean)\s*:[^)\]]*[)\]]/gi, ' ')
+    .replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, ' ')
+    .replace(/\(\s*\)|\[\s*\]/g, ' ')
+    .replace(/\s+([,.;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s\-–—|·:,]+|[\s\-–—|·:,]+$/g, '')
+    .trim();
+  const letras = t.replace(/[^\p{L}]/gu, '');
+  const mayus = letras.replace(/[^\p{Lu}]/gu, '');
+  if (letras.length >= 6 && mayus.length / letras.length > 0.8) {
+    t = t
+      .split(' ')
+      .map((p) => (SIGLAS.has(p.replace(/[^\p{L}]/gu, '').toUpperCase()) || /\d/.test(p) ? p : p.toLowerCase()))
+      .join(' ');
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  return t || sinProveedor(nombre ?? '').trim();
+}
+
+/**
  * Cómo se llama un envío ante el cliente. Uno solo: "Envío". Varios (el pedido
  * sale de almacenes distintos): "Envío (paquete 1)", "Envío (paquete 2)".
  */

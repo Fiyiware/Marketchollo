@@ -23,7 +23,19 @@ const ORDENES: [Orden, string][] = [
   ['valoracion', 'Mejor valorados'],
 ];
 
-export function Listado({ titulo, categoria, q }: { titulo: string; categoria?: string; q?: string }) {
+export function Listado({
+  titulo,
+  categoria,
+  q,
+  subcategorias,
+}: {
+  titulo: string;
+  categoria?: string;
+  q?: string;
+  // Chips de subcategorías (en la página de una categoría)
+  subcategorias?: { id: string; nombre: string; productos: number }[];
+}) {
+  const [sub, setSub] = useState<string | undefined>(undefined);
   const [max, setMax] = useState(0);
   const [orden, setOrden] = useState<Orden>('relevancia');
   const [productos, setProductos] = useState<Producto[] | null>(null);
@@ -34,13 +46,16 @@ export function Listado({ titulo, categoria, q }: { titulo: string; categoria?: 
 
   const cargar = useCallback(
     async (p: number) => {
-      const r = await api.productos({ categoria, q, max: max || undefined, orden, pagina: p });
+      const r = await api.productos({ categoria, subcategoria: sub, q, max: max || undefined, orden, pagina: p });
       setTotal(r.total);
       setPagina(p);
       setProductos((prev) => (p === 1 ? r.productos : [...(prev ?? []), ...r.productos]));
     },
-    [categoria, q, max, orden],
+    [categoria, sub, q, max, orden],
   );
+
+  // Otra categoría: fuera la subcategoría elegida
+  useEffect(() => setSub(undefined), [categoria]);
 
   useEffect(() => {
     setProductos(null);
@@ -60,6 +75,18 @@ export function Listado({ titulo, categoria, q }: { titulo: string; categoria?: 
           <Link href="/">Inicio</Link> › {titulo}
         </Text>
         <Titulo>{titulo}</Titulo>
+        {subcategorias?.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            <Chip activo={!sub} onPress={() => setSub(undefined)}>
+              Todo
+            </Chip>
+            {subcategorias.map((s) => (
+              <Chip key={s.id} activo={sub === s.id} onPress={() => setSub(s.id)}>
+                {s.nombre}
+              </Chip>
+            ))}
+          </ScrollView>
+        ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {PRECIOS.map(([v, t]) => (
             <Chip key={v} activo={max === v} onPress={() => setMax(v)}>

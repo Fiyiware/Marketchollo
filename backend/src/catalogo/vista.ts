@@ -4,13 +4,14 @@ import { imagenesVisibles } from '../imagenes/elegir';
 import { imagenesParaCliente, imagenParaCliente } from '../imagenes/rutas';
 import type { Categoria, Producto } from '@prisma/client';
 import type { Bloque } from './descripcion';
-import { sinProveedor } from '../common/marca';
+import { nombreParaCliente } from '../common/marca';
 import { precioAntes } from './precios';
 
 export interface ProductoPublico {
   id: string;
   nombre: string;
   categoria: { id: string; nombre: string; color: string };
+  subcategoria: { id: string; nombre: string } | null;
   // Miniatura de la primera imagen que funciona (null: placeholder de la marca)
   imagen: string | null;
   // Las siguientes, por si la primera falla en el navegador (máx. 2)
@@ -49,13 +50,14 @@ export interface FichaPublica extends ProductoPublico {
   envio: { envioCent: number; envioGratisDesdeCent: number };
 }
 
-export function productoPublico(p: Producto & { categoria: Categoria }): ProductoPublico {
+export function productoPublico(p: Producto & { categoria: Categoria; subcategoria?: Categoria | null }): ProductoPublico {
   const antes = precioAntes(p.pvpCent, p.pvrCent);
   const visibles = imagenesVisibles(p);
   return {
     id: p.id,
-    nombre: sinProveedor(p.nombre),
+    nombre: nombreParaCliente(p.nombre),
     categoria: { id: p.categoria.id, nombre: p.categoria.nombre, color: p.categoria.color },
+    subcategoria: p.subcategoria ? { id: p.subcategoria.id, nombre: p.subcategoria.nombre } : null,
     imagen: imagenParaCliente(visibles[0], true),
     alternativas: imagenesParaCliente(visibles.slice(1, 3), true),
     precioCent: p.pvpCent,

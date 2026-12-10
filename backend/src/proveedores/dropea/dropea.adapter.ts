@@ -29,7 +29,7 @@ import {
   ResultadoPedidoProveedor,
   StockProveedor,
 } from '../adaptador';
-import { traducirCategoria } from '../categorias';
+import { clasificar } from '../categorias';
 import { catalogoEjemplo } from '../ejemplo/catalogo-ejemplo';
 import { crearPedidoSimulado, estadoSimulado } from '../ejemplo/pedidos-ejemplo';
 import { costeEnvioDropea, pesoFacturable, pesoTotal } from '../envios';
@@ -39,6 +39,51 @@ import { ErrorTransitorio } from '../adaptador';
 import { ErrorProveedor, esperar, peticionJson } from '../http';
 
 const POR_PAGINA = 100;
+
+// Nombres de las categorías de Dropea por su id, por si
+// /dropshipper/products/categories no contesta (vistos en la auditoría del
+// 10/12/2026). Los productos traen solo `category_id`.
+export const CATEGORIAS_DROPEA: Record<string, string> = {
+  '27': 'Hogar y cocina',
+  '28': 'Salud y cuidado personal',
+  '29': 'Electrónica',
+  '30': 'Deportes y aire libre',
+  '31': 'Productos para mascotas',
+  '32': 'Bricolaje y herramientas',
+  '33': 'Belleza',
+  '34': 'Juguetes y juegos',
+  '35': 'Oficina y papelería',
+  '36': 'Iluminación',
+  '37': 'Jardín',
+  '38': 'Bebé',
+  '39': 'Equipaje',
+  '40': 'Coche y moto',
+  '41': 'Ropa',
+  '42': 'Informática',
+  '44': 'Zapatos y complementos',
+  '45': 'Alimentación y bebidas',
+  '46': 'Joyería y bisutería',
+  '49': 'utensilios de cocina',
+  '51': 'Joyería y bisutería',
+};
+
+/** {id → nombre} de la respuesta de /dropshipper/products/categories (lista plana o con hijas). */
+export function mapaCategorias(respuesta: unknown): Map<string, string> {
+  const m = new Map<string, string>();
+  const recorrer = (items: unknown[]) => {
+    for (const it of items) {
+      if (!it || typeof it !== 'object') continue;
+      const o = it as Record<string, any>;
+      const id = texto(campo(o, 'id', 'category_id'));
+      const nombre = texto(campo(o, 'name', 'title', 'label'), 'es');
+      if (id && nombre) m.set(id, nombre);
+      const hijas = campo<unknown[]>(o, 'children', 'subcategories', 'categories');
+      if (Array.isArray(hijas)) recorrer(hijas);
+    }
+  };
+  recorrer(lista<unknown>(respuesta));
+  return m;
+}
 const PAUSA_ENTRE_PAGINAS_MS = 1_100;
 
 // VERIFICAR con la spec: nombres de campos de producto y variante.
@@ -297,6 +342,7 @@ export class DropeaAdapter implements AdaptadorProveedor {
       return;
     }
     this.diagnostico = undefined;
+    await this.cargarCategorias();
     let brutos = 0;
     let validos = 0;
     for (let pagina = 1; ; pagina++) {
@@ -336,6 +382,28 @@ export class DropeaAdapter implements AdaptadorProveedor {
     }
   }
 
+  // Nombres de las categorías de Dropea (id → nombre), para clasificar
+  private categorias = new Map<string, string>(Object.entries(CATEGORIAS_DROPEA));
+
+  /** Pide los nombres de las categorías; si falla, se queda con la tabla fija. */
+  private async cargarCategorias() {
+    try {
+      const m = mapaCategorias(await this.pedir<unknown>('/dropshipper/products/categories'));
+      if (m.size) this.categorias = new Map([...Object.entries(CATEGORIAS_DROPEA), ...m]);
+    } catch (e) {
+      this.logger.warn(`Dropea: categorías no disponibles (${(e as Error).message}); se usa la tabla fija`);
+    }
+  }
+
+  /** El nombre de la categoría de Dropea de un producto (llega como `category_id`). */
+  private categoriaDe(pr: Record<string, any>): string | undefined {
+    const id = texto(campo(pr, 'category_id', 'categoryId'));
+    const directa = texto(campo(pr, 'category', 'category_name', 'categories'), 'name');
+    // Si `category` es un número, también es un id
+    for (const k of [id, directa]) if (k && this.categorias.has(k)) return this.categorias.get(k);
+    return directa && !/^\d+$/.test(directa) ? directa : undefined;
+  }
+
   /** Forma de la primera página de la última sincronización (para depurar). */
   diagnostico?: string;
 
@@ -349,7 +417,8 @@ export class DropeaAdapter implements AdaptadorProveedor {
   normalizar(p: ProductoDropea): ProductoProveedor[] {
     const pr = p as unknown as Record<string, any>;
     const nombre = texto(campo(pr, 'name', 'title', 'product_name')) ?? '';
-    const categoria = texto(campo(pr, 'category', 'category_name', 'categories'));
+    const categoria = this.categoriaDe(pr);
+    const clase = clasificar(nombre, categoria);
     // `media` llega como {images: [...], videos: [...]}; `images` puede ser
     // una lista de textos o de objetos.
     const imagenes = [
@@ -388,7 +457,10 @@ export class DropeaAdapter implements AdaptadorProveedor {
           subproveedor: dueno,
           grupo: `dropea-${texto(campo(pr, 'id')) ?? ref}`,
           opcion: variantes.length > 1 ? opcion : undefined,
-          categoriaId: traducirCategoria(categoria, nombre),
+          categoriaId: clase.categoriaId,
+          subcategoriaId: clase.subcategoriaId,
+          categoriaDudosa: clase.dudosa,
+          categoriaProveedor: categoria,
           nombre,
           descripcion: texto(campo(pr, 'description', 'body_html'), 'es', 'text', 'html') ?? '',
           // Las imágenes de Dropea piden el token: se guardan como URL nuestra

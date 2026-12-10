@@ -71,12 +71,23 @@ export interface Categoria {
   nombre: string;
   color: string;
   productos: number;
+  // Las que tienen productos ("Cocina y menaje", "Limpieza"...)
+  subcategorias?: { id: string; nombre: string; productos: number }[];
+}
+
+/** Árbol completo de categorías (panel). */
+export interface CategoriaArbol {
+  id: string;
+  nombre: string;
+  color: string;
+  subcategorias: { id: string; nombre: string }[];
 }
 
 export interface Producto {
   id: string;
   nombre: string;
   categoria: { id: string; nombre: string; color: string };
+  subcategoria?: { id: string; nombre: string } | null;
   // Miniatura de la primera imagen que funciona (null: placeholder de la marca)
   imagen: string | null;
   // Las siguientes, por si la primera no carga
@@ -239,6 +250,9 @@ export interface FilaRendimiento {
   nombre: string;
   proveedorId: string;
   categoriaId: string;
+  subcategoriaId: string | null;
+  categoriaManual: boolean;
+  categoriaProveedor: string | null;
   imagen: string | null;
   pvpCent: number;
   costeCent: number;
@@ -307,14 +321,27 @@ export interface PedidoAdmin {
 
 export const admin = {
   pedidos: (t: string) => pedir<PedidoAdmin[]>('/admin/pedidos', { admin: t }),
-  rendimiento: (t: string, f: { revisar?: boolean; orden?: OrdenRendimiento; q?: string; pagina?: number }) => {
+  rendimiento: (t: string, f: { revisar?: boolean; orden?: OrdenRendimiento; q?: string; motivo?: string; categoria?: string; pagina?: number }) => {
     const p = new URLSearchParams();
     if (f.revisar) p.set('revisar', '1');
+    if (f.motivo) p.set('motivo', f.motivo);
+    if (f.categoria) p.set('categoria', f.categoria);
     if (f.orden) p.set('orden', f.orden);
     if (f.q) p.set('q', f.q);
     if (f.pagina) p.set('pagina', String(f.pagina));
     return pedir<{ total: number; paraRevisar: number; pagina: number; productos: FilaRendimiento[] }>(`/admin/rendimiento?${p}`, { admin: t });
   },
+  arbolCategorias: (t: string) => pedir<CategoriaArbol[]>('/admin/categorias', { admin: t }),
+  // categoriaId null = quitar la manual y volver a la automática
+  fijarCategoria: (t: string, id: string, categoriaId: string | null, subcategoriaId?: string | null) =>
+    pedir<{ productos: number }>(`/admin/productos/${id}/categoria`, { method: 'PUT', admin: t, body: { categoriaId, subcategoriaId } }),
+  importarCategorias: (t: string, filas: { id: string; categoria: string; subcategoria?: string }[]) =>
+    pedir<{ aplicadas: number; productos: number; noEncontrados: string[]; invalidas: string[] }>('/admin/categorias/importar', {
+      method: 'POST',
+      admin: t,
+      body: { filas },
+    }),
+  reclasificar: (t: string) => pedir<{ revisados: number; cambiados: number }>('/admin/categorias/reclasificar', { method: 'POST', admin: t }),
   decidir: (t: string, id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) =>
     pedir<{ ok: true }>(`/admin/productos/${id}/decision`, { method: 'PUT', admin: t, body: d }),
   resenas: (t: string, estado: string) => pedir<{ total: number; resenas: ResenaAdmin[] }>(`/admin/resenas?estado=${estado}`, { admin: t }),
@@ -331,9 +358,10 @@ export const api = {
   tienda: () => pedir<Tienda>('/tienda'),
   portada: () => pedir<{ chollos: Producto[]; masVendidos: Producto[]; categorias: Categoria[] }>('/portada'),
   categorias: () => pedir<Categoria[]>('/categorias'),
-  productos: (f: { categoria?: string; q?: string; max?: number; orden?: Orden; pagina?: number }) => {
+  productos: (f: { categoria?: string; subcategoria?: string; q?: string; max?: number; orden?: Orden; pagina?: number }) => {
     const p = new URLSearchParams();
     if (f.categoria) p.set('categoria', f.categoria);
+    if (f.subcategoria) p.set('subcategoria', f.subcategoria);
     if (f.q) p.set('q', f.q);
     if (f.max) p.set('max', String(f.max));
     if (f.orden) p.set('orden', f.orden);

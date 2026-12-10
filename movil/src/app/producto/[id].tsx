@@ -37,7 +37,10 @@ export default function PantallaProducto() {
       (f) => {
         setP(f);
         capturar('ver_producto', { categoria: f.categoria.id, precio: f.precioCent / 100 });
-        api.productos({ categoria: f.categoria.id }).then((r) => setRelacionados(r.productos.filter((x) => x.id !== f.id)));
+        // De su misma subcategoría si la tiene (más parecidos que toda la categoría)
+        api
+          .productos(f.subcategoria ? { categoria: f.categoria.id, subcategoria: f.subcategoria.id } : { categoria: f.categoria.id })
+          .then((r) => setRelacionados(r.productos.filter((x) => x.id !== f.id)));
       },
       (e: Error) => setError(e.message),
     );
@@ -228,7 +231,7 @@ export default function PantallaProducto() {
 
         {relacionados.length ? (
           <View style={{ gap: 16, marginTop: 24 }}>
-            <Titulo nivel={2}>Más en {p.categoria.nombre}</Titulo>
+            <Titulo nivel={2}>Más en {p.subcategoria?.nombre ?? p.categoria.nombre}</Titulo>
             <Cuadricula productos={relacionados.slice(0, 8)} />
           </View>
         ) : null}

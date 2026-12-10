@@ -15,6 +15,7 @@ export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 
 
 export interface FiltroProductos {
   categoria?: string;
+  subcategoria?: string;
   q?: string;
   maxCent?: number;
   orden?: Orden;
@@ -69,19 +70,30 @@ export class CatalogoService {
     };
   }
 
+  /** Las categorías con productos, en orden, cada una con sus subcategorías con productos. */
   async categorias() {
-    const [categorias, cuentas] = await Promise.all([
+    const enVenta = { ...EN_TIENDA, principal: true, stock: { gt: 0 } };
+    const [categorias, cuentas, cuentasSub] = await Promise.all([
       this.prisma.categoria.findMany({ orderBy: { orden: 'asc' } }),
-      this.prisma.producto.groupBy({
-        by: ['categoriaId'],
-        where: { ...EN_TIENDA, principal: true, stock: { gt: 0 } },
-        _count: { _all: true },
-      }),
+      this.prisma.producto.groupBy({ by: ['categoriaId'], where: enVenta, _count: { _all: true } }),
+      this.prisma.producto.groupBy({ by: ['subcategoriaId'], where: { ...enVenta, subcategoriaId: { not: null } }, _count: { _all: true } }),
     ]);
     const n = new Map(cuentas.map((c) => [c.categoriaId, c._count._all]));
+    const nSub = new Map(cuentasSub.map((c) => [c.subcategoriaId, c._count._all]));
     return categorias
-      .map((c) => ({ id: c.id, nombre: c.nombre, color: c.color, productos: n.get(c.id) ?? 0 }))
-      .filter((c) => c.productos > 0);
+      .filter((c) => !c.padreId)
+      .map((c) => ({
+        id: c.id,
+        nombre: c.nombre,
+        color: c.color,
+        productos: n.get(c.id) ?? 0,
+        subcategorias: categorias
+          .filter((s) => s.padreId === c.id && (nSub.get(s.id) ?? 0) > 0)
+          .map((s) => ({ id: s.id, nombre: s.nombre, productos: nSub.get(s.id) ?? 0 })),
+      }))
+      .filter((c) => c.productos > 0)
+      // "Otros chollos" siempre al final
+      .sort((a, b) => Number(a.id === 'otros') - Number(b.id === 'otros'));
   }
 
   async listar(f: FiltroProductos): Promise<{ productos: ProductoPublico[]; total: number; pagina: number }> {
@@ -92,12 +104,14 @@ export class CatalogoService {
       principal: true,
       stock: { gt: 0 },
       ...(f.categoria ? { categoriaId: f.categoria } : {}),
+      ...(f.subcategoria ? { subcategoriaId: f.subcategoria } : {}),
       ...(f.maxCent ? { pvpCent: { lte: f.maxCent } } : {}),
       ...(f.q?.trim()
         ? {
             OR: [
               { nombre: { contains: f.q.trim(), mode: 'insensitive' } },
               { categoria: { nombre: { contains: f.q.trim(), mode: 'insensitive' } } },
+              { subcategoria: { nombre: { contains: f.q.trim(), mode: 'insensitive' } } },
             ],
           }
         : {}),
@@ -105,7 +119,7 @@ export class CatalogoService {
     const [filas, total] = await Promise.all([
       this.prisma.producto.findMany({
         where,
-        include: { categoria: true },
+        include: { categoria: true, subcategoria: true },
         orderBy: [...ORDENES[f.orden ?? 'relevancia'], { id: 'asc' }],
         skip: (pagina - 1) * porPagina,
         take: porPagina,
@@ -126,7 +140,7 @@ export class CatalogoService {
   }
 
   async ficha(id: string): Promise<FichaPublica> {
-    const p = await this.prisma.producto.findUnique({ where: { id }, include: { categoria: true, proveedor: true } });
+    const p = await this.prisma.producto.findUnique({ where: { id }, include: { categoria: true, subcategoria: true, proveedor: true } });
     if (!p || !p.publicable || p.retirado) throw new NotFoundException('Este producto ya no está disponible.');
     const hermanas = p.grupo
       ? await this.prisma.producto.findMany({
