@@ -1,4 +1,4 @@
-import { DropeaAdapter, estadoDropeaUnificado } from './dropea.adapter';
+import { DropeaAdapter, estadoDropeaUnificado, lista } from './dropea.adapter';
 
 describe('DropeaAdapter', () => {
   const adaptador = new DropeaAdapter();
@@ -34,6 +34,37 @@ describe('DropeaAdapter', () => {
       pesoGramos: 600,
     });
     expect(b.stock).toBe(0);
+  });
+
+  it('saca la lista de productos venga como venga la respuesta', () => {
+    expect(lista([1, 2])).toEqual([1, 2]);
+    expect(lista({ data: [1] })).toEqual([1]);
+    expect(lista({ products: [1] })).toEqual([1]);
+    expect(lista({ data: { items: [1, 2] }, meta: {} })).toEqual([1, 2]);
+    expect(lista({ data: { data: [3] } })).toEqual([3]);
+    expect(lista({ message: 'x' })).toEqual([]);
+  });
+
+  it('un producto sin variantes es su propia variante, y con stock 0 también entra', () => {
+    const [p] = adaptador.normalizar({
+      id: 5,
+      name: 'Base de maquillaje',
+      category: 'Belleza',
+      price: '3.20',
+      stock: 0,
+      sku: 'BM-1',
+    } as never);
+    expect(p).toMatchObject({ refProveedor: '5', nombre: 'Base de maquillaje', costeCent: 320, stock: 0 });
+  });
+
+  it('acepta otros nombres de campo habituales', () => {
+    const [p] = adaptador.normalizar({
+      id: 9,
+      title: 'Lámpara',
+      owner_id: 3,
+      product_variants: [{ id: 91, cost_price: 4.5, quantity: 7, barcode: '123' }],
+    } as never);
+    expect(p).toMatchObject({ refProveedor: '91', subproveedor: '3', costeCent: 450, stock: 7, ean: '123' });
   });
 
   it('traduce los estados de Dropea', () => {

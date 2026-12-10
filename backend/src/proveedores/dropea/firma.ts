@@ -24,3 +24,16 @@ export function firmaDropeaValida(
   const recibida = Buffer.from(cabecera.trim());
   return esperada.length === recibida.length && timingSafeEqual(esperada, recibida);
 }
+
+/**
+ * Dropea crea una suscripción por tema y cada una puede tener su propio
+ * secreto. DROPEA_WEBHOOK_SECRET admite varios separados por comas: la firma
+ * vale si cuadra con cualquiera.
+ */
+export function firmaDropeaValidaAlguna(cuerpo: Buffer, cabecera: string | undefined, secretos: string | undefined): boolean {
+  return (secretos ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .some((s) => firmaDropeaValida(cuerpo, cabecera, s));
+}

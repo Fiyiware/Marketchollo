@@ -74,9 +74,10 @@ interface PedidoDropea {
 }
 
 /** Euros (número o texto) a céntimos. */
-function aCentimos(valor: number | string | undefined | null): number | undefined {
+function aCentimos(valor: unknown): number | undefined {
   if (valor === undefined || valor === null || valor === '') return undefined;
-  const n = typeof valor === 'string' ? Number(valor.replace(',', '.')) : valor;
+  if (typeof valor === 'object') valor = (valor as { amount?: unknown; value?: unknown }).amount ?? (valor as { value?: unknown }).value;
+  const n = typeof valor === 'string' ? Number(valor.replace(',', '.')) : Number(valor);
   return Number.isFinite(n) ? Math.round(n * 100) : undefined;
 }
 
@@ -86,12 +87,46 @@ function aGramos(peso: number | undefined): number | undefined {
   return peso < 50 ? Math.round(peso * 1000) : Math.round(peso);
 }
 
-/** Saca la lista de una respuesta paginada, venga como venga. VERIFICAR. */
-function lista<T>(respuesta: unknown): T[] {
+/**
+ * Saca la lista de una respuesta paginada, venga como venga: un array suelto,
+ * o dentro de `data`, `items`, `results` o `products` (también anidados,
+ * como `{ data: { items: [...] } }`).
+ */
+export function lista<T>(respuesta: unknown, profundidad = 0): T[] {
   if (Array.isArray(respuesta)) return respuesta as T[];
-  const r = respuesta as { data?: unknown; items?: unknown; results?: unknown };
-  const l = r?.data ?? r?.items ?? r?.results;
-  return Array.isArray(l) ? (l as T[]) : [];
+  if (!respuesta || typeof respuesta !== 'object' || profundidad > 2) return [];
+  const r = respuesta as Record<string, unknown>;
+  for (const clave of ['data', 'items', 'results', 'products', 'records', 'rows']) {
+    if (r[clave] === undefined) continue;
+    const l = lista<T>(r[clave], profundidad + 1);
+    if (l.length) return l;
+  }
+  return [];
+}
+
+/** Total de páginas si la respuesta lo dice (meta.last_page, total_pages…). */
+function totalPaginas(respuesta: unknown): number | undefined {
+  if (!respuesta || typeof respuesta !== 'object' || Array.isArray(respuesta)) return undefined;
+  const r = respuesta as Record<string, any>;
+  const fuentes = [r, r.meta, r.pagination, r.data?.meta, r.data?.pagination].filter(Boolean);
+  for (const f of fuentes) {
+    const n = Number(f.last_page ?? f.total_pages ?? f.totalPages ?? f.pages);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return undefined;
+}
+
+/** Primer valor definido entre varios nombres de campo posibles. */
+function campo<T = unknown>(o: Record<string, any> | undefined, ...claves: string[]): T | undefined {
+  if (!o) return undefined;
+  for (const c of claves) if (o[c] !== undefined && o[c] !== null && o[c] !== '') return o[c] as T;
+  return undefined;
+}
+
+/** Las claves de un objeto, para el diagnóstico (nunca los valores). */
+function claves(o: unknown): string {
+  if (Array.isArray(o)) return `array(${o.length})`;
+  return o && typeof o === 'object' ? Object.keys(o).join(',') : typeof o;
 }
 
 export function estadoDropeaUnificado(status = '', subStatus = ''): EstadoUnificado {
@@ -139,51 +174,92 @@ export class DropeaAdapter implements AdaptadorProveedor {
       yield catalogoEjemplo('dropea');
       return;
     }
+    this.diagnostico = undefined;
+    let brutos = 0;
+    let validos = 0;
     for (let pagina = 1; ; pagina++) {
       const respuesta = await this.pedir<unknown>(
         `/dropshipper/products?page=${pagina}&limit=${POR_PAGINA}&sort=updated_at&direction=desc`,
       );
       const productos = lista<ProductoDropea>(respuesta);
-      if (productos.length === 0) return;
-      yield productos.flatMap((p) => this.normalizar(p));
-      if (productos.length < POR_PAGINA) return;
+      if (pagina === 1) {
+        // Si algo no cuadra, esto sale en el log y en la respuesta del panel
+        // para ver la forma real de la API (solo nombres de campo).
+        const primero = productos[0] as Record<string, any> | undefined;
+        const variantes = primero ? campo<unknown[]>(primero, 'variants', 'product_variants', 'variations') : undefined;
+        this.diagnostico =
+          `respuesta: {${claves(respuesta)}}; productos en la página 1: ${productos.length}` +
+          (primero ? `; producto: {${claves(primero)}}` : '') +
+          (Array.isArray(variantes) && variantes[0] ? `; variante: {${claves(variantes[0])}}` : '');
+      }
+      if (productos.length === 0) break;
+      brutos += productos.length;
+      const normalizados = productos.flatMap((p) => this.normalizar(p));
+      validos += normalizados.length;
+      yield normalizados;
+      const total = totalPaginas(respuesta);
+      if (total !== undefined ? pagina >= total : productos.length < POR_PAGINA) break;
       await esperar(PAUSA_ENTRE_PAGINAS_MS);
+    }
+    if (validos === 0) {
+      this.logger.warn(`Dropea: ${brutos} productos recibidos y 0 válidos. ${this.diagnostico ?? ''}`);
     }
   }
 
+  /** Forma de la primera página de la última sincronización (para depurar). */
+  diagnostico?: string;
+
+  /** Primera página tal cual, para el panel de admin (depurar el formato). */
+  async muestra(): Promise<unknown> {
+    if (this.modo === 'ejemplo') return { modo: 'ejemplo' };
+    const respuesta = await this.pedir<unknown>(`/dropshipper/products?page=1&limit=2`);
+    return respuesta;
+  }
+
   normalizar(p: ProductoDropea): ProductoProveedor[] {
-    const nombre = (p.name ?? p.title ?? '').trim();
-    const categoria = typeof p.category === 'string' ? p.category : p.category?.name;
-    const imagenes = (p.images ?? [])
-      .map((i) => (typeof i === 'string' ? i : i.url))
+    const pr = p as unknown as Record<string, any>;
+    const nombre = String(campo(pr, 'name', 'title', 'product_name') ?? '').trim();
+    const cat = campo<any>(pr, 'category', 'category_name', 'categories');
+    const categoria =
+      typeof cat === 'string' ? cat : Array.isArray(cat) ? (typeof cat[0] === 'string' ? cat[0] : cat[0]?.name) : cat?.name;
+    const imagenes = (campo<any[]>(pr, 'images', 'media') ?? [])
+      .map((i) => (typeof i === 'string' ? i : (i?.url ?? i?.src)))
       .filter((u): u is string => Boolean(u));
-    if (p.image_url) imagenes.unshift(p.image_url);
-    const variantes = p.variants?.length ? p.variants : [];
+    const portada = campo<string>(pr, 'image_url', 'image', 'thumbnail');
+    if (typeof portada === 'string') imagenes.unshift(portada);
+    // Un producto sin variantes se trata como su única variante.
+    const lista = campo<any[]>(pr, 'variants', 'product_variants', 'variations');
+    const variantes: Record<string, any>[] = Array.isArray(lista) && lista.length ? lista : [pr];
     const ajusteIva = this.precioConIva ? 1 / 1.21 : 1;
+    const dueno = campo(pr, 'owner_user_id', 'owner_id', 'supplier_id', 'owner');
 
     return variantes.flatMap((v) => {
-      const ref = v.variant_id ?? v.id;
-      const coste = aCentimos(v.price);
-      if (ref === undefined || coste === undefined) return [];
-      const opcion = (v.name ?? v.title)?.trim();
+      const ref = campo(v, 'variant_id', 'id', 'sku');
+      const coste = aCentimos(campo(v, 'price', 'cost', 'cost_price', 'wholesale_price') ?? (v === pr ? undefined : campo(pr, 'price', 'cost')));
+      if (ref === undefined || coste === undefined || coste <= 0) return [];
+      const opcion = String(campo(v, 'name', 'title') ?? '').trim();
+      const stock = Number(campo(v, 'stock', 'quantity', 'available_stock', 'inventory') ?? 0);
+      const imagenVariante = campo<string>(v, 'image_url', 'image');
       return [
         {
           refProveedor: String(ref),
-          subproveedor: p.owner_user_id !== undefined ? String(p.owner_user_id) : undefined,
-          grupo: `dropea-${p.id}`,
+          subproveedor: dueno !== undefined ? String(typeof dueno === 'object' ? (dueno as any).id : dueno) : undefined,
+          grupo: `dropea-${campo(pr, 'id') ?? ref}`,
           opcion: variantes.length > 1 && opcion && opcion !== nombre ? opcion : undefined,
           categoriaId: traducirCategoria(categoria, nombre),
           nombre,
-          descripcion: p.description ?? '',
+          descripcion: String(campo(pr, 'description', 'body_html') ?? ''),
           // Las imágenes de Dropea piden el token: hay que copiarlas a nuestro
           // almacén (pendiente, ver pendiente-produccion.md). De momento solo
-          // usamos las URL públicas que traiga la variante.
-          imagenes: [v.image_url, ...imagenes].filter((u): u is string => Boolean(u) && !u!.includes('/api/media/')),
-          ean: v.ean,
+          // usamos las URL públicas.
+          imagenes: [typeof imagenVariante === 'string' ? imagenVariante : undefined, ...imagenes].filter(
+            (u): u is string => Boolean(u) && !u!.includes('/api/media/'),
+          ),
+          ean: campo<string>(v, 'ean', 'barcode'),
           costeCent: Math.round(coste * ajusteIva),
-          pvrCent: aCentimos(v.recommended_sale_price),
-          stock: v.stock ?? 0,
-          pesoGramos: aGramos(v.weight),
+          pvrCent: aCentimos(campo(v, 'recommended_sale_price', 'recommended_price', 'pvr', 'retail_price')),
+          stock: Number.isFinite(stock) ? Math.max(0, stock) : 0,
+          pesoGramos: aGramos(Number(campo(v, 'weight') ?? campo(pr, 'weight')) || undefined),
           plazoMinDias: 1,
           plazoMaxDias: 3,
         },

@@ -26,6 +26,8 @@ export interface ResumenSincronizacion {
   actualizados: number;
   desactivados: number;
   error?: string;
+  /** Forma de la respuesta del proveedor si no llegó nada válido. */
+  diagnostico?: string;
 }
 
 @Injectable()
@@ -111,6 +113,8 @@ export class SincronizacionService implements OnApplicationBootstrap {
         data: { activo: false },
       });
       resumen.desactivados = fuera.count;
+      const diag = (adaptador as { diagnostico?: string }).diagnostico;
+      if (resumen.vistos === 0 && diag) resumen.diagnostico = diag;
       await this.prisma.proveedor.update({ where: { id }, data: { ultimaSincronizacion: new Date() } });
     } catch (e) {
       resumen.error = (e as Error).message;
