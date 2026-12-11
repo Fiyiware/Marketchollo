@@ -49,7 +49,7 @@ export default function Html({ children }: PropsWithChildren) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
         <meta name="theme-color" content="#141414" />
-        <meta name="description" content="Marketchollo: chollos de electrónica, hogar, moda, belleza y más, enviados desde España en 24–72 horas." />
+        <meta name="description" content="Marketchollo: chollos de electrónica, hogar, moda, belleza y más, con envío a la península en 24–72 horas." />
         <title>Marketchollo · Chollos del día</title>
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: CSS }} />

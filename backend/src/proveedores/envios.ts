@@ -60,6 +60,46 @@ export function costeEnvioBigBuy(pesoGramos: number): number {
   return 762 + Math.ceil((pesoGramos - 5000) / 1000) * 50;
 }
 
+/**
+ * IVA que nos cobra cada proveedor por sus SERVICIOS (transporte y
+ * preparación). Dropea factura sus servicios con un 18 % (`tax_rate_dropea`
+ * en `expenses_breakdown`; cuadra al céntimo con su `estimated_profit` en los
+ * pedidos de prueba del 10/12/2026). El resto, el 21 % general.
+ */
+export const IVA_SERVICIOS: Record<string, number> = { dropea: 0.18 };
+
+export function ivaServicios(proveedorId: string): number {
+  return IVA_SERVICIOS[proveedorId] ?? 0.21;
+}
+
+/**
+ * Lo que se le cobra al CLIENTE de envío por un paquete, según su peso total
+ * (decisión de Luiggi, 11/12/2026; solo península). Cubre el coste real de
+ * Dropea con su IVA del 18 % y la comisión de Stripe (informe de envíos,
+ * apartado 4.1). Por encima de 10 kg no hay tarifa fija: se cobra el último
+ * tramo más `masDelUltimoCentPorKg` por kg y el paquete queda para revisar.
+ */
+export const TARIFA_CLIENTE = {
+  tramos: [
+    { hastaGramos: 1000, cent: 599 },
+    { hastaGramos: 3000, cent: 699 },
+    { hastaGramos: 5000, cent: 749 },
+    { hastaGramos: 10000, cent: 949 },
+  ],
+  masDelUltimoCentPorKg: 80,
+};
+
+/** Más de esto (en gramos) = paquete para revisar a mano. */
+export const PESO_REVISAR_GRAMOS = 10000;
+
+export function tarifaCliente(pesoGramos: number): number {
+  const t = TARIFA_CLIENTE;
+  const tramo = t.tramos.find((x) => pesoGramos <= x.hastaGramos);
+  if (tramo) return tramo.cent;
+  const ultimo = t.tramos[t.tramos.length - 1];
+  return ultimo.cent + Math.ceil((pesoGramos - ultimo.hastaGramos) / 1000) * t.masDelUltimoCentPorKg;
+}
+
 export function pesoTotal(lineas: { pesoGramos: number; cantidad: number }[]): number {
   return lineas.reduce((s, l) => s + l.pesoGramos * l.cantidad, 0);
 }

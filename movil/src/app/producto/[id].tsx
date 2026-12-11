@@ -9,7 +9,7 @@ import { Image, Platform, Pressable, Text, useWindowDimensions, View } from 'rea
 import Animated, { FadeInDown, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capturar } from '../../lib/analytics';
-import { api, Ficha, Producto, urlImagen } from '../../lib/api';
+import { api, Ficha, Producto, ResumenCarrito, urlImagen } from '../../lib/api';
 import { useCarrito } from '../../lib/carrito';
 import { useTienda } from '../../lib/tienda';
 import { medir, tomarTransicion, useVuelo } from '../../lib/vuelo';
@@ -39,6 +39,9 @@ export default function PantallaProducto() {
   const [relacionados, setRelacionados] = useState<Producto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cantidad, setCantidad] = useState(1);
+  // El envío de verdad (el mismo cálculo que el carrito: peso, mínimo por
+  // paquete y si se puede regalar). Mientras llega, la tarifa base.
+  const [envio, setEnvio] = useState<ResumenCarrito['envios'][number] | null>(null);
 
   // Transición compartida: si se llegó desde una tarjeta, su foto crece hasta
   // aquí y la foto grande se enseña cuando termina.
@@ -74,6 +77,23 @@ export default function PantallaProducto() {
       (e: Error) => setError(e.message),
     );
   }, [id]);
+
+  const fichaId = p?.id;
+  useEffect(() => {
+    setEnvio(null);
+    if (!fichaId) return;
+    let vigente = true;
+    const t = setTimeout(() => {
+      api
+        .carrito([{ productoId: fichaId, cantidad }])
+        .then((r) => vigente && setEnvio(r.envios[0] ?? null))
+        .catch(() => undefined);
+    }, 250);
+    return () => {
+      vigente = false;
+      clearTimeout(t);
+    };
+  }, [fichaId, cantidad]);
 
   if (error) {
     return (
@@ -297,9 +317,7 @@ export default function PantallaProducto() {
                       <Text style={{ fontFamily: font.tituloBold }}>{fechaCorta(hasta)}</Text>
                     </Texto>
                     <Texto apagado estilo={{ fontSize: 13 }}>
-                      {total >= p.envio.envioGratisDesdeCent
-                        ? 'Envío gratis.'
-                        : `Envío: ${euros(p.envio.envioCent)}. Gratis a partir de ${euros(p.envio.envioGratisDesdeCent)}.`}
+                      {textoEnvio(envio, p.envio)}
                     </Texto>
                   </View>
                 </View>
@@ -411,4 +429,20 @@ function BarraCompra({ etiqueta, alAnadir, alComprar }: { etiqueta: string; alAn
       </Pulsable>
     </View>
   );
+}
+
+/**
+ * Lo que se dice del envío en la ficha. Sale del mismo cálculo que el carrito
+ * (`envio`): solo dice "gratis" si el carrito lo va a dar gratis. Mientras
+ * llega, la tarifa base sin prometer nada.
+ */
+function textoEnvio(
+  envio: ResumenCarrito['envios'][number] | null,
+  base: { envioCent: number; envioGratisDesdeCent: number },
+): string {
+  if (!envio) return `Envío a la península desde ${euros(base.envioCent)}, según peso.`;
+  if (envio.envioCent === 0) return 'Envío gratis a la península.';
+  const precio = `Envío a la península: ${euros(envio.envioCent)}.`;
+  if (envio.faltaParaEnvioGratisCent > 0) return `${precio} Gratis a partir de ${euros(envio.envioGratisDesdeCent)} por paquete.`;
+  return envio.nota ? `${precio} ${envio.nota}` : precio;
 }

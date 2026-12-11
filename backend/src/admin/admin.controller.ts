@@ -4,7 +4,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query
 import { AdminGuard } from '../common/admin.guard';
 import { AjustesService } from '../common/ajustes.service';
 import { beneficioUnidad } from '../catalogo/precios';
-import { beneficioPedido } from '../pedidos/margen';
+import { beneficioPedido, conIvaDeServicios } from '../pedidos/margen';
 import { numeroPedido, PedidosService } from '../pedidos/pedidos.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { IdProveedor } from '../proveedores/adaptador';
@@ -41,7 +41,7 @@ export class AdminController {
       this.prisma.resena.count({ where: { estado: 'pendiente' } }),
     ]);
     const beneficio = pagados.reduce(
-      (t, p) => t + beneficioPedido(p.totalCent, p.subpedidos, ajustes.ivaDeducible).beneficioCent,
+      (t, p) => t + beneficioPedido(p.totalCent, conIvaDeServicios(p.subpedidos), ajustes.ivaDeducible).beneficioCent,
       0,
     );
     return {
@@ -81,7 +81,7 @@ export class AdminController {
       numero: numeroPedido(p.numero),
       // "prueba": pagado con Stripe en modo test, no se ha mandado a proveedores
       etiqueta: p.prueba ? 'prueba' : null,
-      margen: beneficioPedido(p.totalCent, p.subpedidos, ajustes.ivaDeducible),
+      margen: beneficioPedido(p.totalCent, conIvaDeServicios(p.subpedidos), ajustes.ivaDeducible),
     }));
   }
 
@@ -143,7 +143,7 @@ export class AdminController {
     });
     return filas.map((p) => ({
       ...p,
-      beneficioUnidadCent: beneficioUnidad(p.pvpCent, p.costeCent, ajustes.ivaDeducible),
+      beneficioUnidadCent: beneficioUnidad(p.pvpCent, p.costeCent, ajustes.ivaDeducible, p.ivaProveedorPct),
     }));
   }
 

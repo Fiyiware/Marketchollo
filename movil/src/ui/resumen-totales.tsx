@@ -39,19 +39,15 @@ export function ResumenTotales({ r, sinFaltas }: { r: ResumenCarrito; sinFaltas?
           </View>
         </View>
       ))}
-      {!sinFaltas && r.envios.length && !pendientes.length ? (
+      {!sinFaltas && r.envios.length > 0 && r.envios.every((e) => e.envioCent === 0) ? (
         <Texto apagado estilo={{ fontSize: 13 }}>
           Tienes envío gratis.
         </Texto>
       ) : null}
       {r.envios.length > 1 ? (
         <Texto apagado estilo={{ fontSize: 13 }}>
-          Cada almacén cobra su envío y tiene su propio mínimo para el envío gratis.
-        </Texto>
-      ) : null}
-      {r.paquetes > 1 ? (
-        <Texto apagado estilo={{ fontSize: 13 }}>
-          Llegará en {r.paquetes} paquetes porque sale de almacenes distintos.
+          Tu pedido llega en {r.envios.length} paquetes. Cada paquete paga su envío según su peso y puede salir gratis
+          desde {euros(r.envios[0].envioGratisDesdeCent)}.
         </Texto>
       ) : null}
     </View>

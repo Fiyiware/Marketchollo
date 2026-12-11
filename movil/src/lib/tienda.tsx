@@ -6,7 +6,7 @@ import { api, Tienda } from './api';
 // Mientras llega la respuesta (o si falla): los valores por defecto
 const POR_DEFECTO: Tienda = {
   plazoDevolucionDias: 14,
-  envios: [{ envioCent: 599, envioGratisDesdeCent: 2900 }],
+  envios: [{ envioCent: 599, envioGratisDesdeCent: 4900 }],
   pagos: { tarjeta: false, contraReembolso: true, recargoReembolsoCent: 0, reembolsoMaxCent: 15000 },
 };
 

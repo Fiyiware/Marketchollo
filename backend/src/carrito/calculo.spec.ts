@@ -22,7 +22,8 @@ const producto = (id: string, extra: Partial<ProductoParaCarrito> = {}): Product
   ...extra,
 });
 
-// Los mismos valores que pone la tienda por defecto
+// Mínimo de 29 € para Dropea (el de antes del 11/12/2026): estos tests miran
+// el mecanismo. Las reglas nuevas (49 €, peso, 2 € / 15 %) en envios-escenarios.spec.ts
 const ctx = (ivaDeducible = false): ContextoCarrito => ({
   envios: new Map([
     ['dropea', { nombre: 'Dropea', envioCent: 599, envioGratisDesdeCent: 2900 }],

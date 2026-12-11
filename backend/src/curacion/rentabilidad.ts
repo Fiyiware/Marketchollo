@@ -8,7 +8,8 @@
 //   1. su precio de venta (con IVA) llega al mínimo, y
 //   2. el beneficio neto por unidad llega al mínimo en euros, y
 //   3. el beneficio neto es al menos un % del precio de venta.
-// "Beneficio neto" = PVP − coste con el IVA que no deducimos − Stripe
+// "Beneficio neto" = PVP − coste con el IVA que no deducimos (el que factura
+// de verdad su proveedor: 0 % en el proveedor 38 de Dropea) − Stripe
 // (precios.ts, beneficioUnidad). El envío no entra: lo paga el cliente por
 // proveedor y nunca puede dejar margen negativo (carrito/calculo.ts).
 //
@@ -33,17 +34,17 @@ export interface ResultadoRentabilidad {
 }
 
 /** Beneficio neto sobre lo que de verdad nos quedamos del precio (sin IVA si somos autónomos). */
-export function margenNeto(pvpCent: number, costeCent: number, ivaDeducible: boolean) {
-  const beneficioCent = beneficioUnidad(pvpCent, costeCent, ivaDeducible);
+export function margenNeto(pvpCent: number, costeCent: number, ivaDeducible: boolean, ivaProveedorPct?: number | null) {
+  const beneficioCent = beneficioUnidad(pvpCent, costeCent, ivaDeducible, ivaProveedorPct);
   const base = ivaDeducible ? sinIva(pvpCent) : pvpCent;
   return { beneficioCent, margenNetoPct: base > 0 ? beneficioCent / base : 0 };
 }
 
 export function evaluarRentabilidad(
-  p: { pvpCent: number; costeCent: number; publicarSiempre?: boolean },
+  p: { pvpCent: number; costeCent: number; publicarSiempre?: boolean; ivaProveedorPct?: number | null },
   r: ReglasRentabilidad,
 ): ResultadoRentabilidad {
-  const { beneficioCent, margenNetoPct } = margenNeto(p.pvpCent, p.costeCent, r.ivaDeducible);
+  const { beneficioCent, margenNetoPct } = margenNeto(p.pvpCent, p.costeCent, r.ivaDeducible, p.ivaProveedorPct);
   const base = { beneficioCent, margenNetoPct };
   if (p.publicarSiempre || !r.filtroRentabilidad) return { publicable: true, motivo: null, ...base };
   if (p.pvpCent < r.pvpMinimoCent) {

@@ -79,6 +79,9 @@ export class PedidosService {
       throw new BadRequestException('No podemos tramitar este pedido ahora mismo. Escríbenos a hola@marketchollo.com.');
     }
 
+    if (resumen.envios.some((e) => e.revisarPeso)) {
+      this.logger.warn(`Pedido con un paquete de más de 10 kg: revisar el envío (${JSON.stringify(dto.lineas)})`);
+    }
     const pedido = await this.prisma.pedido.create({
       data: {
         usuarioId,
@@ -94,6 +97,8 @@ export class PedidosService {
           nombre: e.nombre,
           envioCent: e.envioCent,
           ajusteMargenCent: e.ajusteMargenCent,
+          // Más de 10 kg: sin tarifa fija, revisar el envío a mano
+          ...(e.revisarPeso ? { revisarPeso: true, pesoGramos: e.pesoGramos } : {}),
         })),
         totalCent: pago.totalCent,
         ...dto.envio,

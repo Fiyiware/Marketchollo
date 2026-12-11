@@ -9,12 +9,25 @@
 // MARGEN NUNCA NEGATIVO: con el envío que pagamos de verdad (uno por paquete)
 // se calcula el beneficio de la parte de cada proveedor. Si queda por debajo
 // de 0, la diferencia se suma al envío de ese proveedor (ajusteMargenCent).
-// El cliente paga siempre el envío: nunca menos de lo que nos cuesta, y el
-// envío gratis solo se da si el margen de los productos lo cubre.
+// El cliente paga siempre el envío: nunca menos de lo que nos cuesta.
 // pedidos.service vuelve a comprobarlo antes de crear el pedido.
+//
+// TARIFA POR PESO (decisión de Luiggi, 11/12/2026; solo península): cada
+// paquete paga según su peso total (proveedores/envios.ts → tarifaCliente):
+// hasta 1 kg 5,99 €; 1–3 kg 6,99 €; 3–5 kg 7,49 €; 5–10 kg 9,49 €; más de
+// 10 kg, el último tramo más 0,80 €/kg y el paquete queda para revisar.
+//
+// ENVÍO GRATIS (reglasGratis): solo si el paquete llega al mínimo (49 €),
+// pesa 5 kg o menos y, pagando NOSOTROS el envío, el paquete sigue dejando
+// al menos 2 € de beneficio y un 15 % de margen neto, y todos sus productos
+// llegan al PVP mínimo (9,90 €). Son los mismos umbrales del filtro de
+// rentabilidad (Ajustes, /admin → Umbrales).
 import { etiquetaEnvio, sinProveedor } from '../common/marca';
+import { sinIva } from '../common/dinero';
+import { costeConIvaProveedor } from '../catalogo/precios';
 import { beneficioPedido } from '../pedidos/margen';
 import { Grupo, repartirPorProveedor } from '../pedidos/reparto';
+import { ivaServicios, PESO_REVISAR_GRAMOS, pesoTotal, tarifaCliente } from '../proveedores/envios';
 
 export const MAX_UNIDADES_POR_LINEA = 10;
 
@@ -31,6 +44,8 @@ export interface ProductoParaCarrito {
   pvpCent: number;
   costeCent: number;
   pesoGramos: number;
+  /** IVA con el que nos factura el producto su proveedor; null = 21 % */
+  ivaProveedorPct?: number | null;
   stock: number;
   activo: boolean;
   plazoMinDias: number;
@@ -53,6 +68,7 @@ export interface LineaCalculada {
   refProveedor: string;
   costeUnidadCent: number;
   pesoGramos: number;
+  ivaProveedorPct: number | null;
 }
 
 export interface LineaPedida {
@@ -67,9 +83,26 @@ export interface EnvioProveedor {
   envioGratisDesdeCent: number;
 }
 
+/** Cuándo se puede regalar el envío de un paquete (Ajustes, /admin → Umbrales). */
+export interface ReglasEnvioGratis {
+  pvpMinimoCent: number;
+  beneficioMinimoCent: number;
+  margenNetoMinimoPct: number; // 0.15 = 15 %
+  pesoMaxGramos: number;
+}
+
+export const REGLAS_GRATIS_POR_DEFECTO: ReglasEnvioGratis = {
+  pvpMinimoCent: 990,
+  beneficioMinimoCent: 200,
+  margenNetoMinimoPct: 0.15,
+  pesoMaxGramos: 5000,
+};
+
 export interface ContextoCarrito {
   envios: Map<string, EnvioProveedor>;
   ivaDeducible: boolean;
+  /** Sin ellas, REGLAS_GRATIS_POR_DEFECTO */
+  reglasGratis?: ReglasEnvioGratis;
   /** Lo que NOS cuesta enviar un paquete (tabla del adaptador), sin IVA. */
   costeEnvioPaquete: (proveedorId: string, lineas: { pesoGramos: number; cantidad: number; precioUnidadCent: number; refProveedor: string }[]) => number;
 }
@@ -80,7 +113,7 @@ export interface ContextoCarrito {
  */
 export function ajusteParaMargen(
   ventaCent: number,
-  paquetes: { costeProductosCent: number; costeEnvioEstimadoCent: number }[],
+  paquetes: { costeProductosCent: number; costeEnvioEstimadoCent: number; costeProductosConIvaCent?: number; ivaEnvioPct?: number }[],
   ivaDeducible: boolean,
 ): number {
   const subs = paquetes.map((p) => ({ ...p, costeRealCent: null, estado: 'pendiente' }));
@@ -134,14 +167,21 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
       refProveedor: p.refProveedor,
       costeUnidadCent: p.costeCent,
       pesoGramos: p.pesoGramos,
+      ivaProveedorPct: p.ivaProveedorPct ?? null,
     });
   }
 
   const paquetes = repartirPorProveedor(lineas).map((g: Grupo<LineaCalculada>) => ({
     ...g,
     costeProductosCent: g.lineas.reduce((s, l) => s + l.costeUnidadCent * l.cantidad, 0),
+    // Con el IVA real de cada proveedor (0 % en el 38 de Dropea), para el margen
+    costeProductosConIvaCent: g.lineas.reduce((s, l) => s + costeConIvaProveedor(l.costeUnidadCent, l.ivaProveedorPct) * l.cantidad, 0),
     costeEnvioEstimadoCent: ctx.costeEnvioPaquete(g.proveedorId, g.lineas),
+    // IVA de los servicios del proveedor: 18 % en Dropea
+    ivaEnvioPct: ivaServicios(g.proveedorId),
+    pesoGramos: pesoTotal(g.lineas),
   }));
+  const reglasGratis = ctx.reglasGratis ?? REGLAS_GRATIS_POR_DEFECTO;
 
   // Envío al cliente: uno por PAQUETE. En Dropea un pedido es un proveedor
   // (owner) + un tipo de fulfillment: productos de proveedores distintos no
@@ -149,20 +189,27 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
   // Así que cada paquete tiene su envío y su mínimo para el envío gratis.
   const envios = paquetes.map((paquete, indice) => {
     const proveedorId = paquete.proveedorId;
-    const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 599, envioGratisDesdeCent: 2900 };
+    const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 599, envioGratisDesdeCent: 4900 };
     const subtotalCent = paquete.lineas.reduce((s, l) => s + l.totalCent, 0);
     const suyos = [paquete];
-    // El envío lo paga siempre el cliente: nunca se le cobra menos de lo que
-    // nos cuesta a nosotros (con el IVA que no podemos deducir y la comisión
-    // de Stripe sobre ese importe).
-    const minimoCliente = Math.ceil((paquete.costeEnvioEstimadoCent * (ctx.ivaDeducible ? 1 : 1.21)) / 0.985);
-    const tarifa = Math.max(regla.envioCent, minimoCliente);
-    // Envío gratis solo si el paquete llega a su mínimo Y el margen de sus
-    // productos cubre el envío (el beneficio no queda negativo).
+    // El envío lo paga siempre el cliente: la tarifa por peso, y nunca menos
+    // de lo que nos cuesta a nosotros (con el IVA que no podemos deducir y la
+    // comisión de Stripe sobre ese importe).
+    const minimoCliente = Math.ceil((paquete.costeEnvioEstimadoCent * (ctx.ivaDeducible ? 1 : 1 + paquete.ivaEnvioPct)) / 0.985);
+    const tarifa = Math.max(regla.envioCent, tarifaCliente(paquete.pesoGramos), minimoCliente);
     const llegaAlMinimo = subtotalCent >= regla.envioGratisDesdeCent;
-    const gratis = llegaAlMinimo && ajusteParaMargen(subtotalCent, suyos, ctx.ivaDeducible) === 0;
+    // Los paquetes pesados nunca van gratis: no merece la pena "añadir más"
+    const envioGratisPosible = paquete.pesoGramos <= reglasGratis.pesoMaxGramos;
+    const gratis = llegaAlMinimo && envioGratisPosible && cubreEnvioGratis(subtotalCent, paquete, reglasGratis, ctx.ivaDeducible);
+    let nota: string | null = null;
     if (llegaAlMinimo && !gratis) {
-      avisos.push('El envío de parte de tu pedido no es gratis porque esos productos ya van muy ajustados de precio.');
+      // Sin urgencia ni márgenes: solo qué pasa con este paquete
+      nota = envioGratisPosible
+        ? 'Con estos productos, el envío de este paquete no es gratis.'
+        : `Los paquetes de más de ${reglasGratis.pesoMaxGramos / 1000} kg no tienen envío gratis.`;
+      avisos.push(paquetes.length > 1 ? `${etiquetaEnvio(indice, paquetes.length)}: ${nota}` : nota);
+    } else if (!envioGratisPosible) {
+      nota = `Los paquetes de más de ${reglasGratis.pesoMaxGramos / 1000} kg no tienen envío gratis.`;
     }
     const base = gratis ? 0 : tarifa;
     const ajusteMargenCent = ajusteParaMargen(subtotalCent + base, suyos, ctx.ivaDeducible);
@@ -171,10 +218,16 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
       proveedorId,
       nombre: regla.nombre,
       subtotalCent,
+      pesoGramos: paquete.pesoGramos,
       envioCent: base + ajusteMargenCent,
       ajusteMargenCent,
-      faltaParaEnvioGratisCent: llegaAlMinimo ? 0 : regla.envioGratisDesdeCent - subtotalCent,
+      gratis,
+      envioGratisPosible,
+      faltaParaEnvioGratisCent: llegaAlMinimo || !envioGratisPosible ? 0 : regla.envioGratisDesdeCent - subtotalCent,
       envioGratisDesdeCent: regla.envioGratisDesdeCent,
+      nota,
+      // Más de 10 kg: no hay tarifa fija; el pedido se mira a mano en /admin
+      revisarPeso: paquete.pesoGramos > PESO_REVISAR_GRAMOS,
     };
   });
 
@@ -196,6 +249,39 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
 }
 
 export type ResumenCarrito = ReturnType<typeof calcularCarrito>;
+
+type PaqueteParaMargen = {
+  lineas: { precioUnidadCent: number }[];
+  costeProductosCent: number;
+  costeEnvioEstimadoCent: number;
+  costeProductosConIvaCent?: number;
+  ivaEnvioPct?: number;
+};
+
+/** Beneficio y margen neto de un paquete si el cliente paga `ventaCent` en total. */
+export function margenPaquete(ventaCent: number, paquete: PaqueteParaMargen, ivaDeducible: boolean) {
+  const sub = { ...paquete, costeRealCent: null, estado: 'pendiente' };
+  const beneficioCent = beneficioPedido(ventaCent, [sub], ivaDeducible).beneficioCent;
+  const base = ivaDeducible ? sinIva(ventaCent) : ventaCent;
+  return { beneficioCent, margenNetoPct: base > 0 ? beneficioCent / base : 0 };
+}
+
+/**
+ * ¿Podemos regalar el envío de este paquete? Pagándolo nosotros, tiene que
+ * seguir dejando el beneficio mínimo (2 €) y el margen neto mínimo (15 %), y
+ * ningún producto puede estar por debajo del PVP mínimo (9,90 €). Antes solo
+ * se pedía beneficio ≥ 0 y se regalaban paquetes que dejaban 0,05 €.
+ */
+export function cubreEnvioGratis(
+  subtotalCent: number,
+  paquete: PaqueteParaMargen,
+  reglas: ReglasEnvioGratis,
+  ivaDeducible: boolean,
+): boolean {
+  if (paquete.lineas.some((l) => l.precioUnidadCent < reglas.pvpMinimoCent)) return false;
+  const { beneficioCent, margenNetoPct } = margenPaquete(subtotalCent, paquete, ivaDeducible);
+  return beneficioCent >= reglas.beneficioMinimoCent && margenNetoPct >= reglas.margenNetoMinimoPct;
+}
 
 /** Beneficio estimado del carrito entero (para la comprobación final). */
 export function beneficioCarrito(r: ResumenCarrito, ivaDeducible: boolean): number {
@@ -252,6 +338,10 @@ export function carritoPublico(
       envioCent: e.envioCent,
       faltaParaEnvioGratisCent: e.faltaParaEnvioGratisCent,
       envioGratisDesdeCent: e.envioGratisDesdeCent,
+      // false: este paquete no puede ir gratis (pesa más de 5 kg)
+      envioGratisPosible: e.envioGratisPosible,
+      // Por qué no es gratis aunque llegue al mínimo (sin márgenes ni proveedores)
+      nota: e.nota,
     })),
     paquetes: r.paquetes.length,
     plazo: r.plazo,

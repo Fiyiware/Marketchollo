@@ -61,8 +61,11 @@ model Proveedor {
   // Envío que se le cobra al cliente por la parte del carrito de este
   // proveedor, y desde cuánto es gratis. Cada proveedor tiene los suyos: un
   // pedido mixto paga "Envío Dropea" y "Envío BigBuy" por separado.
+  // envioCent: lo mínimo que se cobra por paquete (la tarifa por peso de
+  // proveedores/envios.ts → tarifaCliente manda si es mayor).
+  // envioGratisDesdeCent: 49 € desde el 11/12/2026 (antes 29 €).
   envioCent            Int       @default(599)
-  envioGratisDesdeCent Int       @default(2900)
+  envioGratisDesdeCent Int       @default(4900)
   ultimaSincronizacion DateTime?
 
   productos        Producto[]
@@ -122,6 +125,11 @@ model Producto {
   margenPct              Float?
   stock                  Int       @default(0)
   pesoGramos             Int       @default(500)
+  // El proveedor no da peso ni medidas útiles: se usa 500 g y sale "para revisar"
+  pesoSinDato            Boolean   @default(false)
+  // IVA con el que el proveedor nos factura el producto (0 = 0 %, 0.21 = 21 %).
+  // null = 21 %. El proveedor 38 de Dropea factura con 0 %.
+  ivaProveedorPct        Float?
   plazoMinDias           Int       @default(1)
   plazoMaxDias           Int       @default(3)
   valoracion             Float?
