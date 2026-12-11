@@ -8,6 +8,7 @@ import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-nati
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCarrito } from '../../lib/carrito';
+import { useTema } from '../../lib/tema';
 import { useVuelo } from '../../lib/vuelo';
 import { ANCHO_ESCRITORIO, colors, font } from '../../theme/tokens';
 
@@ -32,6 +33,7 @@ export default function LayoutPestanas() {
 }
 
 function BarraPestanas({ state, navigation }: PropsBarra) {
+  useTema(); // se repinta al cambiar de modo
   const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const quieto = useReducedMotion();
@@ -114,6 +116,7 @@ function BarraPestanas({ state, navigation }: PropsBarra) {
 
 /** El carrito de la barra: destino de "vuela al carrito" y contador que bota. */
 function IconoCarrito({ activa }: { activa: boolean }) {
+  useTema();
   const { unidades } = useCarrito();
   const { registrarCarrito, rebote } = useVuelo();
   const ref = useRef<View>(null);

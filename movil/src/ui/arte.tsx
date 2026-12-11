@@ -3,8 +3,8 @@
 // Si no queda ninguna, un placeholder con la marca: fondo suave del color de
 // la categoría, la etiqueta amarilla de Marketchollo y el icono de la categoría.
 // Las tarjetas de categoría usan placeholder="icono" (el dibujo de siempre).
-import { useEffect, useState } from 'react';
-import { Image, Text, View, ViewStyle } from 'react-native';
+import { RefObject, useEffect, useRef, useState } from 'react';
+import { Image, Platform, Text, View, ViewStyle } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { urlImagen } from '../lib/api';
 import { colors, font } from '../theme/tokens';
@@ -33,15 +33,17 @@ export function Arte({ imagen, alternativas, color, categoriaId, descuentoPct, n
   const [fallos, setFallos] = useState(0);
   useEffect(() => setFallos(0), [clave]);
   const actual = candidatas[fallos] ?? null;
+  const caja = useRef<View>(null);
+  const cerca = useCerca(caja);
   useEffect(() => {
     if (!actual && candidatas.length && onSinImagen) onSinImagen();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actual, clave]);
 
   return (
-    <View style={[{ aspectRatio: 1, backgroundColor: actual ? colors.blancoFijo : color, borderRadius: radio, overflow: 'hidden' }, estilo]}>
+    <View ref={caja} style={[{ aspectRatio: 1, backgroundColor: actual ? colors.blancoFijo : color, borderRadius: radio, overflow: 'hidden' }, estilo]}>
       {actual ? (
-        <Image
+        !cerca ? null : <Image
           key={actual}
           source={{ uri: urlImagen(actual) }}
           onError={() => setFallos((n) => n + 1)}
@@ -102,4 +104,35 @@ function SinFoto({ categoriaId, nombre }: { categoriaId?: string; nombre: string
       </Text>
     </View>
   );
+}
+
+/**
+ * Carga diferida en la web (como loading="lazy"): la foto se pide cuando su
+ * caja está a menos de ~400 px de verse, también en los carruseles. En el
+ * móvil nativo devuelve true siempre.
+ */
+function useCerca(ref: RefObject<View | null>): boolean {
+  const web = Platform.OS === 'web' && typeof IntersectionObserver !== 'undefined';
+  const [cerca, setCerca] = useState(!web);
+  useEffect(() => {
+    if (!web || cerca) return;
+    const el = ref.current as unknown as Element | null;
+    if (!el) return setCerca(true);
+    // La caja con scroll más cercana (el carrusel o la pantalla): el margen
+    // se cuenta respecto a ella, que es la que recorta
+    let root: Element | null = el.parentElement;
+    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowX + getComputedStyle(root).overflowY)) root = root.parentElement;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) {
+          setCerca(true);
+          io.disconnect();
+        }
+      },
+      { root, rootMargin: '400px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [web, cerca, ref]);
+  return cerca;
 }

@@ -2,8 +2,9 @@
 // con el botón de la luna, se guarda en el dispositivo.
 //
 // Los componentes leen `colors` (theme/tokens) al pintarse. Aquí se cambia la
-// paleta activa y, al cambiar de modo, se vuelve a montar la app para que
-// todo se pinte con la nueva. El checkout, la página del pedido y el panel
+// paleta activa; las pantallas llaman a useTema() para volver a pintarse con
+// la nueva al cambiar de modo (sin desmontar nada: no se pierde el scroll ni
+// lo escrito). El checkout, la página del pedido y el panel
 // van siempre en claro: no se rediseñan en este cambio.
 import { usePathname } from 'expo-router';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
@@ -56,14 +57,17 @@ export function TemaProvider({ children }: { children: ReactNode }) {
   if (!listo) return null;
   return (
     <Ctx.Provider value={valor}>
-      {/* La clave vuelve a montar la app al cambiar de modo */}
-      <View key={preferido} style={{ flex: 1, backgroundColor: colors.fondo }}>
+      <View style={{ flex: 1, backgroundColor: colors.fondo }}>
         {children}
       </View>
     </Ctx.Provider>
   );
 }
 
+/**
+ * El modo activo. Llamarlo en una pantalla basta para que se vuelva a pintar
+ * entera (con sus hijos) cuando cambia el modo.
+ */
 export function useTema() {
   return useContext(Ctx);
 }

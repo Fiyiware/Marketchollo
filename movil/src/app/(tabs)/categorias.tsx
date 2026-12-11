@@ -6,8 +6,10 @@ import { colors, font, radius } from '../../theme/tokens';
 import { ICONO_CATEGORIA } from '../../ui/iconos';
 import { Pantalla } from '../../ui/pantalla';
 import { Aviso, Cargando, Envoltorio, Titulo } from '../../ui/primitivos';
+import { useTema } from '../../lib/tema';
 
 export default function Categorias() {
+  useTema(); // se repinta al cambiar de modo
   const [categorias, setCategorias] = useState<Categoria[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 

@@ -16,8 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { api, Portada, urlImagen } from '../../lib/api';
-import { euros } from '../../lib/dinero';
-import { envioMasBarato, useTienda } from '../../lib/tienda';
+import { useTienda } from '../../lib/tienda';
 import { ANCHO_ESCRITORIO, ANCHO_MAX, colors, font } from '../../theme/tokens';
 import { Arte } from '../../ui/arte';
 import { Carrusel } from '../../ui/carrusel';
@@ -26,8 +25,10 @@ import { ICONO_CATEGORIA } from '../../ui/iconos';
 import { Esqueleto, Pulsable } from '../../ui/movimiento';
 import { Pantalla } from '../../ui/pantalla';
 import { Aviso, Envoltorio, Titulo } from '../../ui/primitivos';
+import { useTema } from '../../lib/tema';
 
 export default function Inicio() {
+  useTema(); // se repinta al cambiar de modo
   const [datos, setDatos] = useState<Portada | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refrescando, setRefrescando] = useState(false);
@@ -54,14 +55,14 @@ export default function Inicio() {
   };
 
   const tienda = useTienda();
-  const envio = envioMasBarato(tienda);
   const maxDescuento = datos ? Math.max(0, ...datos.chollos.map((p) => p.descuentoPct)) : 0;
   const fotoChollo = datos?.chollos.find((p) => p.imagen)?.imagen ?? null;
 
   const ventajas = [
     `🚚 Llega en 24–72 h`,
     ...(tienda.pagos.contraReembolso ? ['💶 Paga al recibir'] : []),
-    `📦 Envío gratis desde ${euros(envio.envioGratisDesdeCent)}`,
+    // El mínimo para envío gratis va por paquete: no se promete uno único
+    '📦 Envío gratis según pedido',
     `↩️ Devolución en ${tienda.plazoDevolucionDias} días`,
     '🛡️ Te devolvemos el dinero si no llega',
   ];
@@ -69,7 +70,7 @@ export default function Inicio() {
   return (
     <Pantalla alRefrescar={refrescar} refrescando={refrescando}>
       <Envoltorio estilo={{ paddingTop: 16, gap: 12 }}>
-        <Bento ancha={ancha} maxDescuento={maxDescuento} foto={fotoChollo} />
+        <Bento ancha={ancha} maxDescuento={datos ? maxDescuento : error ? 0 : null} foto={fotoChollo} hayBaratos={!!datos?.baratos?.length} />
       </Envoltorio>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 14 }} style={{ width: '100%', maxWidth: ANCHO_MAX, alignSelf: 'center' }}>
@@ -90,7 +91,7 @@ export default function Inicio() {
         <Categorias datos={datos} />
         <Carrusel
           titulo="Chollos del día"
-          sub={maxDescuento ? `Hasta un ${maxDescuento} % menos, solo hoy` : undefined}
+          sub={maxDescuento ? `Hasta un ${maxDescuento} % menos` : undefined}
           productos={datos?.chollos ?? (error ? [] : null)}
           verTodo={{ pathname: '/buscar', params: { orden: 'descuento', titulo: 'Chollos del día' } }}
         />
@@ -115,17 +116,21 @@ export default function Inicio() {
 
 // ---------- Bento ----------
 
-function Bento({ ancha, maxDescuento, foto }: { ancha: boolean; maxDescuento: number; foto: string | null }) {
+// maxDescuento: null mientras carga (esqueleto); 0 si no hay o falló (sin número)
+function Bento({ ancha, maxDescuento, foto, hayBaratos }: { ancha: boolean; maxDescuento: number | null; foto: string | null; hayBaratos: boolean }) {
   const chollos = <TileChollos maxDescuento={maxDescuento} foto={foto} alto={ancha ? 264 : 214} />;
   const navidad = <TileNavidad alto={ancha ? 264 : 252} />;
   const columna = (
     <View style={{ flex: 1, gap: 12 }}>
+      {/* "Menos de 10 €" solo si hay productos de ese precio; si no, el rojo ocupa la columna */}
+      {hayBaratos ? (
       <Tile href={{ pathname: '/buscar', params: { max: '10', orden: 'ventas', titulo: 'Menos de 10 €' } }} fondo={colors.superficie} alto={ancha ? 126 : 120} borde>
         <Text style={{ fontFamily: font.semi, fontSize: 13, color: colors.apagado }}>Menos de</Text>
         <Text style={{ fontFamily: font.titulo, fontSize: 38, lineHeight: 40, color: colors.tinta, letterSpacing: -1.5 }}>10 €</Text>
         <Text style={{ fontFamily: font.medio, fontSize: 12, color: colors.tinta }}>Caprichos baratos →</Text>
       </Tile>
-      <Tile href={{ pathname: '/buscar', params: { orden: 'ventas', titulo: 'Ideas para regalar' } }} fondo={colors.rojo} alto={ancha ? 126 : 120}>
+      ) : null}
+      <Tile href={{ pathname: '/buscar', params: { orden: 'ventas', titulo: 'Ideas para regalar' } }} fondo={colors.rojo} alto={hayBaratos ? (ancha ? 126 : 120) : ancha ? 264 : 252}>
         <Text style={{ fontSize: 20 }}>🎁</Text>
         <Text style={{ fontFamily: font.titulo, fontSize: 17, lineHeight: 19, color: colors.blancoFijo, letterSpacing: -0.3 }}>Ideas para regalar</Text>
         <Text style={{ fontFamily: font.medio, fontSize: 12, color: colors.blancoFijo, opacity: 0.85 }}>Lo que más se lleva</Text>
@@ -176,7 +181,7 @@ function Tile({ href, fondo, alto, borde, children }: { href: Href; fondo: strin
 }
 
 /** Amarillo con rayas que se mueven, cuenta atrás y la foto de un chollo flotando. */
-function TileChollos({ maxDescuento, foto, alto }: { maxDescuento: number; foto: string | null; alto: number }) {
+function TileChollos({ maxDescuento, foto, alto }: { maxDescuento: number | null; foto: string | null; alto: number }) {
   const quieto = useReducedMotion();
   const paso = 40;
   const x = useSharedValue(0);
@@ -202,13 +207,25 @@ function TileChollos({ maxDescuento, foto, alto }: { maxDescuento: number; foto:
           <View style={{ alignSelf: 'flex-start', backgroundColor: colors.negro, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
             <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.amarillo }}>⚡ Chollos del día</Text>
           </View>
-          <View>
-            <Text style={{ fontFamily: font.semi, fontSize: 14, color: colors.negro }}>Hasta</Text>
-            <Text style={{ fontFamily: font.titulo, fontSize: alto > 230 ? 64 : 54, lineHeight: alto > 230 ? 64 : 54, color: colors.negro, letterSpacing: -2.5 }}>
-              {maxDescuento ? `−${maxDescuento} %` : '−50 %'}
-            </Text>
+          {/* El descuento real de los chollos; mientras carga, un hueco (nunca un número inventado) */}
+          {maxDescuento === null ? (
+            <View style={{ gap: 8 }}>
+              <Esqueleto alto={14} ancho={50} radio={7} estilo={{ backgroundColor: 'rgba(20,20,20,0.10)' }} />
+              <Esqueleto alto={alto > 230 ? 56 : 48} ancho={180} radio={12} estilo={{ backgroundColor: 'rgba(20,20,20,0.10)' }} />
+            </View>
+          ) : maxDescuento > 0 ? (
+            <View>
+              <Text style={{ fontFamily: font.semi, fontSize: 14, color: colors.negro }}>Hasta</Text>
+              <Text style={{ fontFamily: font.titulo, fontSize: alto > 230 ? 64 : 54, lineHeight: alto > 230 ? 64 : 54, color: colors.negro, letterSpacing: -2.5 }}>
+                −{maxDescuento} %
+              </Text>
+            </View>
+          ) : (
+            <Text style={{ fontFamily: font.titulo, fontSize: 34, lineHeight: 36, color: colors.negro, letterSpacing: -1 }}>Precios de chollo</Text>
+          )}
+          <View style={{ alignSelf: 'flex-start', backgroundColor: colors.negro, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}>
+            <Text style={{ fontFamily: font.semi, fontSize: 14, color: colors.amarillo }}>Ver chollos →</Text>
           </View>
-          <CuentaAtras />
         </View>
         {foto ? (
           <Animated.View
@@ -240,34 +257,6 @@ function TileChollos({ maxDescuento, foto, alto }: { maxDescuento: number; foto:
   );
 }
 
-/** Hasta medianoche, en cajitas negras. Solo esto se repinta cada segundo. */
-function CuentaAtras() {
-  const calcular = () => {
-    const ahora = new Date();
-    const fin = new Date(ahora);
-    fin.setHours(24, 0, 0, 0);
-    const s = Math.floor((fin.getTime() - ahora.getTime()) / 1000);
-    return [s / 3600, (s / 60) % 60, s % 60].map((v) => String(Math.floor(v)).padStart(2, '0'));
-  };
-  const [t, setT] = useState(calcular);
-  useEffect(() => {
-    const i = setInterval(() => setT(calcular()), 1000);
-    return () => clearInterval(i);
-  }, []);
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityLabel={`Acaba en ${t[0]} horas y ${t[1]} minutos`}>
-      {t.map((d, i) => (
-        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          {i ? <Text style={{ fontFamily: font.titulo, fontSize: 16, color: colors.negro }}>:</Text> : null}
-          <View style={{ backgroundColor: colors.negro, borderRadius: 8, minWidth: 34, paddingHorizontal: 5, paddingVertical: 4, alignItems: 'center' }}>
-            <Text style={{ fontFamily: font.titulo, fontSize: 17, color: colors.amarillo, fontVariant: ['tabular-nums'] }}>{d}</Text>
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const COPOS = [
   [0.12, 0, 3200, 3],
   [0.3, 900, 4100, 2],
@@ -282,12 +271,12 @@ function TileNavidad({ alto }: { alto: number }) {
   const quieto = useReducedMotion();
   return (
     <Link href="/categoria/juguetes" asChild>
-      <Pulsable accessibilityRole="link" accessibilityLabel="Navidad: regalos que llegan a tiempo" estilo={{ height: alto, borderRadius: 24, backgroundColor: colors.negro, overflow: 'hidden', padding: 16, justifyContent: 'space-between' }}>
+      <Pulsable accessibilityRole="link" accessibilityLabel="Navidad: ideas para regalar" estilo={{ height: alto, borderRadius: 24, backgroundColor: colors.negro, overflow: 'hidden', padding: 16, justifyContent: 'space-between' }}>
         {quieto ? null : COPOS.map(([izq, retraso, dur, tam], i) => <Copo key={i} izq={izq} retraso={retraso} dur={dur} tam={tam} alto={alto} />)}
         <Text style={{ fontSize: 30 }}>🎄</Text>
         <View style={{ gap: 4 }}>
           <Text style={{ fontFamily: font.titulo, fontSize: 28, lineHeight: 30, color: colors.amarillo, letterSpacing: -1 }}>Navidad</Text>
-          <Text style={{ fontFamily: font.medio, fontSize: 13, lineHeight: 17, color: colors.blancoFijo, opacity: 0.85 }}>Regalos que llegan a tiempo</Text>
+          <Text style={{ fontFamily: font.medio, fontSize: 13, lineHeight: 17, color: colors.blancoFijo, opacity: 0.85 }}>Ideas para regalar en Navidad</Text>
           <View style={{ alignSelf: 'flex-start', marginTop: 6, backgroundColor: colors.amarillo, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
             <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.negro }}>Ver regalos</Text>
           </View>
@@ -302,7 +291,7 @@ function Copo({ izq, retraso, dur, tam, alto }: { izq: number; retraso: number; 
   useEffect(() => {
     y.value = withDelay(retraso, withRepeat(withTiming(1, { duration: dur, easing: Easing.linear }), 4, false));
   }, [y, retraso, dur]);
-  const estilo = useAnimatedStyle(() => ({ transform: [{ translateY: -10 + y.value * (alto + 20) }, { translateX: Math.sin(y.value * 6.28) * 6 }], opacity: y.value > 0 && y.value < 1 ? 0.8 : 0 }));
+  const estilo = useAnimatedStyle(() => ({ transform: [{ translateY: -10 + y.value * alto * 0.4 }, { translateX: Math.sin(y.value * 6.28) * 6 }], opacity: y.value > 0 ? 0.85 * (1 - y.value) : 0 }));
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: `${izq * 100}%`, width: tam * 2, height: tam * 2, borderRadius: tam, backgroundColor: colors.blancoFijo }, estilo]} />;
 }
 

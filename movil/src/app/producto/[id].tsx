@@ -23,9 +23,11 @@ import { Paso } from '../../ui/paso';
 import { Esqueleto, Pulsable } from '../../ui/movimiento';
 import { Aviso, Boton, Envoltorio, Estrellas, PagaAlRecibir, Precio, Texto, Titulo } from '../../ui/primitivos';
 import { SeccionResenas } from '../../ui/resenas';
+import { useTema } from '../../lib/tema';
 
 
 export default function PantallaProducto() {
+  useTema(); // se repinta al cambiar de modo
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width } = useWindowDimensions();
   const ancha = width >= 820;

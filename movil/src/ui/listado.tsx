@@ -8,6 +8,7 @@ import { Cuadricula } from './cuadricula';
 import { Pantalla } from './pantalla';
 import { CuadriculaEsqueleto } from './cuadricula';
 import { Aviso, Boton, Chip, Envoltorio, Texto, Titulo } from './primitivos';
+import { useTema } from '../lib/tema';
 
 const PRECIOS: [number, string][] = [
   [0, 'Todos los precios'],
@@ -42,6 +43,7 @@ export function Listado({
   ordenInicial?: Orden;
   maxInicial?: number;
 }) {
+  useTema(); // se repinta al cambiar de modo
   const [sub, setSub] = useState<string | undefined>(undefined);
   const [max, setMax] = useState(maxInicial);
   const [orden, setOrden] = useState<Orden>(ordenInicial);
