@@ -30,12 +30,16 @@ export class AdminCuracionController {
     @Query('q') q?: string,
     @Query('proveedor') proveedor?: string,
     @Query('pagina') pagina?: string,
+    @Query('categoria') categoria?: string,
+    @Query('motivo') motivo?: string,
   ) {
     return this.curacion.rendimiento({
       revisar: revisar === '1' || revisar === 'true',
       orden: ORDENES.includes(orden as OrdenRendimiento) ? (orden as OrdenRendimiento) : undefined,
       q: q?.slice(0, 100) || undefined,
       proveedor: proveedor || undefined,
+      categoria: categoria || undefined,
+      motivo: motivo?.slice(0, 60) || undefined,
       pagina: Number(pagina) || 1,
     });
   }

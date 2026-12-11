@@ -42,8 +42,14 @@ model Categoria {
   // Color de fondo de la tarjeta de la categoría (del prototipo)
   color  String @default("#f4f3ee")
   orden  Int    @default(0)
+  // Subcategoría: su categoría principal (null en las principales). Árbol en
+  // proveedores/categorias.ts (ARBOL); las filas las crea asegurarBase().
+  padreId String?
+  padre   Categoria?  @relation("Arbol", fields: [padreId], references: [id])
+  hijas   Categoria[] @relation("Arbol")
 
-  productos Producto[]
+  productos      Producto[] @relation("CategoriaProducto")
+  productosEnSub Producto[] @relation("SubcategoriaProducto")
 }
 
 model Proveedor {
@@ -81,8 +87,20 @@ model Producto {
   // La variante que representa al grupo en los listados (una tarjeta por producto)
   principal    Boolean   @default(true)
   opcion       String? // "Rojo", "Talla M"...
+  // La que se usa en la tienda: la manual si la hay; si no, la automática
+  // (proveedores/categorias.ts → clasificar). La sincronización la recalcula.
   categoriaId  String
-  categoria    Categoria @relation(fields: [categoriaId], references: [id])
+  categoria    Categoria @relation("CategoriaProducto", fields: [categoriaId], references: [id])
+  subcategoriaId String?
+  subcategoria   Categoria? @relation("SubcategoriaProducto", fields: [subcategoriaId], references: [id])
+  // Fijadas por el admin desde /admin: mandan y la sincronización no las pisa
+  categoriaManualId    String?
+  subcategoriaManualId String?
+  // Nombre de la categoría en el proveedor (solo panel) y si la automática es dudosa
+  categoriaProveedor String?
+  categoriaDudosa    Boolean @default(false)
+  // Nombre tal como llega del proveedor (solo panel: puede llevar la marca de un vendedor)
+  nombreProveedor String?
   nombre       String
   descripcion  String    @default("")
   imagenes     String[]
@@ -136,6 +154,7 @@ model Producto {
   incidencias Incidencia[]
 
   @@unique([proveedorId, refProveedor])
+  @@index([subcategoriaId])
   @@index([categoriaId, activo, principal])
   @@index([grupo])
 }

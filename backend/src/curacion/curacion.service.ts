@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { leerIncidenciaDropea } from './incidencia-dropea';
 import { claveGrupo, masVendidos, sumarPorGrupo } from './mas-vendidos';
 import { DIA_MS, diasEntre, motivosRevision } from './revision';
+import { claveDuplicado, motivosCalidad } from './calidad';
 
 /** Pedidos que cuentan como venta: pagados y no cancelados. */
 const VENDIDO = (desde: Date): Prisma.LineaPedidoWhereInput => ({
@@ -28,6 +29,10 @@ export interface FilaRendimiento {
   nombre: string;
   proveedorId: string;
   categoriaId: string;
+  subcategoriaId: string | null;
+  // La ha fijado el admin (la sincronización no la pisa)
+  categoriaManual: boolean;
+  categoriaProveedor: string | null;
   imagen: string | null;
   pvpCent: number;
   costeCent: number;
@@ -182,7 +187,7 @@ export class CuracionService implements OnApplicationBootstrap {
    * días sin vender y si está "para revisar". No cambia nada.
    */
   async rendimiento(
-    f: { revisar?: boolean; orden?: OrdenRendimiento; q?: string; proveedor?: string; pagina?: number; porPagina?: number },
+    f: { revisar?: boolean; orden?: OrdenRendimiento; q?: string; proveedor?: string; categoria?: string; motivo?: string; pagina?: number; porPagina?: number },
     ahora = new Date(),
   ) {
     const ajustes = await this.ajustes.leer();
@@ -193,11 +198,13 @@ export class CuracionService implements OnApplicationBootstrap {
         where: {
           activo: true,
           ...(f.proveedor ? { proveedorId: f.proveedor } : {}),
+          ...(f.categoria ? { OR: [{ categoriaId: f.categoria }, { subcategoriaId: f.categoria }] } : {}),
           ...(f.q ? { nombre: { contains: f.q, mode: 'insensitive' } } : {}),
         },
         select: {
           id: true, grupo: true, principal: true, nombre: true, proveedorId: true, categoriaId: true, imagenes: true,
-          imagenesRotas: true, conImagen: true,
+          imagenesRotas: true, conImagen: true, refProveedor: true, nombreProveedor: true, subcategoriaId: true,
+          categoriaManualId: true, categoriaProveedor: true, categoriaDudosa: true,
           pvpCent: true, costeCent: true, activo: true, publicable: true, motivoNoPublicable: true, publicarSiempre: true, retirado: true,
           masVendido: true, ventas30d: true, ventas: true, ultimaVentaEn: true, createdAt: true, revisionPospuestaHasta: true,
         },
@@ -240,6 +247,14 @@ export class CuracionService implements OnApplicationBootstrap {
     const notas = new Map(resenas.map((r) => [r.grupoClave, { media: r._avg.estrellas, n: r._count._all }]));
     const pend = new Map(pendientes.map((r) => [r.grupoClave, r._count._all]));
 
+    // Fichas distintas con el mismo nombre (posibles duplicados): una por grupo
+    const porNombre = new Map<string, Set<string>>();
+    for (const p of productos) {
+      if (!p.publicable || p.retirado) continue;
+      const k = claveDuplicado(p.nombre);
+      porNombre.set(k, (porNombre.get(k) ?? new Set()).add(claveGrupo(p)));
+    }
+
     const vistos = new Set<string>();
     const filas: FilaRendimiento[] = [];
     // Primero las principales, para que cada grupo salga con su variante principal
@@ -259,13 +274,19 @@ export class CuracionService implements OnApplicationBootstrap {
         diasSinVender,
         sinImagen: !p.conImagen,
       };
-      const motivos = motivosRevision(metricas, ajustes);
+      const motivos = [
+        ...motivosRevision(metricas, ajustes),
+        ...motivosCalidad({ ...p, mismoNombre: porNombre.get(claveDuplicado(p.nombre))?.size ?? 1 }),
+      ];
       const pospuesto = !!p.revisionPospuestaHasta && p.revisionPospuestaHasta > ahora;
       filas.push({
         id: p.id,
         nombre: p.nombre,
         proveedorId: p.proveedorId,
         categoriaId: p.categoriaId,
+        subcategoriaId: p.subcategoriaId,
+        categoriaManual: !!p.categoriaManualId,
+        categoriaProveedor: p.categoriaProveedor,
         imagen: imagenParaCliente(imagenPrincipal(p), true),
         pvpCent: p.pvpCent,
         costeCent: p.costeCent,
@@ -292,7 +313,10 @@ export class CuracionService implements OnApplicationBootstrap {
       });
     }
 
-    const lista = f.revisar ? filas.filter((x) => x.revisar) : filas;
+    const motivo = f.motivo ? normalizarTexto(f.motivo) : null;
+    const lista = filas.filter(
+      (x) => (!f.revisar || x.revisar) && (!motivo || x.motivos.some((m) => normalizarTexto(m).includes(motivo))),
+    );
     lista.sort(ORDEN_PANEL[f.orden ?? 'revisar']);
     const porPagina = Math.min(Math.max(f.porPagina ?? 50, 1), 200);
     const pagina = Math.max(f.pagina ?? 1, 1);
@@ -335,3 +359,7 @@ const ORDEN_PANEL: Record<OrdenRendimiento, (a: FilaRendimiento, b: FilaRendimie
   incidencias: (a, b) => b.incidencias90d - a.incidencias90d,
   sin_vender: (a, b) => b.diasSinVender - a.diasSinVender,
 };
+
+function normalizarTexto(t: string) {
+  return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}

@@ -1,4 +1,4 @@
-import { claveDeAccion, DropeaAdapter, estadoDropeaUnificado, pedidoDeRespuesta, lista, nombreOpcion, urlsImagen } from './dropea.adapter';
+import { claveDeAccion, DropeaAdapter, estadoDropeaUnificado, pedidoDeRespuesta, lista, nombreOpcion, urlsImagen, mapaCategorias } from './dropea.adapter';
 
 describe('DropeaAdapter', () => {
   const adaptador = new DropeaAdapter();
@@ -225,5 +225,23 @@ describe('DropeaAdapter: pedido contra reembolso', () => {
       lineas: [{ refProveedor: '12', cantidad: 1, precioUnidadCent: 990, pesoGramos: 300 }],
     });
     expect(cuerpo.payment_method).toBe('STRIPE');
+  });
+});
+
+describe('categoría de Dropea (category_id)', () => {
+  const adaptador = new DropeaAdapter();
+  const base = { variants: [{ variant_id: 1, price: 5, stock: 3 }] };
+
+  it('traduce category_id con la tabla y clasifica por nombre', () => {
+    const [p] = adaptador.normalizar({ id: 1, name: 'Artículo multiuso', category_id: 40, ...base } as never);
+    expect(p).toMatchObject({ categoriaId: 'coche', categoriaProveedor: 'Coche y moto', categoriaDudosa: false });
+    const [q] = adaptador.normalizar({ id: 2, name: 'Air Fryer Saludable 4L', category_id: 33, ...base } as never);
+    expect(q).toMatchObject({ categoriaId: 'hogar', subcategoriaId: 'hogar-electro', categoriaProveedor: 'Belleza', categoriaDudosa: true });
+  });
+
+  it('lee la lista de categorías de Dropea (plana o con hijas)', () => {
+    const m = mapaCategorias({ data: [{ id: 27, name: 'Hogar y cocina', children: [{ id: 49, name: 'utensilios de cocina' }] }] });
+    expect(m.get('27')).toBe('Hogar y cocina');
+    expect(m.get('49')).toBe('utensilios de cocina');
   });
 });

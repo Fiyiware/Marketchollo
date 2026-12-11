@@ -9,7 +9,7 @@
 //  - Dropea: cada 4 horas (60 peticiones/minuto; el catálogo son ~42).
 //  - BigBuy: una vez al día (10 listados masivos por hora).
 // Se pueden cambiar con SINCRONIZACION_DROPEA_CRON y SINCRONIZACION_BIGBUY_CRON.
-import { sinProveedor } from '../common/marca';
+import { nombreParaCliente, sinProveedor } from '../common/marca';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AjustesService } from '../common/ajustes.service';
@@ -20,7 +20,7 @@ import { ImagenesService } from '../imagenes/imagenes.service';
 import { imagenesVisibles } from '../imagenes/elegir';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdaptadorProveedor, IdProveedor } from '../proveedores/adaptador';
-import { CATEGORIAS } from '../proveedores/categorias';
+import { ARBOL, categoriaDeSub, clasificar, esCategoria } from '../proveedores/categorias';
 import { ProveedoresService } from '../proveedores/proveedores.service';
 
 export interface ResumenSincronizacion {
@@ -62,12 +62,19 @@ export class SincronizacionService implements OnApplicationBootstrap {
 
   /** Categorías y proveedores: filas fijas que el resto da por existentes. */
   async asegurarBase() {
-    for (const [orden, c] of CATEGORIAS.entries()) {
+    // El árbol: primero las principales y luego sus subcategorías (padreId)
+    for (const [orden, c] of ARBOL.entries()) {
       await this.prisma.categoria.upsert({
         where: { id: c.id },
-        update: { nombre: c.nombre, color: c.color, orden },
+        update: { nombre: c.nombre, color: c.color, orden, padreId: null },
         create: { id: c.id, nombre: c.nombre, color: c.color, orden },
       });
+    }
+    for (const c of ARBOL) {
+      for (const [orden, sub] of c.subcategorias.entries()) {
+        const fila = { nombre: sub.nombre, color: c.color, orden, padreId: c.id };
+        await this.prisma.categoria.upsert({ where: { id: sub.id }, update: fila, create: { id: sub.id, ...fila } });
+      }
     }
     for (const a of this.proveedores.todos()) {
       await this.prisma.proveedor.upsert({
@@ -162,7 +169,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
         r.vistos++;
         const existente = await this.prisma.producto.findUnique({
           where: { proveedorId_refProveedor: { proveedorId: a.id, refProveedor: p.refProveedor } },
-          select: { id: true, margenPct: true, publicarSiempre: true, imagenesRotas: true },
+          select: { id: true, margenPct: true, publicarSiempre: true, imagenesRotas: true, categoriaManualId: true, subcategoriaManualId: true },
         });
         const regla = {
           margenPct: margenAplicable(ajustes.margenPct, margenProveedor, existente?.margenPct),
@@ -182,13 +189,16 @@ export class SincronizacionService implements OnApplicationBootstrap {
         // imágenes marca las nuevas); conImagen = le queda alguna que se vea
         const imagenesRotas = (existente?.imagenesRotas ?? []).filter((u) => p.imagenes.includes(u));
         const conImagen = imagenesVisibles({ imagenes: p.imagenes, imagenesRotas }).length > 0;
+        const cat = categoriaFinal(p, existente);
         const datos = {
           subproveedor: p.subproveedor ?? null,
           grupo: p.grupo ?? null,
           principal,
           opcion: p.opcion ? sinProveedor(p.opcion) : null,
-          categoriaId: p.categoriaId,
-          nombre: sinProveedor(p.nombre),
+          ...cat,
+          // Lo que ve el cliente: sin proveedor, sin marca de vendedor ni coletillas
+          nombre: nombreParaCliente(p.nombre),
+          nombreProveedor: p.nombre,
           // Sin HTML y sin secciones para vendedores (catalogo/descripcion.ts)
           descripcion: descripcionParaGuardar(p.descripcion ?? '', p.nombre),
           imagenes: p.imagenes,
@@ -278,4 +288,30 @@ export function reglasRentabilidad(a: {
     margenNetoMinimoPct: a.margenNetoMinimoPct,
     ivaDeducible: a.ivaDeducible,
   };
+}
+
+/**
+ * La categoría que se guarda: la manual del admin si la hay (la sincronización
+ * nunca la pisa) y, si no, la automática del adaptador (proveedores/categorias.ts).
+ */
+export function categoriaFinal(
+  p: { nombre: string; categoriaId: string; subcategoriaId?: string | null; categoriaDudosa?: boolean; categoriaProveedor?: string },
+  manual?: { categoriaManualId: string | null; subcategoriaManualId: string | null } | null,
+) {
+  const auto = esCategoria(p.categoriaId) ? p.categoriaId : 'otros';
+  // Si el adaptador no trae subcategoría (catálogo de ejemplo), por el nombre
+  const subPropuesta = p.subcategoriaId !== undefined ? p.subcategoriaId : clasificar(p.nombre).subcategoriaId;
+  const autoSub = subPropuesta && categoriaDeSub(subPropuesta) === auto ? subPropuesta : null;
+  const base = { categoriaProveedor: p.categoriaProveedor ?? null };
+  if (manual?.categoriaManualId && esCategoria(manual.categoriaManualId)) {
+    const cat = manual.categoriaManualId;
+    const sub = manual.subcategoriaManualId && categoriaDeSub(manual.subcategoriaManualId) === cat
+      ? manual.subcategoriaManualId
+      : (() => {
+          const s = clasificar(p.nombre).subcategoriaId;
+          return s && categoriaDeSub(s) === cat ? s : null;
+        })();
+    return { ...base, categoriaId: cat, subcategoriaId: sub, categoriaDudosa: false };
+  }
+  return { ...base, categoriaId: auto, subcategoriaId: autoSub, categoriaDudosa: !!p.categoriaDudosa };
 }

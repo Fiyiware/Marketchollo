@@ -2,12 +2,16 @@
 // productos que aún no tienen foto (el catálogo de ejemplo no trae).
 import {
   Baby,
+  Car,
   Dumbbell,
   Flower2,
   Gift,
+  Hammer,
   Headphones,
+  HeartPulse,
   type LucideIcon,
   PawPrint,
+  Pencil,
   Shirt,
   Sparkles,
   UtensilsCrossed,
@@ -22,5 +26,9 @@ export const ICONO_CATEGORIA: Record<string, LucideIcon> = {
   juguetes: Baby,
   mascotas: PawPrint,
   jardin: Flower2,
+  salud: HeartPulse,
+  bricolaje: Hammer,
+  coche: Car,
+  papeleria: Pencil,
   otros: Gift,
 };

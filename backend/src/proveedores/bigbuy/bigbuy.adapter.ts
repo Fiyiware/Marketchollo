@@ -26,7 +26,7 @@ import {
   ResultadoPedidoProveedor,
   StockProveedor,
 } from '../adaptador';
-import { traducirCategoria } from '../categorias';
+import { clasificar } from '../categorias';
 import { catalogoEjemplo } from '../ejemplo/catalogo-ejemplo';
 import { crearPedidoSimulado, estadoSimulado } from '../ejemplo/pedidos-ejemplo';
 import { costeEnvioBigBuy, pesoTotal } from '../envios';
@@ -107,7 +107,8 @@ export class BigBuyAdapter implements AdaptadorProveedor {
       normalizados.push({
         refProveedor: p.sku,
         grupo: `bigbuy-${p.id}`,
-        categoriaId: traducirCategoria(i.name),
+        // BigBuy no nos da aquí su categoría: solo por el nombre
+        ...(({ categoriaId, subcategoriaId, dudosa }) => ({ categoriaId, subcategoriaId, categoriaDudosa: dudosa }))(clasificar(i.name)),
         nombre: i.name,
         descripcion: i.description ?? '',
         imagenes: (imgs.get(p.id)?.images ?? [])
