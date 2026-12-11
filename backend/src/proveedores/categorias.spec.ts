@@ -138,6 +138,20 @@ describe('clasificación con palabras completas (fallos de la auditoría)', () =
     expect(clasificar('Masajeador cervical', 'Belleza').dudosa).toBe(true);
   });
 
+  it('Iluminación de Dropea sin pista en el nombre: Hogar › Iluminación, no dudosa', () => {
+    expect(clasificar('Artículo decorativo', 'Iluminación')).toMatchObject({ categoriaId: 'hogar', subcategoriaId: 'hogar-iluminacion', dudosa: false });
+  });
+
+  it('secador iónico/supersónico: Cabello solo si Dropea lo tiene en Belleza o Salud', () => {
+    expect(sub('Secador supersónico', 'Salud y cuidado personal')).toBe('belleza-cabello');
+    expect(sub('Secador iónico', 'Belleza')).toBe('belleza-cabello');
+    expect(cat('Secador supersónico 5 en 1', 'Bricolaje y herramientas')).toBe('bricolaje');
+  });
+
+  it('juguete para adultos sí cuenta como adulto', () => {
+    expect(sub('Juguete para adultos', 'Juguetes y juegos')).toBe('salud-masaje');
+  });
+
   it('"para adultos" suelto no basta', () => {
     expect(cat('Puzzle 1000 piezas para adultos', 'Juguetes y juegos')).toBe('juguetes');
     expect(sub('Masajeador íntimo para adultos')).toBe('salud-masaje');

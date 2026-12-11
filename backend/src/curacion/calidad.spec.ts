@@ -10,6 +10,7 @@ describe('calidad del catálogo (solo marca, nunca borra)', () => {
     expect(motivosCalidad({ ...base, nombre: 'Pods Desechables 600 Vape' })[0]).toMatch(/vapeo/);
     expect(motivosCalidad({ ...base, nombre: 'Masajeador Sensual' })[0]).toMatch(/adultos/);
     expect(motivosCalidad({ ...base, nombre: 'Puzzle 1000 piezas para adultos' })).toEqual([]);
+    expect(motivosCalidad({ ...base, nombre: 'Juguete para adultos' })[0]).toMatch(/adultos/);
     // "Suplemento vitamínico" no es una prueba
     expect(motivosCalidad({ ...base, nombre: 'Suplemento vitamínico de magnesio' })).toEqual([]);
   });
