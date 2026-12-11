@@ -71,6 +71,8 @@ export interface Categoria {
   nombre: string;
   color: string;
   productos: number;
+  // Foto de su producto más vendido (solo en la portada; null si no hay)
+  imagen?: string | null;
   // Las que tienen productos ("Cocina y menaje", "Limpieza"...)
   subcategorias?: { id: string; nombre: string; productos: number }[];
 }
@@ -81,6 +83,15 @@ export interface CategoriaArbol {
   nombre: string;
   color: string;
   subcategorias: { id: string; nombre: string }[];
+}
+
+/** Portada: chollos, más vendidos, "menos de 10 €" y categorías con foto. */
+export interface Portada {
+  chollos: Producto[];
+  masVendidos: Producto[];
+  // Puede faltar si el servidor aún no la manda
+  baratos?: Producto[];
+  categorias: Categoria[];
 }
 
 export interface Producto {
@@ -356,7 +367,7 @@ export const admin = {
 
 export const api = {
   tienda: () => pedir<Tienda>('/tienda'),
-  portada: () => pedir<{ chollos: Producto[]; masVendidos: Producto[]; categorias: Categoria[] }>('/portada'),
+  portada: () => pedir<Portada>('/portada'),
   categorias: () => pedir<Categoria[]>('/categorias'),
   productos: (f: { categoria?: string; subcategoria?: string; q?: string; max?: number; orden?: Orden; pagina?: number }) => {
     const p = new URLSearchParams();

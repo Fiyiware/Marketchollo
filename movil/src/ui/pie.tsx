@@ -8,14 +8,14 @@ export function Pie() {
   const { plazoDevolucionDias, pagos } = useTienda();
   const estiloLinea = { color: '#cccccc', fontFamily: font.texto, fontSize: 14 } as const;
   return (
-    <View style={{ backgroundColor: colors.tinta, paddingVertical: 32, paddingBottom: 96 }}>
+    <View style={{ backgroundColor: colors.negro, paddingVertical: 32, paddingBottom: 96 }}>
       <Envoltorio estilo={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
         <View style={{ minWidth: 200, flex: 1, gap: 4 }}>
-          <Text style={{ color: colors.blanco, fontFamily: font.semi, marginBottom: 4 }}>Marketchollo</Text>
+          <Text style={{ color: colors.blancoFijo, fontFamily: font.semi, marginBottom: 4 }}>Marketchollo</Text>
           <Text style={estiloLinea}>Chollos seleccionados por Marketchollo, enviados desde España.</Text>
         </View>
         <View style={{ minWidth: 200, flex: 1, gap: 4 }}>
-          <Text style={{ color: colors.blanco, fontFamily: font.semi, marginBottom: 4 }}>Comprar</Text>
+          <Text style={{ color: colors.blancoFijo, fontFamily: font.semi, marginBottom: 4 }}>Comprar</Text>
           <Text style={estiloLinea}>Envíos a España peninsular</Text>
           <Link href="/devoluciones" style={estiloLinea}>
             Devoluciones en {plazoDevolucionDias} días
@@ -24,7 +24,7 @@ export function Pie() {
           {pagos.tarjeta ? <Text style={estiloLinea}>Pago seguro con tarjeta</Text> : null}
         </View>
         <View style={{ minWidth: 200, flex: 1, gap: 4 }}>
-          <Text style={{ color: colors.blanco, fontFamily: font.semi, marginBottom: 4 }}>Ayuda</Text>
+          <Text style={{ color: colors.blancoFijo, fontFamily: font.semi, marginBottom: 4 }}>Ayuda</Text>
           <Link href="/cuenta" style={estiloLinea}>
             Seguir mi pedido
           </Link>

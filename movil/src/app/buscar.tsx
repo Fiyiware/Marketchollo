@@ -1,7 +1,14 @@
 import { useLocalSearchParams } from 'expo-router';
+import type { Orden } from '../lib/api';
 import { Listado } from '../ui/listado';
 
+const ORDENES: Orden[] = ['relevancia', 'precio_asc', 'precio_desc', 'descuento', 'valoracion', 'ventas'];
+
+/** Búsqueda, y también los atajos del inicio (?orden=descuento, ?max=10). */
 export default function Buscar() {
-  const { q = '' } = useLocalSearchParams<{ q?: string }>();
-  return <Listado key={q} titulo={q ? `Resultados para «${q}»` : 'Todos los productos'} q={q} />;
+  const { q = '', orden, max, titulo } = useLocalSearchParams<{ q?: string; orden?: string; max?: string; titulo?: string }>();
+  const o = ORDENES.includes(orden as Orden) ? (orden as Orden) : undefined;
+  const m = Math.max(0, Math.min(1000, Number(max) || 0));
+  const nombre = q ? `Resultados para «${q}»` : titulo ? titulo.slice(0, 60) : 'Todos los productos';
+  return <Listado key={`${q}|${o}|${m}`} titulo={nombre} q={q} ordenInicial={o} maxInicial={m} />;
 }
