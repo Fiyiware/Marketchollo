@@ -6,10 +6,13 @@ import { api, Orden, Producto } from '../lib/api';
 import { colors, font } from '../theme/tokens';
 import { Cuadricula } from './cuadricula';
 import { Pantalla } from './pantalla';
-import { Aviso, Boton, Cargando, Chip, Envoltorio, Texto, Titulo } from './primitivos';
+import { CuadriculaEsqueleto } from './cuadricula';
+import { Aviso, Boton, Chip, Envoltorio, Texto, Titulo } from './primitivos';
+import { useTema } from '../lib/tema';
 
 const PRECIOS: [number, string][] = [
   [0, 'Todos los precios'],
+  [10, 'Menos de 10 €'],
   [15, 'Hasta 15 €'],
   [25, 'Hasta 25 €'],
   [40, 'Hasta 40 €'],
@@ -28,16 +31,22 @@ export function Listado({
   categoria,
   q,
   subcategorias,
+  ordenInicial = 'relevancia',
+  maxInicial = 0,
 }: {
   titulo: string;
   categoria?: string;
   q?: string;
   // Chips de subcategorías (en la página de una categoría)
   subcategorias?: { id: string; nombre: string; productos: number }[];
+  // Desde los atajos del inicio ("Chollos del día", "Menos de 10 €"...)
+  ordenInicial?: Orden;
+  maxInicial?: number;
 }) {
+  useTema(); // se repinta al cambiar de modo
   const [sub, setSub] = useState<string | undefined>(undefined);
-  const [max, setMax] = useState(0);
-  const [orden, setOrden] = useState<Orden>('relevancia');
+  const [max, setMax] = useState(maxInicial);
+  const [orden, setOrden] = useState<Orden>(ordenInicial);
   const [productos, setProductos] = useState<Producto[] | null>(null);
   const [total, setTotal] = useState(0);
   const [pagina, setPagina] = useState(1);
@@ -105,7 +114,7 @@ export function Listado({
           ))}
         </ScrollView>
         {error ? <Aviso tipo="error">{error}</Aviso> : null}
-        {!productos && !error ? <Cargando /> : null}
+        {!productos && !error ? <CuadriculaEsqueleto /> : null}
         {productos && productos.length === 0 ? (
           <View style={{ padding: 32, alignItems: 'center', gap: 12 }}>
             <Texto apagado>No hay productos con este filtro.</Texto>

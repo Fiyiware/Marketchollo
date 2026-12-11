@@ -1,43 +1,39 @@
-// Portada: banda amarilla de chollos del día con cuenta atrás, categorías y
-// lo más vendido. Como el prototipo.
-import { Link } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { api, Categoria, Producto } from '../../lib/api';
-import { euros } from '../../lib/dinero';
-import { envioMasBarato, useTienda } from '../../lib/tienda';
-import { colors, font, radius } from '../../theme/tokens';
+// Portada: bento de atajos (chollos del día con cuenta atrás, Navidad, menos
+// de 10 €, ideas para regalar), ventajas, categorías con foto y carruseles.
+// Como la propuesta de diseño aprobada (diciembre de 2026).
+import { Link, type Href } from 'expo-router';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { Image, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  Easing,
+  FadeIn,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { api, Portada, urlImagen } from '../../lib/api';
+import { useTienda } from '../../lib/tienda';
+import { ANCHO_ESCRITORIO, ANCHO_MAX, colors, font } from '../../theme/tokens';
 import { Arte } from '../../ui/arte';
-import { Cuadricula } from '../../ui/cuadricula';
+import { Carrusel } from '../../ui/carrusel';
+import { Cuadricula, CuadriculaEsqueleto } from '../../ui/cuadricula';
+import { ICONO_CATEGORIA } from '../../ui/iconos';
+import { Esqueleto, Pulsable } from '../../ui/movimiento';
 import { Pantalla } from '../../ui/pantalla';
-import { Aviso, Cargando, Envoltorio, Texto, Titulo } from '../../ui/primitivos';
-import { TarjetaProducto } from '../../ui/tarjeta-producto';
-
-function CuentaAtras() {
-  const calcular = () => {
-    const ahora = new Date();
-    const fin = new Date(ahora);
-    fin.setHours(24, 0, 0, 0);
-    const s = Math.floor((fin.getTime() - ahora.getTime()) / 1000);
-    return [s / 3600, (s / 60) % 60, s % 60].map((x) => String(Math.floor(x)).padStart(2, '0')).join(':');
-  };
-  const [t, setT] = useState(calcular);
-  useEffect(() => {
-    const i = setInterval(() => setT(calcular()), 1000);
-    return () => clearInterval(i);
-  }, []);
-  return (
-    <View>
-      <Text style={{ fontFamily: font.titulo, fontSize: 34, color: colors.tinta, fontVariant: ['tabular-nums'] }}>{t}</Text>
-      <Text style={{ fontFamily: font.medio, fontSize: 14, color: colors.tinta }}>para que acaben las ofertas de hoy</Text>
-    </View>
-  );
-}
+import { Aviso, Envoltorio, Titulo } from '../../ui/primitivos';
+import { useTema } from '../../lib/tema';
 
 export default function Inicio() {
-  const [datos, setDatos] = useState<{ chollos: Producto[]; masVendidos: Producto[]; categorias: Categoria[] } | null>(null);
+  useTema(); // se repinta al cambiar de modo
+  const [datos, setDatos] = useState<Portada | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refrescando, setRefrescando] = useState(false);
+  const { width } = useWindowDimensions();
+  const ancha = width >= ANCHO_ESCRITORIO;
 
   const cargar = useCallback(async () => {
     try {
@@ -58,91 +54,303 @@ export default function Inicio() {
     setRefrescando(false);
   };
 
-  const maxDescuento = datos?.chollos[0]?.descuentoPct ?? 0;
   const tienda = useTienda();
-  const envio = envioMasBarato(tienda);
+  const maxDescuento = datos ? Math.max(0, ...datos.chollos.map((p) => p.descuentoPct)) : 0;
+  const fotoChollo = datos?.chollos.find((p) => p.imagen)?.imagen ?? null;
+
+  const ventajas = [
+    `🚚 Llega en 24–72 h`,
+    ...(tienda.pagos.contraReembolso ? ['💶 Paga al recibir'] : []),
+    // El mínimo para envío gratis va por paquete: no se promete uno único
+    '📦 Envío gratis según pedido',
+    `↩️ Devolución en ${tienda.plazoDevolucionDias} días`,
+    '🛡️ Te devolvemos el dinero si no llega',
+  ];
 
   return (
     <Pantalla alRefrescar={refrescar} refrescando={refrescando}>
-      <View style={{ backgroundColor: colors.amarillo, paddingVertical: 32 }}>
-        <Envoltorio estilo={{ gap: 20 }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
-            <View style={{ maxWidth: 560, flexShrink: 1, gap: 8 }}>
-              <Titulo estilo={{ fontSize: 40, lineHeight: 42 }}>Chollos del día</Titulo>
-              <Texto>
-                {maxDescuento ? `Hasta un ${maxDescuento} % menos en todas las categorías. ` : ''}
-                Cada producto sale de un almacén en España y llega en 24–72 horas.
-              </Texto>
-              {tienda.pagos.contraReembolso ? (
-                <View
-                  style={{ alignSelf: 'flex-start', backgroundColor: colors.tinta, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 8 }}
-                >
-                  <Text style={{ fontFamily: font.semi, fontSize: 15, color: colors.amarillo }}>
-                    💶 Paga cuando lo recibas: al repartidor, sin tarjeta
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-            <CuentaAtras />
+      <Envoltorio estilo={{ paddingTop: 16, gap: 12 }}>
+        <Bento ancha={ancha} maxDescuento={datos ? maxDescuento : error ? 0 : null} foto={fotoChollo} hayBaratos={!!datos?.baratos?.length} />
+      </Envoltorio>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 14 }} style={{ width: '100%', maxWidth: ANCHO_MAX, alignSelf: 'center' }}>
+        {ventajas.map((t) => (
+          <View key={t} style={{ height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.superficie, borderWidth: 1, borderColor: colors.linea, justifyContent: 'center' }}>
+            <Text style={{ fontFamily: font.medio, fontSize: 13, color: colors.tinta }}>{t}</Text>
           </View>
-          {datos ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
-              {datos.chollos.map((p) => (
-                <TarjetaProducto key={p.id} p={p} ancho={220} />
-              ))}
-            </ScrollView>
-          ) : error ? (
-            <Aviso tipo="error">{error}</Aviso>
-          ) : (
-            <Cargando />
-          )}
+        ))}
+      </ScrollView>
+
+      {error ? (
+        <Envoltorio estilo={{ paddingVertical: 12 }}>
+          <Aviso tipo="error">{error}</Aviso>
         </Envoltorio>
-      </View>
-
-      {datos ? (
-        <>
-          <Envoltorio estilo={{ paddingVertical: 32, gap: 20 }}>
-            <Titulo nivel={2}>Explora por categoría</Titulo>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-              {datos.categorias.map((c) => (
-                <Link key={c.id} href={`/categoria/${c.id}`} asChild>
-                  <Pressable
-                    accessibilityRole="link"
-                    style={{ width: 150, flexGrow: 1, maxWidth: 220, borderRadius: radius.md, borderWidth: 1, borderColor: colors.linea, overflow: 'hidden' }}
-                  >
-                    <Arte imagen={null} placeholder="icono" color={c.color} categoriaId={c.id} nombre={c.nombre} estilo={{ aspectRatio: 4 / 3 }} />
-                    <View style={{ padding: 10 }}>
-                      <Text style={{ fontFamily: font.semi, color: colors.tinta }}>{c.nombre}</Text>
-                      <Text style={{ fontFamily: font.texto, fontSize: 13, color: colors.apagado }}>{c.productos} productos</Text>
-                    </View>
-                  </Pressable>
-                </Link>
-              ))}
-            </View>
-          </Envoltorio>
-
-          <Envoltorio estilo={{ paddingBottom: 32, gap: 20 }}>
-            <Titulo nivel={2}>Lo más vendido</Titulo>
-            <Cuadricula productos={datos.masVendidos} />
-          </Envoltorio>
-        </>
       ) : null}
 
-      <View style={{ backgroundColor: colors.suave, paddingVertical: 32 }}>
-        <Envoltorio estilo={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
-          {[
-            [`Envío gratis desde ${euros(envio.envioGratisDesdeCent)}`, `Por debajo, ${euros(envio.envioCent)}. Cada almacén tiene su mínimo.`],
-            ['Entrega en 24–72 horas', 'Sale de almacenes en España.'],
-            [`Devolución en ${tienda.plazoDevolucionDias} días`, `Tienes ${tienda.plazoDevolucionDias} días desde que lo recibes.`],
-            ['Pago protegido', 'Te devolvemos el dinero si el pedido no llega.'],
-          ].map(([t, d]) => (
-            <View key={t} style={{ minWidth: 220, flex: 1, borderLeftWidth: 4, borderLeftColor: colors.amarillo, paddingLeft: 14 }}>
-              <Text style={{ fontFamily: font.tituloBold, fontSize: 18, color: colors.tinta }}>{t}</Text>
-              <Texto apagado>{d}</Texto>
-            </View>
-          ))}
-        </Envoltorio>
+      <View style={{ width: '100%', maxWidth: ANCHO_MAX, alignSelf: 'center', gap: 22, paddingTop: 4, paddingBottom: 32 }}>
+        <Categorias datos={datos} />
+        <Carrusel
+          titulo="Chollos del día"
+          sub={maxDescuento ? `Hasta un ${maxDescuento} % menos` : undefined}
+          productos={datos?.chollos ?? (error ? [] : null)}
+          verTodo={{ pathname: '/buscar', params: { orden: 'descuento', titulo: 'Chollos del día' } }}
+        />
+        {datos?.baratos?.length ? (
+          <Carrusel
+            titulo="Menos de 10 €"
+            sub="Caprichos que no duelen"
+            productos={datos.baratos}
+            verTodo={{ pathname: '/buscar', params: { max: '10', orden: 'ventas', titulo: 'Menos de 10 €' } }}
+          />
+        ) : null}
+        <View style={{ paddingHorizontal: 16, gap: 14 }}>
+          <Titulo nivel={2} estilo={{ fontSize: 22 }}>
+            Lo más vendido
+          </Titulo>
+          {datos ? <Cuadricula productos={datos.masVendidos} /> : error ? null : <CuadriculaEsqueleto n={4} />}
+        </View>
       </View>
     </Pantalla>
+  );
+}
+
+// ---------- Bento ----------
+
+// maxDescuento: null mientras carga (esqueleto); 0 si no hay o falló (sin número)
+function Bento({ ancha, maxDescuento, foto, hayBaratos }: { ancha: boolean; maxDescuento: number | null; foto: string | null; hayBaratos: boolean }) {
+  const chollos = <TileChollos maxDescuento={maxDescuento} foto={foto} alto={ancha ? 264 : 214} />;
+  const navidad = <TileNavidad alto={ancha ? 264 : 252} />;
+  const columna = (
+    <View style={{ flex: 1, gap: 12 }}>
+      {/* "Menos de 10 €" solo si hay productos de ese precio; si no, el rojo ocupa la columna */}
+      {hayBaratos ? (
+      <Tile href={{ pathname: '/buscar', params: { max: '10', orden: 'ventas', titulo: 'Menos de 10 €' } }} fondo={colors.superficie} alto={ancha ? 126 : 120} borde>
+        <Text style={{ fontFamily: font.semi, fontSize: 13, color: colors.apagado }}>Menos de</Text>
+        <Text style={{ fontFamily: font.titulo, fontSize: 38, lineHeight: 40, color: colors.tinta, letterSpacing: -1.5 }}>10 €</Text>
+        <Text style={{ fontFamily: font.medio, fontSize: 12, color: colors.tinta }}>Caprichos baratos →</Text>
+      </Tile>
+      ) : null}
+      <Tile href={{ pathname: '/buscar', params: { orden: 'ventas', titulo: 'Ideas para regalar' } }} fondo={colors.rojo} alto={hayBaratos ? (ancha ? 126 : 120) : ancha ? 264 : 252}>
+        <Text style={{ fontSize: 20 }}>🎁</Text>
+        <Text style={{ fontFamily: font.titulo, fontSize: 17, lineHeight: 19, color: colors.blancoFijo, letterSpacing: -0.3 }}>Ideas para regalar</Text>
+        <Text style={{ fontFamily: font.medio, fontSize: 12, color: colors.blancoFijo, opacity: 0.85 }}>Lo que más se lleva</Text>
+      </Tile>
+    </View>
+  );
+  if (ancha) {
+    return (
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <View style={{ flex: 1.6 }}>{chollos}</View>
+        <View style={{ flex: 0.9 }}>{navidad}</View>
+        <View style={{ flex: 0.9 }}>{columna}</View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 12 }}>
+      {chollos}
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <View style={{ flex: 1 }}>{navidad}</View>
+        {columna}
+      </View>
+    </View>
+  );
+}
+
+function Tile({ href, fondo, alto, borde, children }: { href: Href; fondo: string; alto: number; borde?: boolean; children: ReactNode }) {
+  return (
+    <Link href={href} asChild>
+      <Pulsable
+        accessibilityRole="link"
+        estilo={{
+          height: alto,
+          borderRadius: 24,
+          backgroundColor: fondo,
+          padding: 14,
+          justifyContent: 'flex-end',
+          gap: 2,
+          overflow: 'hidden',
+          borderWidth: borde ? 1 : 0,
+          borderColor: colors.linea,
+        }}
+      >
+        {children}
+      </Pulsable>
+    </Link>
+  );
+}
+
+/** Amarillo con rayas que se mueven, cuenta atrás y la foto de un chollo flotando. */
+function TileChollos({ maxDescuento, foto, alto }: { maxDescuento: number | null; foto: string | null; alto: number }) {
+  const quieto = useReducedMotion();
+  const paso = 40;
+  const x = useSharedValue(0);
+  const flota = useSharedValue(0);
+  useEffect(() => {
+    if (quieto) return;
+    // Unas vueltas y se para: nada se mueve para siempre (batería y CPU del móvil)
+    x.value = withRepeat(withTiming(-paso, { duration: 2200, easing: Easing.linear }), 8, false);
+    flota.value = withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), 8, true);
+  }, [quieto, x, flota]);
+  const rayas = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const flotar = useAnimatedStyle(() => ({ transform: [{ translateY: -8 * flota.value }, { rotate: `${8 - 4 * flota.value}deg` }] }));
+
+  return (
+    <Link href={{ pathname: '/buscar', params: { orden: 'descuento', titulo: 'Chollos del día' } }} asChild>
+      <Pulsable accessibilityRole="link" accessibilityLabel="Chollos del día" estilo={{ height: alto, borderRadius: 24, backgroundColor: colors.amarillo, overflow: 'hidden', padding: 18 }}>
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width: 1600 }, rayas]}>
+          <Svg width={1600} height={alto}>
+            <Path d={Array.from({ length: Math.ceil(1600 / paso) + 8 }, (_, i) => `M${i * paso - alto} ${alto} L${i * paso} 0`).join(' ')} stroke={colors.negro} strokeOpacity={0.06} strokeWidth={14} />
+          </Svg>
+        </Animated.View>
+        <View style={{ flex: 1, justifyContent: 'space-between', maxWidth: '68%' }}>
+          <View style={{ alignSelf: 'flex-start', backgroundColor: colors.negro, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
+            <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.amarillo }}>⚡ Chollos del día</Text>
+          </View>
+          {/* El descuento real de los chollos; mientras carga, un hueco (nunca un número inventado) */}
+          {maxDescuento === null ? (
+            <View style={{ gap: 8 }}>
+              <Esqueleto alto={14} ancho={50} radio={7} estilo={{ backgroundColor: 'rgba(20,20,20,0.10)' }} />
+              <Esqueleto alto={alto > 230 ? 56 : 48} ancho={180} radio={12} estilo={{ backgroundColor: 'rgba(20,20,20,0.10)' }} />
+            </View>
+          ) : maxDescuento > 0 ? (
+            <View>
+              <Text style={{ fontFamily: font.semi, fontSize: 14, color: colors.negro }}>Hasta</Text>
+              <Text style={{ fontFamily: font.titulo, fontSize: alto > 230 ? 64 : 54, lineHeight: alto > 230 ? 64 : 54, color: colors.negro, letterSpacing: -2.5 }}>
+                −{maxDescuento} %
+              </Text>
+            </View>
+          ) : (
+            <Text style={{ fontFamily: font.titulo, fontSize: 34, lineHeight: 36, color: colors.negro, letterSpacing: -1 }}>Precios de chollo</Text>
+          )}
+          <View style={{ alignSelf: 'flex-start', backgroundColor: colors.negro, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}>
+            <Text style={{ fontFamily: font.semi, fontSize: 14, color: colors.amarillo }}>Ver chollos →</Text>
+          </View>
+        </View>
+        {foto ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              {
+                position: 'absolute',
+                right: 14,
+                top: alto * 0.22,
+                width: alto * 0.5,
+                height: alto * 0.5,
+                borderRadius: 22,
+                backgroundColor: colors.blancoFijo,
+                padding: 6,
+                shadowColor: '#000',
+                shadowOpacity: 0.18,
+                shadowRadius: 18,
+                shadowOffset: { width: 0, height: 10 },
+                elevation: 8,
+              },
+              flotar,
+            ]}
+          >
+            <Image source={{ uri: urlImagen(foto) }} style={{ flex: 1, borderRadius: 16 }} resizeMode="contain" />
+          </Animated.View>
+        ) : null}
+      </Pulsable>
+    </Link>
+  );
+}
+
+const COPOS = [
+  [0.12, 0, 3200, 3],
+  [0.3, 900, 4100, 2],
+  [0.5, 300, 3600, 4],
+  [0.68, 1500, 4400, 2.5],
+  [0.82, 600, 3900, 3],
+  [0.22, 2100, 4600, 2],
+  [0.9, 2600, 3400, 2],
+] as const;
+
+function TileNavidad({ alto }: { alto: number }) {
+  const quieto = useReducedMotion();
+  return (
+    <Link href="/categoria/juguetes" asChild>
+      <Pulsable accessibilityRole="link" accessibilityLabel="Navidad: ideas para regalar" estilo={{ height: alto, borderRadius: 24, backgroundColor: colors.negro, overflow: 'hidden', padding: 16, justifyContent: 'space-between' }}>
+        {quieto ? null : COPOS.map(([izq, retraso, dur, tam], i) => <Copo key={i} izq={izq} retraso={retraso} dur={dur} tam={tam} alto={alto} />)}
+        <Text style={{ fontSize: 30 }}>🎄</Text>
+        <View style={{ gap: 4 }}>
+          <Text style={{ fontFamily: font.titulo, fontSize: 28, lineHeight: 30, color: colors.amarillo, letterSpacing: -1 }}>Navidad</Text>
+          <Text style={{ fontFamily: font.medio, fontSize: 13, lineHeight: 17, color: colors.blancoFijo, opacity: 0.85 }}>Ideas para regalar en Navidad</Text>
+          <View style={{ alignSelf: 'flex-start', marginTop: 6, backgroundColor: colors.amarillo, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+            <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.negro }}>Ver regalos</Text>
+          </View>
+        </View>
+      </Pulsable>
+    </Link>
+  );
+}
+
+function Copo({ izq, retraso, dur, tam, alto }: { izq: number; retraso: number; dur: number; tam: number; alto: number }) {
+  const y = useSharedValue(0);
+  useEffect(() => {
+    y.value = withDelay(retraso, withRepeat(withTiming(1, { duration: dur, easing: Easing.linear }), 4, false));
+  }, [y, retraso, dur]);
+  const estilo = useAnimatedStyle(() => ({ transform: [{ translateY: -10 + y.value * alto * 0.4 }, { translateX: Math.sin(y.value * 6.28) * 6 }], opacity: y.value > 0 ? 0.85 * (1 - y.value) : 0 }));
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: `${izq * 100}%`, width: tam * 2, height: tam * 2, borderRadius: tam, backgroundColor: colors.blancoFijo }, estilo]} />;
+}
+
+// ---------- Categorías ----------
+
+function Categorias({ datos }: { datos: Portada | null }) {
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ paddingHorizontal: 16 }}>
+        <Titulo nivel={2} estilo={{ fontSize: 22 }}>
+          Categorías
+        </Titulo>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}>
+        {datos
+          ? datos.categorias.map((c) => (
+              <Animated.View key={c.id} entering={FadeIn.duration(300)}>
+                <Link href={`/categoria/${c.id}`} asChild>
+                  <Pulsable accessibilityRole="link" accessibilityLabel={`${c.nombre}, ${c.productos} productos`} escala={0.92} estilo={{ width: 84, alignItems: 'center', gap: 6 }}>
+                    <FotoCategoria id={c.id} nombre={c.nombre} color={c.color} imagen={c.imagen ?? null} />
+                    <Text numberOfLines={2} style={{ fontFamily: font.medio, fontSize: 12, lineHeight: 15, textAlign: 'center', color: colors.tinta }}>
+                      {c.nombre.replace(/ y .*/, '')}
+                    </Text>
+                  </Pulsable>
+                </Link>
+              </Animated.View>
+            ))
+          : Array.from({ length: 6 }, (_, i) => (
+              <View key={i} style={{ width: 84, alignItems: 'center', gap: 6 }}>
+                <Esqueleto ancho={80} alto={80} radio={24} />
+                <Esqueleto ancho={56} alto={10} radio={5} />
+              </View>
+            ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Foto real del más vendido de la categoría sobre un degradado de su color; si no hay, su icono. */
+function FotoCategoria({ id, nombre, color, imagen }: { id: string; nombre: string; color: string; imagen: string | null }) {
+  const Icono = ICONO_CATEGORIA[id] ?? ICONO_CATEGORIA.otros;
+  return (
+    <View style={{ width: 80, height: 80, borderRadius: 24, overflow: 'hidden', backgroundColor: color }}>
+      <Svg width={80} height={80} style={{ position: 'absolute' }}>
+        <Defs>
+          <RadialGradient id={`rg-${id}`} cx="50%" cy="35%" r="70%">
+            <Stop offset="0" stopColor="#ffffff" stopOpacity={0.9} />
+            <Stop offset="1" stopColor={color} stopOpacity={1} />
+          </RadialGradient>
+        </Defs>
+        <Rect width={80} height={80} fill={`url(#rg-${id})`} />
+      </Svg>
+      {imagen ? (
+        <Arte imagen={imagen} color="transparent" categoriaId={id} nombre={nombre} placeholder="icono" estilo={{ width: 58, height: 58, margin: 11, borderRadius: 16, backgroundColor: 'transparent' }} radio={16} />
+      ) : (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Icono size={34} color={colors.negro} strokeWidth={1.6} />
+        </View>
+      )}
+    </View>
   );
 }

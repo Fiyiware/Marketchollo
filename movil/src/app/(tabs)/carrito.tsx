@@ -33,8 +33,10 @@ import {
   Texto,
   Titulo,
 } from "../../ui/primitivos";
+import { useTema } from '../../lib/tema';
 
 export default function Carrito() {
+  useTema(); // se repinta al cambiar de modo
   const { lineas, fijarCantidad, quitar } = useCarrito();
   const { width } = useWindowDimensions();
   const ancha = width >= 820;

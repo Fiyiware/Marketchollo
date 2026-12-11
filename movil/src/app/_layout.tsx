@@ -8,6 +8,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnalyticsProvider } from '../lib/analytics';
 import { CarritoProvider } from '../lib/carrito';
 import { SesionProvider } from '../lib/sesion';
+import { TemaProvider } from '../lib/tema';
+import { VueloProvider } from '../lib/vuelo';
 import { TiendaProvider } from '../lib/tienda';
 
 void SplashScreen.preventAutoHideAsync();
@@ -33,8 +35,16 @@ export default function RootLayout() {
         <TiendaProvider>
           <SesionProvider>
             <CarritoProvider>
-              <Stack screenOptions={{ headerShown: false }} />
-              <StatusBar style="light" />
+              <TemaProvider>
+                <VueloProvider>
+                  {/* La ficha entra con un fundido: la foto llega volando desde la tarjeta */}
+                  <Stack screenOptions={{ headerShown: false }}>
+                    <Stack.Screen name="producto/[id]" options={{ animation: 'fade', animationDuration: 220 }} />
+                  </Stack>
+                </VueloProvider>
+                {/* La cabecera es negra en los dos modos */}
+                <StatusBar style="light" />
+              </TemaProvider>
             </CarritoProvider>
           </SesionProvider>
         </TiendaProvider>
@@ -42,3 +52,4 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+

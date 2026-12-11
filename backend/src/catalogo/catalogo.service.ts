@@ -129,14 +129,36 @@ export class CatalogoService {
     return { productos: filas.map(productoPublico), total, pagina };
   }
 
-  /** Portada: chollos del día (más descuento) y lo más vendido. */
+  /**
+   * Portada: chollos del día (más descuento), lo más vendido, "menos de 10 €"
+   * y las categorías con la foto de su producto más vendido (para la fila de
+   * categorías del inicio; null si ninguno tiene foto que se vea).
+   */
   async portada() {
-    const [chollos, masVendidos, categorias] = await Promise.all([
+    const [chollos, masVendidos, baratos, categorias] = await Promise.all([
       this.listar({ orden: 'descuento', porPagina: 12 }),
       this.listar({ orden: 'ventas', porPagina: 12 }),
+      this.listar({ orden: 'ventas', maxCent: 1000, porPagina: 12 }),
       this.categorias(),
     ]);
-    return { chollos: chollos.productos, masVendidos: masVendidos.productos, categorias };
+    const fotos = await Promise.all(
+      categorias.map((c) =>
+        this.prisma.producto.findFirst({
+          where: { ...EN_TIENDA, principal: true, stock: { gt: 0 }, categoriaId: c.id, conImagen: true },
+          include: { categoria: true, subcategoria: true },
+          orderBy: [...ORDENES.ventas, { id: 'asc' }],
+        }),
+      ),
+    );
+    return {
+      chollos: chollos.productos,
+      masVendidos: masVendidos.productos,
+      baratos: baratos.productos,
+      categorias: categorias.map((c, i) => {
+        const p = fotos[i];
+        return { ...c, imagen: p ? productoPublico(p).imagen : null };
+      }),
+    };
   }
 
   async ficha(id: string): Promise<FichaPublica> {

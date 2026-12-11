@@ -4,8 +4,10 @@ import { View } from 'react-native';
 import { useTienda } from '../lib/tienda';
 import { Pantalla } from '../ui/pantalla';
 import { Envoltorio, Texto, Titulo } from '../ui/primitivos';
+import { useTema } from '../lib/tema';
 
 export default function Devoluciones() {
+  useTema(); // se repinta al cambiar de modo
   const { plazoDevolucionDias: dias } = useTienda();
   const apartados: [string, string[]][] = [
     [

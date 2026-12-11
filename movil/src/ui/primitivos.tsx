@@ -46,7 +46,7 @@ export function Boton({
   estilo?: StyleProp<ViewStyle>;
 }) {
   const fondo = variante === 'amarillo' ? colors.amarillo : variante === 'oscuro' ? colors.tinta : 'transparent';
-  const tinta = variante === 'oscuro' ? colors.blanco : colors.tinta;
+  const tinta = variante === 'oscuro' ? colors.fondo : variante === 'amarillo' ? colors.negro : colors.tinta;
   return (
     <Pressable
       accessibilityRole="button"
@@ -56,7 +56,7 @@ export function Boton({
         {
           minHeight: 48,
           paddingHorizontal: 22,
-          borderRadius: 10,
+          borderRadius: 999,
           backgroundColor: fondo,
           borderWidth: variante === 'fantasma' ? 1 : 0,
           borderColor: colors.linea,
@@ -113,11 +113,11 @@ export function Chip({ children, activo, onPress }: { children: ReactNode; activ
         borderRadius: radius.pill,
         borderWidth: 1,
         borderColor: activo ? colors.tinta : colors.linea,
-        backgroundColor: activo ? colors.tinta : colors.blanco,
+        backgroundColor: activo ? colors.tinta : colors.superficie,
         justifyContent: 'center',
       }}
     >
-      <Text style={{ fontFamily: font.medio, fontSize: 14, color: activo ? colors.blanco : colors.tinta }}>{children}</Text>
+      <Text style={{ fontFamily: font.medio, fontSize: 14, color: activo ? colors.fondo : colors.tinta }}>{children}</Text>
     </Pressable>
   );
 }
@@ -145,7 +145,7 @@ export function MasVendido({ pequeno }: { pequeno?: boolean }) {
       accessibilityLabel="Más vendido"
       style={{
         alignSelf: 'flex-start',
-        backgroundColor: colors.tinta,
+        backgroundColor: colors.negro,
         borderRadius: 4,
         paddingHorizontal: pequeno ? 6 : 8,
         paddingVertical: pequeno ? 2 : 3,
@@ -166,7 +166,7 @@ export function PagaAlRecibir({ pequeno, texto = 'Paga al recibir' }: { pequeno?
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
-        backgroundColor: '#e3f4e9',
+        backgroundColor: 'rgba(31,138,76,0.12)',
         borderColor: colors.verde,
         borderWidth: 1,
         borderRadius: 4,

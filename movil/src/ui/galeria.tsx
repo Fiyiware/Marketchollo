@@ -38,7 +38,7 @@ export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nom
   }, [imagenes.length, actual]);
 
   if (imagenes.length <= 1) {
-    return <Arte imagen={imagenes[0] ?? null} color={color} categoriaId={categoriaId} descuentoPct={descuentoPct} nombre={nombre} radio={radius.lg} />;
+    return <Arte imagen={imagenes[0] ?? null} color={color} categoriaId={categoriaId} descuentoPct={descuentoPct} nombre={nombre} radio={radius.xl} />;
   }
 
   const ir = (i: number) => {
@@ -54,7 +54,7 @@ export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nom
     <View style={{ gap: 10 }}>
       <View
         onLayout={(e: LayoutChangeEvent) => setAncho(e.nativeEvent.layout.width)}
-        style={{ aspectRatio: 1, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.blanco, borderWidth: 1, borderColor: colors.linea }}
+        style={{ aspectRatio: 1, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.blancoFijo }}
       >
         {ancho ? (
           <FlatList
@@ -83,7 +83,7 @@ export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nom
         ) : null}
         <View style={{ position: 'absolute', bottom: 10, alignSelf: 'center', flexDirection: 'row', gap: 6 }} pointerEvents="none">
           {imagenes.map((_, i) => (
-            <View key={i} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === actual ? colors.tinta : '#c9c7bf' }} />
+            <View key={i} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === actual ? colors.negro : '#c9c7bf' }} />
           ))}
         </View>
       </View>
@@ -106,7 +106,7 @@ export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nom
               overflow: 'hidden',
               borderWidth: index === actual ? 2 : 1,
               borderColor: index === actual ? colors.tinta : colors.linea,
-              backgroundColor: colors.blanco,
+              backgroundColor: colors.blancoFijo,
             }}
           >
             <Image source={{ uri: urlImagen(miniatura(item)) }} onError={() => quitar(item)} style={{ flex: 1 }} resizeMode="contain" />
@@ -140,7 +140,7 @@ function Flecha({ lado, visible, onPress }: { lado: 'izq' | 'der'; visible: bool
         justifyContent: 'center',
       }}
     >
-      <Icono size={22} color={colors.tinta} />
+      <Icono size={22} color={colors.negro} />
     </Pressable>
   );
 }

@@ -11,7 +11,7 @@ export function Paso({ valor, cambiar, min = 1, max = 10 }: { valor: number; cam
       accessibilityLabel={etiqueta}
       disabled={desactivado}
       onPress={() => cambiar(n)}
-      style={{ width: 40, height: 40, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.linea, backgroundColor: colors.suave, alignItems: 'center', justifyContent: 'center', opacity: desactivado ? 0.4 : 1 }}
+      style={{ width: 40, height: 40, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.linea, backgroundColor: colors.suave, alignItems: 'center', justifyContent: 'center', opacity: desactivado ? 0.4 : 1 }}
     >
       {icono}
     </Pressable>
@@ -19,7 +19,7 @@ export function Paso({ valor, cambiar, min = 1, max = 10 }: { valor: number; cam
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       {boton(<Minus size={18} color={colors.tinta} />, valor - 1, 'Quitar uno', valor <= min)}
-      <Text style={{ minWidth: 28, textAlign: 'center', fontFamily: font.semi, fontVariant: ['tabular-nums'] }}>{valor}</Text>
+      <Text style={{ minWidth: 28, textAlign: 'center', fontFamily: font.semi, color: colors.tinta, fontVariant: ['tabular-nums'] }}>{valor}</Text>
       {boton(<Plus size={18} color={colors.tinta} />, valor + 1, 'Añadir uno', valor >= max)}
     </View>
   );

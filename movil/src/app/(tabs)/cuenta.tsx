@@ -9,6 +9,7 @@ import { colors, font, radius } from '../../theme/tokens';
 import { FormularioAcceso } from '../../ui/formulario-acceso';
 import { Pantalla } from '../../ui/pantalla';
 import { Aviso, Boton, Cargando, Envoltorio, Texto, Titulo } from '../../ui/primitivos';
+import { useTema } from '../../lib/tema';
 
 function MisPedidos({ token }: { token: string }) {
   const [pedidos, setPedidos] = useState<Pedido[] | null>(null);
@@ -47,6 +48,7 @@ function MisPedidos({ token }: { token: string }) {
 }
 
 export default function Cuenta() {
+  useTema(); // se repinta al cambiar de modo
   const { sesion, cargando, salir } = useSesion();
   const { volver } = useLocalSearchParams<{ volver?: string }>();
   return (
