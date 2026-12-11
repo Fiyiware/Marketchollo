@@ -48,8 +48,8 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
   arriba a x,90 €. El margen manda en este orden: producto > proveedor > general.
 - El IVA del proveedor es coste mientras el fundador no sea autónomo
   (`Ajustes.ivaDeducible = false`). El cálculo del beneficio cambia al activarlo.
-- El precio tachado es el PVR del proveedor, y solo si es mayor que el nuestro
-  (un "antes" inventado es publicidad engañosa).
+- Sin precio tachado ni «−X %»: el PVR del proveedor (`pvrCent`) nunca se
+  enseña al cliente (Directiva Omnibus). Ver docs/precios-omnibus.md.
 - Margen y plazo de devolución se cambian en `PUT /api/admin/ajustes`; el envío
   de cada proveedor en `PUT /api/admin/proveedores/:id`. Sin desplegar.
 

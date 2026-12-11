@@ -29,7 +29,9 @@ export const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> =
   relevancia: [{ conImagen: 'desc' }, { ventas30d: 'desc' }, { ventas: 'desc' }, { opiniones: 'desc' }],
   precio_asc: [{ pvpCent: 'asc' }],
   precio_desc: [{ pvpCent: 'desc' }],
-  descuento: [{ conImagen: 'desc' }, { descuentoPct: 'desc' }],
+  // Ya no hay descuentos que ordenar (sin tachado, ver precios.ts): se acepta
+  // por los enlaces antiguos (?orden=descuento) y ordena como relevancia
+  descuento: [{ conImagen: 'desc' }, { ventas30d: 'desc' }, { ventas: 'desc' }, { opiniones: 'desc' }],
   valoracion: [{ valoracion: { sort: 'desc', nulls: 'last' } }, { opiniones: 'desc' }],
   // Más vendidos: unidades de los últimos 30 días, y de siempre para desempatar
   ventas: [{ conImagen: 'desc' }, { ventas30d: 'desc' }, { ventas: 'desc' }],
@@ -142,13 +144,13 @@ export class CatalogoService {
   }
 
   /**
-   * Portada: chollos del día (más descuento), lo más vendido, "menos de 10 €"
+   * Portada: chollos (por relevancia: no hay descuentos), lo más vendido, "menos de 10 €"
    * y las categorías con la foto de su producto más vendido (para la fila de
    * categorías del inicio; null si ninguno tiene foto que se vea).
    */
   async portada() {
     const [chollos, masVendidos, baratos, categorias] = await Promise.all([
-      this.listar({ orden: 'descuento', porPagina: 12 }),
+      this.listar({ orden: 'relevancia', porPagina: 12 }),
       this.listar({ orden: 'ventas', porPagina: 12 }),
       this.listar({ orden: 'ventas', maxCent: 1000, porPagina: 12 }),
       this.categorias(),
@@ -230,7 +232,7 @@ export class CatalogoService {
           slug: slugPublico(h),
           opcion: h.opcion && sinProveedor(h.opcion),
           precioCent: h.pvpCent,
-          antesCent: precioAntes(h.pvpCent, h.pvrCent),
+          antesCent: precioAntes(h.pvpCent, null),
           disponible: h.stock > 0,
           imagen: imagenParaCliente(imagenPrincipal(h), true),
         })),

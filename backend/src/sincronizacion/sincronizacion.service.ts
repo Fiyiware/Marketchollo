@@ -180,7 +180,8 @@ export class SincronizacionService implements OnApplicationBootstrap {
           terminacionCent: ajustes.terminacionCent,
         };
         // Con el IVA real del proveedor: el 38 (0 %) sale más barato
-        // Con el precio mínimo propio (si se incorporó a mano), sin tachado
+        // Con el precio mínimo propio (si se incorporó a mano). Sin tachado nunca:
+        // el PVR del proveedor se guarda solo para uso interno (precios.ts)
         const { pvpCent, descuentoPct, pvrCent } = precioDeProducto(
           p.costeCent,
           p.pvrCent,
@@ -296,12 +297,10 @@ export class SincronizacionService implements OnApplicationBootstrap {
       );
       await this.prisma.producto.update({
         where: { id: p.id },
-        // Sin precio mínimo propio, pvrCent no se toca aquí (el que guardó la
-        // sincronización); con él, null (sin tachado)
+        // pvrCent no se toca aquí (el que guardó la sincronización; uso interno)
         data: {
           pvpCent: precio.pvpCent,
           descuentoPct: precio.descuentoPct,
-          ...(p.pvpMinimoCent ? { pvrCent: null } : {}),
           publicable: rentable.publicable,
           motivoNoPublicable: rentable.motivo,
         },

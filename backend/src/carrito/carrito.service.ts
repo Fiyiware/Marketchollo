@@ -100,7 +100,7 @@ export class CarritoService {
             id: { notIn: enCarrito },
           },
           include: { categoria: true },
-          orderBy: [{ ventas30d: 'desc' }, { descuentoPct: 'desc' }],
+          orderBy: [{ ventas30d: 'desc' }, { ventas: 'desc' }],
           take: porPaquete,
         });
         return filas.map(productoPublico);

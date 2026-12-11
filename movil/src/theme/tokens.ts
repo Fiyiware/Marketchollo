@@ -2,7 +2,7 @@
 // colors_and_type.css en la raíz del repositorio).
 //
 // La idea: la etiqueta amarilla de precio de un puesto de chollos. Amarillo
-// de campo, tinta casi negra, rojo para los descuentos y tarjetas blancas.
+// de campo, tinta casi negra, rojo para avisos y tarjetas blancas.
 // Archivo 900 para precios y títulos; Inter para el texto.
 
 // Dos paletas: clara (crema y blanco) y oscura (casi negro). `colors` es la
@@ -12,7 +12,7 @@
 const CLARA = {
   amarillo: '#ffd60a', // la etiqueta: fondo de la banda de chollos y botones
   tinta: '#141414', // texto y botón oscuro (en oscuro pasa a crema)
-  rojo: '#e8261c', // descuentos ("-45 %") y "Ahorras"
+  rojo: '#e8261c', // avisos y errores (nunca porcentajes de descuento: Directiva Omnibus)
   blanco: '#ffffff', // superficie de tarjetas y cajas (en oscuro, gris casi negro)
   superficie: '#ffffff',
   fondo: '#f4f2ea', // fondo de pantalla: crema

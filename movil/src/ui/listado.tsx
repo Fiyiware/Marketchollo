@@ -23,7 +23,6 @@ const ORDENES: [Orden, string][] = [
   ['ventas', 'Más vendidos'],
   ['precio_asc', 'Más baratos'],
   ['precio_desc', 'Más caros'],
-  ['descuento', 'Mayor descuento'],
   ['valoracion', 'Mejor valorados'],
 ];
 
@@ -52,7 +51,7 @@ export function Listado({
   q?: string;
   // Chips de subcategorías (en la página de una categoría) o de secciones (colección)
   subcategorias?: { id: string; nombre: string; productos: number }[];
-  // Desde los atajos del inicio ("Chollos del día", "Menos de 10 €"...)
+  // Desde los atajos del inicio ("Chollos", "Menos de 10 €"...)
   ordenInicial?: Orden;
   maxInicial?: number;
 }) {

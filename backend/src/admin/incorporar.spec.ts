@@ -97,8 +97,9 @@ describe('PUT /api/admin/productos/incorporar', () => {
     const r = await svc.incorporar({ grupos: ['dropea-13638', 'dropea-999'], pvpMinimoCent: 990 });
 
     expect(filas.filter((f) => f.grupo === 'dropea-13638').map((f) => [f.pvpMinimoCent, f.pvpCent, f.publicable, f.pvrCent, f.descuentoPct])).toEqual([
-      [990, 990, true, null, 0],
-      [990, 990, true, null, 0],
+      // El PVR del proveedor se queda guardado (uso interno), pero sin descuento
+      [990, 990, true, 2999, 0],
+      [990, 990, true, 2999, 0],
     ]);
     // El de otro grupo, como estaba
     expect(filas[2]).toMatchObject({ pvpMinimoCent: null, pvpCent: 890, publicable: false, pvrCent: 2999 });
@@ -198,7 +199,7 @@ describe('PUT /api/admin/productos/incorporar', () => {
       pvpMinimoCent: 990,
       pvpCent: 990,
       publicable: true,
-      pvrCent: null,
+      pvrCent: 2999,
       descuentoPct: 0,
       categoriaId: 'moda',
       subcategoriaId: 'moda-ropa',

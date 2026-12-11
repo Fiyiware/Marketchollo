@@ -52,7 +52,6 @@ export function TarjetaProducto({ p, ancho }: { p: Producto; ancho?: number }) {
               alternativas={p.alternativas}
               color={p.categoria.color}
               categoriaId={p.categoria.id}
-              descuentoPct={p.descuentoPct}
               nombre={p.nombre}
               radio={18}
             />
@@ -64,7 +63,7 @@ export function TarjetaProducto({ p, ancho }: { p: Producto; ancho?: number }) {
             </Text>
             <Estrellas valor={p.valoracion} opiniones={p.opiniones} />
             <View style={{ paddingRight: 50, minHeight: 44, justifyContent: 'center' }}>
-              <Precio cent={p.precioCent} antes={p.antesCent} tamano={20} />
+              <Precio cent={p.precioCent} tamano={20} />
             </View>
             <Text style={{ fontFamily: font.texto, fontSize: 12, color: colors.verde }}>
               Llega en {p.plazo.min}–{p.plazo.max} días

@@ -107,9 +107,9 @@ curl -X PUT "$URL/api/admin/productos/incorporar" \
   la fórmula y este. `null` lo quita.
 - Con el precio nuevo se vuelve a pasar el filtro (9,90 € / 2 € / 15 %). **Si
   no llega, sigue sin publicarse**: no es un «publicar siempre».
-- **Sin tachado**: con precio mínimo propio se guarda `pvrCent = null`, así que
-  no sale «antes 29,99 €» (un precio que nunca hemos cobrado; Directiva Omnibus).
-  Si se quita el suelo, el PVR vuelve en la siguiente sincronización.
+- **Sin tachado**: ningún producto enseña el PVR del proveedor (ver
+  [precios-omnibus.md](precios-omnibus.md)). `pvrCent` se guarda igual, solo
+  para uso interno.
 - `categoriaManualId` / `subcategoriaManualId` (opcionales): categoría manual,
   que la sincronización no pisa. `coleccion` (opcional): lo añade al final de esa
   sección de la colección de temporada (docs/colecciones.md).

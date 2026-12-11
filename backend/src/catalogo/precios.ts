@@ -35,13 +35,61 @@ export function calcularPvp(costeCent: number, regla: ReglaPrecio, ivaProveedorP
 }
 
 /**
- * Precio tachado ("antes"): el PVR del proveedor, solo si de verdad es más
- * caro que el nuestro. Un tachado inventado es publicidad engañosa (y además
- * Directiva Omnibus: el "antes" debe ser un precio real), así que si no hay
- * PVR o no es mayor, no se enseña ninguno.
+ * Precio tachado ("antes") y Directiva Omnibus (art. 6 bis Directiva 98/6/CE;
+ * en España, art. 20 bis de la Ley de Comercio Minorista).
+ *
+ * Un precio tachado solo puede ser el precio MÁS BAJO que NOSOTROS hemos
+ * aplicado en los 30 días anteriores a la rebaja. El PVR del proveedor
+ * (Producto.pvrCent) no lo es: nunca hemos vendido a ese precio, así que no se
+ * enseña nunca al cliente, ni como tachado ni como «−X %» ni como «Ahorras».
+ *
+ * Mientras no haya historial de precios fiable (tabla PrecioHistorial, sin
+ * activar), el tachado está apagado: `precioAntes` devuelve siempre null.
+ * Para encenderlo hace falta un cambio de código revisado, no una variable.
  */
-export function precioAntes(pvpCent: number, pvrCent: number | null | undefined): number | null {
-  return pvrCent && pvrCent > pvpCent ? pvrCent : null;
+export const TACHADO_ACTIVO = false;
+
+/** Días hacia atrás que mira la Directiva Omnibus para el precio anterior. */
+export const DIAS_PRECIO_ANTERIOR = 30;
+
+/**
+ * Precio anterior que se puede tachar. `minimo30dCent` es el precio más bajo
+ * aplicado por nosotros en los 30 días antes de la rebaja
+ * (`precioMinimoAnterior`), NUNCA el PVR del proveedor.
+ */
+export function precioAntes(pvpCent: number, minimo30dCent: number | null | undefined, activo = TACHADO_ACTIVO): number | null {
+  if (!activo) return null;
+  return minimo30dCent && minimo30dCent > pvpCent ? minimo30dCent : null;
+}
+
+/** % de descuento frente a un precio anterior real (0 si no lo hay). */
+export function descuentoFrente(pvpCent: number, antesCent: number | null): number {
+  return antesCent && antesCent > pvpCent ? Math.round((1 - pvpCent / antesCent) * 100) : 0;
+}
+
+/** Un tramo del historial: el PVP que tuvo el producto desde `desde` hasta `hasta` (null = sigue). */
+export interface TramoPrecio {
+  pvpCent: number;
+  desde: Date;
+  hasta: Date | null;
+}
+
+/**
+ * El precio más bajo aplicado en los `dias` anteriores a `rebaja` (el momento
+ * en que empieza la rebaja). Cuenta todo tramo que estuviera vigente en algún
+ * momento de esa ventana. Sin ningún tramo en la ventana: null (no se tacha).
+ * Preparado para cuando se active el historial; hoy no se usa en la tienda.
+ */
+export function precioMinimoAnterior(historial: TramoPrecio[], rebaja: Date, dias = DIAS_PRECIO_ANTERIOR): number | null {
+  const inicio = rebaja.getTime() - dias * 24 * 60 * 60 * 1000;
+  const fin = rebaja.getTime();
+  let minimo: number | null = null;
+  for (const t of historial) {
+    const desde = t.desde.getTime();
+    const hasta = t.hasta ? t.hasta.getTime() : Infinity;
+    if (desde < fin && hasta > inicio && (minimo === null || t.pvpCent < minimo)) minimo = t.pvpCent;
+  }
+  return minimo;
 }
 
 /** El margen que manda: producto > proveedor > general. */
@@ -146,10 +194,9 @@ export function precioParaVender(costeCent: number, regla: ReglaPrecio, iva?: Iv
  * el PVP no baja de ahí aunque la fórmula dé menos. Es un suelo, no un
  * permiso: el filtro de rentabilidad se sigue pasando con ese precio.
  *
- * Con precio mínimo propio no hay tachado: el PVR del proveedor (29,99 € en
- * unos leggins que vendemos a 9,90 €) no es un precio que hayamos cobrado
- * nunca, y enseñarlo como «antes» sería engañoso (Directiva Omnibus). Por eso
- * se guarda `pvrCent: null` y el descuento queda a 0.
+ * El PVR del proveedor se guarda tal cual (uso interno, nunca para el cliente)
+ * y el descuento es siempre 0: sin historial de precios no hay ningún precio
+ * anterior real frente al que descontar (ver `precioAntes`).
  */
 export function precioDeProducto(
   costeCent: number,
@@ -160,9 +207,7 @@ export function precioDeProducto(
 ): { pvpCent: number; descuentoPct: number; pvrCent: number | null } {
   const conSuelo = pvpMinimoCent != null && pvpMinimoCent > 0;
   const pvpCent = Math.max(precioParaVender(costeCent, regla, iva), conSuelo ? pvpMinimoCent : 0);
-  const pvr = conSuelo ? null : (pvrCent ?? null);
-  const antes = precioAntes(pvpCent, pvr);
-  return { pvpCent, descuentoPct: antes ? Math.round((1 - pvpCent / antes) * 100) : 0, pvrCent: pvr };
+  return { pvpCent, descuentoPct: 0, pvrCent: pvrCent ?? null };
 }
 
 /**
