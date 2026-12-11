@@ -30,7 +30,9 @@ export interface ProductoProveedor {
   costeCent: number; // SIN IVA
   pvrCent?: number; // CON IVA
   stock: number;
-  pesoGramos?: number;
+  pesoGramos?: number; // sin dato del proveedor: undefined (se guarda 500 g y "sin peso")
+  // IVA con el que el proveedor nos factura el producto (0.21 = 21 %); null/undefined = 21 %
+  ivaProveedorPct?: number | null;
   plazoMinDias?: number;
   plazoMaxDias?: number;
   // Solo el catálogo de ejemplo las trae: las de verdad serán nuestras reseñas

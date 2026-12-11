@@ -8,7 +8,7 @@
 // cobra el proveedor es coste puro y no se recupera. Cuando lo sea, el IVA del
 // proveedor se deduce pero hay que cobrárselo al cliente: el PVP sale igual.
 // Lo que cambia es el beneficio, y eso lo calcula `beneficioUnidad`.
-import { comisionStripe, conIva, sinIva } from '../common/dinero';
+import { comisionStripe, conIva, IVA_GENERAL, sinIva } from '../common/dinero';
 
 export interface ReglaPrecio {
   margenPct: number; // 0.35 = 35 %
@@ -60,11 +60,22 @@ export function beneficioUnidad(
   pvpCent: number,
   costeCent: number,
   ivaDeducible: boolean,
+  ivaProveedorPct?: number | null,
 ): number {
   const stripe = comisionStripe(pvpCent);
   return ivaDeducible
     ? sinIva(pvpCent) - costeCent - stripe
-    : pvpCent - conIva(costeCent) - stripe;
+    : pvpCent - costeConIvaProveedor(costeCent, ivaProveedorPct) - stripe;
+}
+
+/**
+ * Coste con el IVA que de verdad factura el proveedor del producto. Sin dato
+ * (null), el 21 % general. El proveedor 38 de Dropea factura con 0 %
+ * (proveedores/dropea/iva-proveedor.ts). Para el beneficio y los márgenes;
+ * el PVP se sigue calculando sobre el coste con el 21 % (ver `calcularPvp`).
+ */
+export function costeConIvaProveedor(costeCent: number, ivaProveedorPct?: number | null): number {
+  return conIva(costeCent, ivaProveedorPct ?? IVA_GENERAL);
 }
 
 /** PVP y descuento listos para guardar en el producto. */

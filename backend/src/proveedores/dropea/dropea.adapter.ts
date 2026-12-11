@@ -33,6 +33,7 @@ import { clasificar } from '../categorias';
 import { catalogoEjemplo } from '../ejemplo/catalogo-ejemplo';
 import { crearPedidoSimulado, estadoSimulado } from '../ejemplo/pedidos-ejemplo';
 import { costeEnvioDropea, pesoFacturable, pesoTotal } from '../envios';
+import { ivaDelProveedor } from './iva-proveedor';
 import { imagenesParaTienda } from '../../imagenes/rutas';
 import { lineasParaCobrar } from '../../pagos/contra-reembolso';
 import { ErrorTransitorio } from '../adaptador';
@@ -162,8 +163,13 @@ function aGramos(peso: number | undefined): number | undefined {
 
 /**
  * Medidas en cm, vengan como objeto ({length, width, height}, con o sin
- * unidad), lista [l, a, al] o texto "20x10x5". Si parecen metros o
- * milímetros, se pasan a cm.
+ * unidad), lista [l, a, al] o texto "20x10x5". Sin unidad se toman por cm
+ * (o mm si pasan de 400). Si dicen "m", se pasan a cm.
+ *
+ * Dropea rellena con 1×1×1 los productos sin medidas (74 del proveedor 38 en
+ * el informe del 11/12/2026). Antes, sin unidad y con todo ≤ 3, se tomaban
+ * por METROS: 1 m³ → 166 kg volumétricos → 130,73 € de envío. Ahora el
+ * 1×1×1 (y cualquier medida de relleno ≤ 1) se ignora y manda el peso.
  */
 export function aCentimetros(valor: unknown): { largo: number; ancho: number; alto: number } | null {
   let n: number[] = [];
@@ -178,9 +184,15 @@ export function aCentimetros(valor: unknown): { largo: number; ancho: number; al
   }
   if (n.length < 3 || n.slice(0, 3).some((x) => !Number.isFinite(x) || x <= 0)) return null;
   let [largo, ancho, alto] = n.slice(0, 3);
-  const f = unidad === 'mm' ? 0.1 : unidad === 'm' ? 100 : unidad ? 1 : Math.max(largo, ancho, alto) <= 3 ? 100 : Math.max(largo, ancho, alto) > 400 ? 0.1 : 1;
+  const f = unidad === 'mm' ? 0.1 : unidad === 'm' ? 100 : unidad ? 1 : Math.max(largo, ancho, alto) > 400 ? 0.1 : 1;
   [largo, ancho, alto] = [largo * f, ancho * f, alto * f];
+  if (esMedidaDeRelleno(largo, ancho, alto)) return null;
   return { largo, ancho, alto };
+}
+
+/** 1×1×1 cm (o menos): lo que pone Dropea cuando el producto no tiene medidas. */
+export function esMedidaDeRelleno(largo: number, ancho: number, alto: number): boolean {
+  return Math.max(largo, ancho, alto) <= 1;
 }
 
 /**
@@ -471,6 +483,8 @@ export class DropeaAdapter implements AdaptadorProveedor {
           pvrCent: aCentimos(campo(v, 'recommended_sale_price', 'recommended_price', 'pvr', 'retail_price')),
           stock: Number.isFinite(stock) ? Math.max(0, stock) : 0,
           pesoGramos: pesoDeVariante(v, pr),
+          // IVA con el que nos factura el producto su proveedor (0 % en el 38)
+          ivaProveedorPct: ivaDelProveedor(owner, campo(v, 'tax_rate_supplier', 'supplier_tax_rate') ?? campo(pr, 'tax_rate_supplier', 'supplier_tax_rate')),
           plazoMinDias: 1,
           plazoMaxDias: 3,
         },

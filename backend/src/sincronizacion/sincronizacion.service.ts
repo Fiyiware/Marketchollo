@@ -178,7 +178,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
         };
         const { pvpCent, descuentoPct } = precioDeProducto(p.costeCent, p.pvrCent, regla);
         const rentable = evaluarRentabilidad(
-          { pvpCent, costeCent: p.costeCent, publicarSiempre: existente?.publicarSiempre },
+          { pvpCent, costeCent: p.costeCent, publicarSiempre: existente?.publicarSiempre, ivaProveedorPct: p.ivaProveedorPct },
           reglas,
         );
         if (!rentable.publicable) r.noRentables++;
@@ -210,7 +210,10 @@ export class SincronizacionService implements OnApplicationBootstrap {
           pvpCent,
           descuentoPct,
           stock: Math.max(0, p.stock),
+          // Sin peso ni medidas útiles del proveedor: 500 g y "para revisar"
           pesoGramos: p.pesoGramos ?? 500,
+          pesoSinDato: p.pesoGramos === undefined,
+          ivaProveedorPct: p.ivaProveedorPct ?? null,
           plazoMinDias: p.plazoMinDias ?? 1,
           plazoMaxDias: p.plazoMaxDias ?? 3,
           activo: true,
@@ -253,7 +256,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
       (await this.prisma.proveedor.findMany()).map((p) => [p.id, p.margenPct]),
     );
     const productos = await this.prisma.producto.findMany({
-      select: { id: true, costeCent: true, pvrCent: true, margenPct: true, proveedorId: true, publicarSiempre: true },
+      select: { id: true, costeCent: true, pvrCent: true, margenPct: true, proveedorId: true, publicarSiempre: true, ivaProveedorPct: true },
     });
     for (const p of productos) {
       const precio = precioDeProducto(p.costeCent, p.pvrCent, {
@@ -262,7 +265,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
         terminacionCent: ajustes.terminacionCent,
       });
       const rentable = evaluarRentabilidad(
-        { pvpCent: precio.pvpCent, costeCent: p.costeCent, publicarSiempre: p.publicarSiempre },
+        { pvpCent: precio.pvpCent, costeCent: p.costeCent, publicarSiempre: p.publicarSiempre, ivaProveedorPct: p.ivaProveedorPct },
         reglas,
       );
       await this.prisma.producto.update({

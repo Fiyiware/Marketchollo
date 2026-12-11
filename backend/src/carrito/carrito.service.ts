@@ -10,7 +10,7 @@ import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProveedoresService } from '../proveedores/proveedores.service';
 import { evaluarReembolso, EvaluacionReembolso, MetodoPago, tarjetaDisponible } from '../pagos/contra-reembolso';
-import { calcularCarrito, ContextoCarrito, LineaPedida, ProductoParaCarrito, ResumenCarrito } from './calculo';
+import { calcularCarrito, ContextoCarrito, LineaPedida, ProductoParaCarrito, REGLAS_GRATIS_POR_DEFECTO, ResumenCarrito } from './calculo';
 
 /** Cómo se pagará el carrito: método elegido, si se puede y cuánto. */
 export interface PagoCarrito {
@@ -34,6 +34,13 @@ export class CarritoService {
     const [ajustes, proveedores] = await Promise.all([this.ajustes.leer(), this.prisma.proveedor.findMany()]);
     return {
       ivaDeducible: ajustes.ivaDeducible,
+      // Envío gratis: los mismos umbrales que el filtro de rentabilidad
+      reglasGratis: {
+        ...REGLAS_GRATIS_POR_DEFECTO,
+        pvpMinimoCent: ajustes.pvpMinimoCent,
+        beneficioMinimoCent: ajustes.beneficioMinimoCent,
+        margenNetoMinimoPct: ajustes.margenNetoMinimoPct,
+      },
       envios: new Map(
         proveedores.map((p) => [p.id, { nombre: p.nombre, envioCent: p.envioCent, envioGratisDesdeCent: p.envioGratisDesdeCent }]),
       ),
@@ -63,6 +70,7 @@ export class CarritoService {
           pvpCent: p.pvpCent,
           costeCent: p.costeCent,
           pesoGramos: p.pesoGramos,
+          ivaProveedorPct: p.ivaProveedorPct,
           stock: p.stock,
           // Lo que no pasa el filtro de rentabilidad no se vende, aunque siga en un carrito viejo
           activo: p.activo && p.publicable && !p.retirado,
