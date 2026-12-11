@@ -12,26 +12,51 @@
 //  4. seguimiento(): cada 15 minutos se pregunta a los proveedores por los
 //     sub-pedidos abiertos (BigBuy no tiene webhooks; Dropea sí, y esto sirve
 //     de conciliación por si se pierde alguno).
+//  5. Correos después de la compra: confirmación con el resumen (recibo),
+//     "va de camino" por paquete, "ya tienes el seguimiento" si el número llega
+//     tarde y "entregado". Cada uno una sola vez (columnas aviso*En).
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import type { Pedido, SubPedido } from '@prisma/client';
+import type { Pedido, Prisma, SubPedido } from '@prisma/client';
 import { beneficioCarrito } from '../carrito/calculo';
+import { AjustesService } from '../common/ajustes.service';
 import { etiquetaEnvio, sinProveedor, urlSeguimientoPublica } from '../common/marca';
+import { errorProvinciaCodigoPostal, provinciaDeCodigoPostal, provinciaValida } from '../common/provincias';
 import { CarritoService } from '../carrito/carrito.service';
 import { CuracionService } from '../curacion/curacion.service';
-import { correoPaqueteEnviado, correoPedidoConfirmado } from '../notificaciones/plantillas';
+import {
+  correoPaqueteEnviado,
+  correoPedidoConfirmado,
+  correoPedidoEntregado,
+  correoSeguimientoDisponible,
+} from '../notificaciones/plantillas';
 import { CorreoService } from '../notificaciones/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { esTotalBajoCoste } from '../pagos/contra-reembolso';
 import { ErrorTransitorio } from '../proveedores/adaptador';
 import { ProveedoresService } from '../proveedores/proveedores.service';
+import { avisoPendiente } from './avisos';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
 import { EstadoPedido, estadoDelPedido, EstadoSubPedido, TEXTO_ESTADO } from './estados';
+import { lineaDeTiempo } from './linea-tiempo';
+import { tokenPedidoValido, urlPedido } from './token-pedido';
 
 export const MAX_INTENTOS = 5;
 const ABIERTOS: EstadoSubPedido[] = ['enviado_a_proveedor', 'confirmado', 'en_transito'];
 
 export const numeroPedido = (n: number) => `MC-${String(n).padStart(6, '0')}`;
+
+/** "MC-000123" → 123 (null si no tiene ese formato). */
+export function numeroDesdeTexto(texto: string): number | null {
+  const m = /^MC-(\d{6})$/.exec(texto);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Orden fijo de los paquetes de un pedido: el mismo en la página, en
+ * "Paquete N de M" de los correos y en el desglose de envíos.
+ */
+export const ORDEN_PAQUETES = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
 
 export interface EnvioPedido {
   proveedorId: string;
@@ -55,6 +80,7 @@ export class PedidosService {
     private readonly proveedores: ProveedoresService,
     private readonly correo: CorreoService,
     private readonly curacion: CuracionService,
+    private readonly ajustes: AjustesService,
   ) {}
 
   async crear(usuarioId: string, dto: CrearPedidoDto) {
@@ -78,6 +104,11 @@ export class PedidosService {
       this.logger.error(`Pedido bloqueado por margen negativo: ${JSON.stringify(dto.lineas)}`);
       throw new BadRequestException('No podemos tramitar este pedido ahora mismo. Escríbenos a hola@marketchollo.com.');
     }
+
+    // La provincia ya viene validada y con su nombre de la lista (DTO); aquí,
+    // que sea la del código postal: el proveedor la necesita bien.
+    const errorProvincia = errorProvinciaCodigoPostal(dto.envio.codigoPostal, dto.envio.provincia);
+    if (errorProvincia) throw new BadRequestException(errorProvincia);
 
     if (resumen.envios.some((e) => e.revisarPeso)) {
       this.logger.warn(`Pedido con un paquete de más de 10 kg: revisar el envío (${JSON.stringify(dto.lineas)})`);
@@ -246,7 +277,10 @@ export class PedidosService {
             telefono: pedido.telefono,
             direccion: pedido.direccion,
             ciudad: pedido.ciudad,
-            provincia: pedido.provincia,
+            // Red de seguridad: un pedido guardado con una provincia que no es
+            // de la lista (como "object:75" en MC-000018) sale con la de su
+            // código postal, nunca con el valor basura.
+            provincia: provinciaValida(pedido.provincia) ?? provinciaDeCodigoPostal(pedido.codigoPostal) ?? pedido.provincia,
             codigoPostal: pedido.codigoPostal,
             pais: pedido.pais,
           },
@@ -304,6 +338,21 @@ export class PedidosService {
     for (const sub of abiertos) await this.actualizarDesdeProveedor(sub).catch((e) =>
       this.logger.warn(`Seguimiento de ${sub.id}: ${(e as Error).message}`),
     );
+
+    // Avisos que se quedaron sin mandar (fallo de Resend, paquete ya entregado
+    // que no vuelve a pasar por arriba...). Solo de las últimas 2 semanas.
+    const sinAviso = await this.prisma.subPedido.findMany({
+      where: {
+        updatedAt: { gte: new Date(Date.now() - 14 * 86_400_000) },
+        OR: [
+          { avisoEnviadoEn: null, estado: { in: ['en_transito', 'entregado'] } },
+          { avisoEnviadoEn: { not: null }, avisoSeguimientoEn: null, seguimiento: { not: null } },
+        ],
+      },
+      select: { id: true },
+      take: 20,
+    });
+    for (const s of sinAviso) await this.avisarPaquete(s.id).catch((e) => this.logger.warn(`Aviso de ${s.id}: ${(e as Error).message}`));
   }
 
   /** Pregunta a su proveedor y guarda el estado. Lo usa también el webhook de Dropea. */
@@ -321,12 +370,83 @@ export class PedidosService {
         costeRealCent: e.costeRealCent ?? sub.costeRealCent,
       },
     });
-    if (antes !== 'en_transito' && e.estado === 'en_transito') {
-      const pedido = await this.prisma.pedido.findUniqueOrThrow({ where: { id: sub.pedidoId } });
-      const c = correoPaqueteEnviado(numeroPedido(pedido.numero), e.seguimiento, urlSeguimientoPublica(e.urlSeguimiento));
-      await this.correo.enviar(pedido.email, c.asunto, c.html);
-    }
+    if (antes !== e.estado) this.logger.log(`Sub-pedido ${sub.id}: ${antes} → ${e.estado}`);
+    await this.avisarPaquete(sub.id);
     await this.recalcularEstado(sub.pedidoId);
+  }
+
+  /**
+   * Manda, si toca, el correo de "va de camino" o el de "ya tienes el
+   * seguimiento" de un paquete (pedidos/avisos.ts). Antes de mandarlo se
+   * reserva con un updateMany condicionado: si el webhook y el cron llegan a
+   * la vez, solo uno lo consigue. Si el correo no sale, se libera la reserva
+   * y lo vuelve a intentar el cron.
+   */
+  async avisarPaquete(subId: string): Promise<'enviado' | 'seguimiento' | null> {
+    const sub = await this.prisma.subPedido.findUnique({
+      where: { id: subId },
+      include: { pedido: { include: { subpedidos: { select: { id: true }, orderBy: ORDEN_PAQUETES } } } },
+    });
+    if (!sub || sub.pedido.prueba || sub.pedido.estado === 'pendiente_pago') return null;
+    const aviso = avisoPendiente(sub);
+    if (!aviso) return null;
+
+    const ahora = new Date();
+    const conNumero = Boolean(sub.seguimiento?.trim());
+    const reserva: Prisma.SubPedidoUpdateManyArgs =
+      aviso === 'enviado'
+        ? {
+            where: { id: sub.id, avisoEnviadoEn: null },
+            data: { avisoEnviadoEn: ahora, ...(conNumero ? { avisoSeguimientoEn: ahora } : {}) },
+          }
+        : {
+            where: { id: sub.id, avisoEnviadoEn: { not: null }, avisoSeguimientoEn: null },
+            data: { avisoSeguimientoEn: ahora },
+          };
+    const { count } = await this.prisma.subPedido.updateMany(reserva);
+    if (count === 0) return null; // ya lo mandó otro
+
+    const p = sub.pedido;
+    const total = p.subpedidos.length;
+    const datos = {
+      numero: numeroPedido(p.numero),
+      urlPedido: urlPedido({ id: p.id, numero: numeroPedido(p.numero), tokenVersion: p.tokenVersion }),
+      seguimiento: sub.seguimiento,
+      urlSeguimiento: sub.urlSeguimiento,
+      paquete: total > 1 ? { n: p.subpedidos.findIndex((x) => x.id === sub.id) + 1, de: total } : null,
+    };
+    const c = aviso === 'enviado' ? correoPaqueteEnviado(datos) : correoSeguimientoDisponible(datos);
+    const ok = await this.correo.enviar(p.email, c.asunto, c.html);
+    if (!ok) {
+      await this.prisma.subPedido.updateMany({
+        where: { id: sub.id, ...(aviso === 'enviado' ? { avisoEnviadoEn: ahora } : { avisoSeguimientoEn: ahora }) },
+        data: aviso === 'enviado' ? { avisoEnviadoEn: null, ...(conNumero ? { avisoSeguimientoEn: null } : {}) } : { avisoSeguimientoEn: null },
+      });
+      return null;
+    }
+    return aviso;
+  }
+
+  /** "Tu pedido ha sido entregado", una sola vez por pedido. */
+  async avisarEntregado(pedidoId: string): Promise<boolean> {
+    const ahora = new Date();
+    const { count } = await this.prisma.pedido.updateMany({
+      where: { id: pedidoId, estado: 'entregado', prueba: false, avisoEntregadoEn: null },
+      data: { avisoEntregadoEn: ahora },
+    });
+    if (count === 0) return false;
+    const p = await this.prisma.pedido.findUniqueOrThrow({ where: { id: pedidoId } });
+    const { plazoDevolucionDias } = await this.ajustes.leer();
+    const numero = numeroPedido(p.numero);
+    const c = correoPedidoEntregado({
+      numero,
+      nombre: p.nombre,
+      urlPedido: urlPedido({ id: p.id, numero, tokenVersion: p.tokenVersion }),
+      plazoDevolucionDias,
+    });
+    const ok = await this.correo.enviar(p.email, c.asunto, c.html);
+    if (!ok) await this.prisma.pedido.updateMany({ where: { id: pedidoId, avisoEntregadoEn: ahora }, data: { avisoEntregadoEn: null } });
+    return ok;
   }
 
   async actualizarPorRefProveedor(proveedorId: string, refProveedor: string) {
@@ -348,15 +468,23 @@ export class PedidosService {
     if (nuevo !== p.estado || cobrado) {
       await this.prisma.pedido.update({ where: { id: pedidoId }, data: { estado: nuevo, ...(cobrado ? { pagadoEn: new Date() } : {}) } });
     }
+    if (nuevo === 'entregado') await this.avisarEntregado(pedidoId);
   }
 
   private async correoConfirmacion(pedidoId: string) {
     const p = await this.prisma.pedido.findUniqueOrThrow({
       where: { id: pedidoId },
-      include: { subpedidos: { include: { lineas: true } } },
+      include: { subpedidos: { include: { lineas: true }, orderBy: ORDEN_PAQUETES } },
     });
+    const { plazoDevolucionDias } = await this.ajustes.leer();
+    const numero = numeroPedido(p.numero);
     const c = correoPedidoConfirmado({
-      numero: numeroPedido(p.numero),
+      numero,
+      urlPedido: urlPedido({ id: p.id, numero, tokenVersion: p.tokenVersion }),
+      fecha: p.createdAt,
+      metodoPago: p.metodoPago,
+      direccion: p,
+      plazoDevolucionDias,
       nombre: p.nombre,
       lineas: p.subpedidos.flatMap((s) =>
         s.lineas.map((l) => ({ ...l, totalCent: l.precioUnidadCent * l.cantidad })),
@@ -379,7 +507,7 @@ export class PedidosService {
     const pedidos = await this.prisma.pedido.findMany({
       where: { usuarioId },
       orderBy: { createdAt: 'desc' },
-      include: { subpedidos: { include: { lineas: true } } },
+      include: { subpedidos: { include: { lineas: true }, orderBy: ORDEN_PAQUETES } },
       take: 50,
     });
     return pedidos.map((p) => this.vista(p));
@@ -388,9 +516,26 @@ export class PedidosService {
   async detalle(usuarioId: string, id: string) {
     const p = await this.prisma.pedido.findFirst({
       where: { id, usuarioId },
-      include: { subpedidos: { include: { lineas: true } } },
+      include: { subpedidos: { include: { lineas: true }, orderBy: ORDEN_PAQUETES } },
     });
     if (!p) throw new NotFoundException('Pedido no encontrado.');
+    return this.vista(p);
+  }
+
+  /**
+   * El pedido por su número y el token del enlace de los correos, sin sesión.
+   * Número que no existe, token que no vale o pedido sin pagar: el MISMO 404,
+   * para no revelar qué números existen.
+   */
+  async publico(numeroTexto: string, token: unknown) {
+    const noEncontrado = new NotFoundException('No encontramos ese pedido.');
+    const numero = numeroDesdeTexto(numeroTexto);
+    if (numero === null || typeof token !== 'string') throw noEncontrado;
+    const p = await this.prisma.pedido.findUnique({
+      where: { numero },
+      include: { subpedidos: { include: { lineas: true }, orderBy: ORDEN_PAQUETES } },
+    });
+    if (!p || !tokenPedidoValido(p.id, p.tokenVersion, token) || p.estado === 'pendiente_pago') throw noEncontrado;
     return this.vista(p);
   }
 
@@ -413,6 +558,8 @@ export class PedidosService {
       pagoAlRecibirCent:
         p.metodoPago === 'contra_reembolso' && !['entregado', 'cancelado'].includes(p.estado) ? p.totalCent : null,
       direccion: `${p.direccion}, ${p.codigoPostal} ${p.ciudad} (${p.provincia})`,
+      // Pedido recibido → Pagado → En preparación → Enviado → Entregado
+      lineaTiempo: lineaDeTiempo(p),
       paquetes: p.subpedidos.map((s, i) => ({
         numero: i + 1,
         // Al cliente no se le enseña el error interno: lo estamos reintentando

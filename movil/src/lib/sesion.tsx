@@ -15,6 +15,8 @@ interface ContextoSesion {
   entrar: (email: string, password: string) => Promise<void>;
   registrarse: (nombre: string, email: string, password: string) => Promise<void>;
   salir: () => void;
+  /** Deja abierta una sesión que ya llega hecha (p. ej. tras cambiar la contraseña) */
+  abrir: (s: Sesion) => void;
 }
 
 const Ctx = createContext<ContextoSesion | null>(null);
@@ -42,6 +44,7 @@ export function SesionProvider({ children }: { children: ReactNode }) {
       entrar: async (email, password) => fijar(await api.login({ email, password })),
       registrarse: async (nombre, email, password) => fijar(await api.registro({ nombre, email, password })),
       salir: () => fijar(null),
+      abrir: (s) => fijar(s),
     }),
     [sesion, cargando, fijar],
   );

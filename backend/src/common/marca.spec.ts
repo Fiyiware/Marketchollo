@@ -39,10 +39,19 @@ describe('regla de marca: el cliente no ve a los proveedores', () => {
       envios: [{ envioCent: 599 }, { envioCent: 0 }],
       totalCent: 1589,
       paquetes: 2,
+      urlPedido: 'https://marketchollo.com/pedido/MC-000001?t=x',
+      fecha: new Date('2026-12-11T10:00:00Z'),
+      metodoPago: 'tarjeta',
+      direccion: { nombre: 'Ana', apellidos: 'P', direccion: 'Calle 1', codigoPostal: '28013', ciudad: 'Madrid', provincia: 'Madrid' },
     });
     expect(c.html).toContain('Envío (paquete 1)');
     expect(c.html).not.toMatch(/dropea|bigbuy|proveedor/i);
-    const e = correoPaqueteEnviado('MC-000001', 'TS123', 'https://app.dropea.com/t/1');
+    const e = correoPaqueteEnviado({
+      numero: 'MC-000001',
+      seguimiento: 'TS123',
+      urlSeguimiento: 'https://app.dropea.com/t/1',
+      urlPedido: 'https://marketchollo.com/pedido/MC-000001?t=x',
+    });
     expect(e.html).not.toMatch(/dropea|Seguir el envío/i);
   });
 });

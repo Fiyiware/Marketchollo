@@ -239,6 +239,11 @@ model Pedido {
   prueba          Boolean   @default(false)
   stripeSesionId  String?   @unique
   pagadoEn        DateTime?
+  // Enlace sin sesión /pedido/MC-xxxxxx?t=<token> (pedidos/token-pedido.ts).
+  // Subirlo en 1 invalida todos los enlaces mandados de este pedido.
+  tokenVersion    Int       @default(0)
+  // Correo "Tu pedido ha sido entregado" ya mandado (para no repetirlo)
+  avisoEntregadoEn DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -273,6 +278,12 @@ model SubPedido {
   costeRealCent          Int?
   seguimiento            String?
   urlSeguimiento         String?
+  // Correo "va de camino" ya mandado. Se reserva con un updateMany
+  // condicionado antes de mandarlo: webhook y cron a la vez no lo duplican.
+  avisoEnviadoEn         DateTime?
+  // Correo con el número de seguimiento ya mandado (en el de "va de camino"
+  // si ya lo había, o en uno aparte si llegó después)
+  avisoSeguimientoEn     DateTime?
   error                  String?
   intentos               Int       @default(0)
   createdAt              DateTime  @default(now())
