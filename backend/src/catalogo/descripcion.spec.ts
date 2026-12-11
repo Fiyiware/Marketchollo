@@ -5,6 +5,7 @@ import {
   descripcionParaMostrar,
   descripcionPlana,
   descripcionPobre,
+  pistasDeVendedor,
   desdeHtml,
   desdeTexto,
   sinTextoDeVendedor,
@@ -348,5 +349,111 @@ describe('avisos de descripción para el panel', () => {
     expect(descripcionPobre([], 'Lámpara')).toBe('vacia');
     expect(descripcionPobre([{ tipo: 'parrafo', texto: 'Lámpara LED de mesa' }], 'Lámpara LED de mesa')).toBe('pobre');
     expect(descripcionPobre(descripcionParaMostrar(MEMORIA_GUARDADA), 'Ajedrez memoria')).toBeNull();
+  });
+});
+
+// ---------- Segunda limpieza (11/12/2026): plantilla de líneas 🔥 y 📌 ----------
+// Las frases salen de la lista de 43 fichas que aún las enseñaban tras el PR 18
+// (cortador de alimentos 1732bde6, leggings 04ba6f2b, horno freidora 8416d04d,
+// recargas de pintura d961177f, estuches Labeau, compresor 352a3149…). No hay
+// acceso al texto completo desde aquí: van en la forma de esa plantilla.
+const PLANTILLA_FUEGO = `Cortador de alimentos con cuchillas intercambiables para picar, rallar y cortar.
+
+🔥 Alto valor percibido: parece mucho más caro de lo que es.
+🔥 Producto evergreen: los utensilios de cocina siempre venden.
+🔥 Ideal para anuncios y videos demostrativos con creadores de contenido.
+📌 Menos devoluciones y más confianza del cliente.
+🔥 Demanda masiva: un producto WOW que se vende solo.
+📌 Aumenta el ticket medio con un bundle de 2 unidades.
+📌 Alta conversión y altamente vendible en tiendas de hogar y cocina.
+📌 Fácil de promocionar. Atrae la atención del cliente al instante.
+📌 Compras impulsivas aseguradas y más probabilidad de compra.
+📌 Bajo coste de producción.
+
+📌 Características
+
+• Cuchillas de acero inoxidable intercambiables.
+• 🔥 Valor percibido alto
+• Fácil de limpiar.
+
+📌 Público objetivo: amantes de la cocina.
+
+🔥 ¿Por qué se vende tan bien?
+
+• Producto muy vendible para tiendas online.
+• Se limpia en segundos.
+
+📦 Recomendaciones de Envío y Embalaje:`;
+
+describe('segunda limpieza: plantilla de líneas 🔥 y 📌', () => {
+  it('quita todas las frases de vendedor y deja lo útil', () => {
+    const b = descripcionParaMostrar(PLANTILLA_FUEGO, 'Cortador de alimentos');
+    expect(b).toEqual([
+      { tipo: 'parrafo', texto: 'Cortador de alimentos con cuchillas intercambiables para picar, rallar y cortar.' },
+      { tipo: 'titulo', texto: 'Características' },
+      { tipo: 'lista', items: ['Cuchillas de acero inoxidable intercambiables.', 'Fácil de limpiar.'] },
+    ]);
+  });
+
+  it('cada frase de la lista se va sola, sin llevarse lo demás', () => {
+    const frases = [
+      'Alto valor percibido.',
+      'Producto evergreen.',
+      'Los productos de cocina siempre venden.',
+      'Perfecto para anuncios.',
+      'Ideal para videos demostrativos.',
+      'Lo usan los creadores de contenido.',
+      'Menos devoluciones y más confianza del cliente.',
+      'Se vende solo.',
+      'Demanda masiva.',
+      'Un producto WOW.',
+      'Sube el ticket medio.',
+      'Perfecto para un bundle.',
+      'Tasa de conversión muy alta.',
+      'Producto altamente vendible.',
+      'Muy vendible.',
+      'Perfecto para tiendas de hogar, cocina y regalos.',
+      'Fácil de promocionar.',
+      'Atrae la atención del cliente.',
+      'Favorece las compras impulsivas.',
+      'Aumenta la probabilidad de compra.',
+      'Bajo coste de producción.',
+      'Público objetivo: mujeres de 25 a 45 años.',
+      'Recomendaciones de envío y embalaje: caja reforzada.',
+    ];
+    for (const f of frases) {
+      expect(sinTextoDeVendedor([{ tipo: 'parrafo', texto: `Muy práctico. ${f}` }])).toEqual([{ tipo: 'parrafo', texto: 'Muy práctico.' }]);
+      expect(sinTextoDeVendedor([{ tipo: 'lista', items: ['Muy práctico', `🔥 ${f}`] }])).toEqual([{ tipo: 'lista', items: ['Muy práctico'] }]);
+    }
+  });
+
+  it('no rompe el texto útil que se parece', () => {
+    const utiles = [
+      'Las pilas se venden por separado.',
+      'Conversión de kilos a libras con un botón.',
+      'Tienda de campaña para 4 personas, ideal para ir de camping.',
+      'Atención: no sumergir en agua.',
+      'Ideal para regalar.',
+      'Embalaje original del fabricante.',
+    ];
+    for (const t of utiles) expect(sinTextoDeVendedor([{ tipo: 'parrafo', texto: t }])).toEqual([{ tipo: 'parrafo', texto: t }]);
+  });
+
+  it('un encabezado que acaba en ":" y no tiene nada debajo se quita, también al final', () => {
+    expect(descripcionParaMostrar('Muy práctico.\n\n📦 Qué incluye:')).toEqual([{ tipo: 'parrafo', texto: 'Muy práctico.' }]);
+    expect(descripcionParaMostrar('Muy práctico.\n\n📦 Recomendaciones de Envío y Embalaje')).toEqual([{ tipo: 'parrafo', texto: 'Muy práctico.' }]);
+    expect(descripcionParaMostrar('Muy práctico.\n\n## Recomendaciones de Envío y Embalaje')).toEqual([{ tipo: 'parrafo', texto: 'Muy práctico.' }]);
+  });
+
+  it('el panel ya no ve nada de vendedor en lo que queda', () => {
+    expect(conTextoDeVendedor(descripcionParaMostrar(PLANTILLA_FUEGO))).toBe(false);
+    expect(conTextoDeVendedor([{ tipo: 'parrafo', texto: 'Alto valor percibido' }])).toBe(true);
+  });
+});
+
+describe('escaneo del catálogo', () => {
+  it('señala palabras sospechosas con contexto, sin cambiar nada', () => {
+    expect(pistasDeVendedor([{ tipo: 'parrafo', texto: 'Las pilas se venden por separado.' }])).toEqual(['Las pilas se venden por separado.']);
+    expect(pistasDeVendedor(descripcionParaMostrar(PLANTILLA_FUEGO))).toEqual([]);
   });
 });

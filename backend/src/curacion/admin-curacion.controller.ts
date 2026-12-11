@@ -63,6 +63,12 @@ export class AdminCuracionController {
     return this.resenas.moderar(id, dto.estado, dto.motivo);
   }
 
+  /** Escaneo de descripciones (solo lectura): lo que el cliente aún ve con palabras sospechosas. */
+  @Get('descripciones/escaneo')
+  escanearDescripciones() {
+    return this.curacion.escanearDescripciones();
+  }
+
   @Get('incidencias')
   incidencias(@Query('producto') producto?: string) {
     return this.curacion.incidencias(producto || undefined);

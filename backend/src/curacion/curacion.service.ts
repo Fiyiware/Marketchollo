@@ -6,6 +6,7 @@ import { imagenPrincipal } from '../imagenes/elegir';
 import { Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
+import { descripcionParaMostrar, pistasDeVendedor } from '../catalogo/descripcion';
 import { beneficioUnidad } from '../catalogo/precios';
 import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -336,6 +337,23 @@ export class CuracionService implements OnApplicationBootstrap {
   }
 
   /** El admin decide: posponer el aviso, publicar aunque no pase el filtro, o retirarlo de la tienda. */
+  /**
+   * Escaneo de todo el catálogo publicado: fichas cuya descripción, tal como
+   * la ve el cliente (ya filtrada), aún tiene palabras sospechosas. Sirve para
+   * encontrar plantillas de vendedor nuevas. Solo lee: no cambia nada.
+   */
+  async escanearDescripciones() {
+    const productos = await this.prisma.producto.findMany({
+      where: { activo: true, publicable: true, retirado: false },
+      select: { id: true, nombre: true, descripcion: true },
+      orderBy: { nombre: 'asc' },
+    });
+    const conPistas = productos
+      .map((p) => ({ id: p.id, nombre: p.nombre, pistas: pistasDeVendedor(descripcionParaMostrar(p.descripcion ?? '', p.nombre)) }))
+      .filter((p) => p.pistas.length);
+    return { revisados: productos.length, conPistas: conPistas.length, productos: conPistas };
+  }
+
   async decidir(id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) {
     const p = await this.prisma.producto.findUnique({ where: { id }, select: { id: true, grupo: true } });
     if (!p) throw new NotFoundException('Producto no encontrado.');
