@@ -1,6 +1,7 @@
 // Calidad del catálogo (auditoría del 10/12/2026, sección 3.4): avisos "para
 // revisar" en el panel. Igual que el resto de la curación, NUNCA borra, oculta
 // ni retira nada: solo marca y explica por qué. Decide el admin.
+import { conTextoDeVendedor, descripcionParaMostrar, descripcionPobre } from '../catalogo/descripcion';
 import { llevaMarcaVendedor } from '../common/marca';
 import { normalizar, RE_ADULTOS } from '../proveedores/categorias';
 
@@ -27,6 +28,8 @@ export interface DatosCalidad {
   categoriaProveedor?: string | null;
   // Cuántas fichas (principales) tienen este mismo nombre
   mismoNombre?: number;
+  // La descripción guardada (se mira tal como la vería el cliente)
+  descripcion?: string | null;
 }
 
 export function motivosCalidad(d: DatosCalidad): string[] {
@@ -45,5 +48,17 @@ export function motivosCalidad(d: DatosCalidad): string[] {
   if (d.categoriaDudosa) {
     motivos.push(d.categoriaProveedor ? `Categoría dudosa (en el proveedor: ${d.categoriaProveedor})` : 'Categoría dudosa');
   }
+  if (d.descripcion !== undefined) motivos.push(...motivosDescripcion(d.descripcion ?? '', d.nombre));
+  return motivos;
+}
+
+/** Avisos de la descripción, mirada tal como la ve el cliente (ya filtrada). Solo marca. */
+export function motivosDescripcion(guardada: string, nombre: string): string[] {
+  const bloques = descripcionParaMostrar(guardada, nombre);
+  const motivos: string[] = [];
+  if (conTextoDeVendedor(bloques)) motivos.push('Descripción con texto para revendedores');
+  const pobre = descripcionPobre(bloques, nombre);
+  if (pobre === 'vacia') motivos.push('Descripción vacía o pobre: el cliente no ve ninguna');
+  else if (pobre === 'pobre') motivos.push('Descripción vacía o pobre: apenas dice más que el nombre');
   return motivos;
 }

@@ -711,6 +711,8 @@ const MOTIVOS: [string | undefined, string][] = [
   ['Posible duplicado', 'Duplicados'],
   ['marca de vendedor', 'Marca de vendedor'],
   ['Raro', 'Raros o de prueba'],
+  ['texto para revendedores', 'Texto de revendedor'],
+  ['Descripción vacía o pobre', 'Descripción pobre'],
   ['de ejemplo', 'De ejemplo'],
 ];
 
