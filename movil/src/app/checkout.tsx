@@ -17,6 +17,7 @@ import { api, Direccion, MetodoPago, ResumenCarrito } from '../lib/api';
 import { guardar, leer } from '../lib/almacen';
 import { useCarrito } from '../lib/carrito';
 import { euros } from '../lib/dinero';
+import { provinciaDeCodigoPostal } from '../lib/provincias';
 import { useSesion } from '../lib/sesion';
 import { useTienda } from '../lib/tienda';
 import { colors, font, radius } from '../theme/tokens';
@@ -43,8 +44,13 @@ export default function Checkout() {
   const [metodo, setMetodo] = useState<MetodoPago>(pagos.tarjeta ? 'tarjeta' : 'contra_reembolso');
 
   useEffect(() => {
-    void leer<Direccion>(CLAVE_DIRECCION).then((g) => g && setD(g));
+    // La provincia guardada no se reutiliza: se vuelve a sacar del código
+    // postal (una dirección guardada antes podía traer un valor basura).
+    void leer<Direccion>(CLAVE_DIRECCION).then((g) => g && setD({ ...VACIA, ...g, provincia: provinciaDeCodigoPostal(g.codigoPostal ?? '') ?? '' }));
   }, []);
+  // La provincia sale SIEMPRE del código postal (no hay campo para escribirla)
+  const provincia = provinciaDeCodigoPostal(d.codigoPostal);
+  const cpCompleto = /^\d{5}$/.test(d.codigoPostal.trim());
   useEffect(() => {
     if (lineas.length) api.carrito(lineas, metodo).then(setR, (e: Error) => setError(e.message));
   }, [lineas, metodo]);
@@ -61,8 +67,12 @@ export default function Checkout() {
 
   const pagar = async () => {
     if (!sesion) return;
-    if (Object.values(d).some((v) => !v.trim())) {
+    if ((['nombre', 'apellidos', 'telefono', 'direccion', 'ciudad', 'codigoPostal'] as const).some((k) => !d[k].trim())) {
       setError('Rellena todos los datos de envío.');
+      return;
+    }
+    if (!provincia) {
+      setError('Revisa el código postal: de momento solo enviamos a la península (sin Baleares, Canarias, Ceuta ni Melilla).');
       return;
     }
     if (!/^[+0-9 ]{9,16}$/.test(d.telefono.trim())) {
@@ -72,8 +82,9 @@ export default function Checkout() {
     setPagando(true);
     setError(null);
     try {
-      await guardar(CLAVE_DIRECCION, d);
-      const pedido = await api.crearPedido(sesion.accessToken, lineas, { ...d, telefono: d.telefono.trim() }, metodo);
+      const envio = { ...d, provincia, codigoPostal: d.codigoPostal.trim(), telefono: d.telefono.trim() };
+      await guardar(CLAVE_DIRECCION, envio);
+      const pedido = await api.crearPedido(sesion.accessToken, lineas, envio, metodo);
       if (pedido.metodoPago === 'contra_reembolso') {
         capturar('pedido_contra_reembolso', { total: pedido.totalCent / 100 });
         vaciar();
@@ -144,7 +155,22 @@ export default function Checkout() {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
                 <Campo etiqueta="Código postal" keyboardType="number-pad" maxLength={5} autoComplete="postal-code" {...campo('codigoPostal')} />
                 <Campo etiqueta="Ciudad" {...campo('ciudad')} />
-                <Campo etiqueta="Provincia" {...campo('provincia')} />
+              </View>
+              <View accessible accessibilityLabel={`Provincia: ${provincia ?? 'según el código postal'}`} style={{ gap: 2 }}>
+                <Text style={{ fontFamily: font.medio, fontSize: 14, color: colors.tinta }}>Provincia</Text>
+                <Text
+                  style={{
+                    fontFamily: font.texto,
+                    fontSize: 15,
+                    color: cpCompleto && !provincia ? colors.rojo : provincia ? colors.tinta : colors.apagado,
+                  }}
+                >
+                  {provincia
+                    ? provincia
+                    : cpCompleto
+                      ? 'Ese código postal no es de la península: de momento no enviamos ahí.'
+                      : 'Se rellena sola con el código postal.'}
+                </Text>
               </View>
               <Campo etiqueta="Teléfono (obligatorio, para el repartidor)" keyboardType="phone-pad" autoComplete="tel" {...campo('telefono')} />
 

@@ -1,8 +1,9 @@
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useSesion } from '../lib/sesion';
 import { Campo } from './campo';
-import { Aviso, Boton, Chip } from './primitivos';
+import { Aviso, Boton, Chip, Texto } from './primitivos';
 
 export function FormularioAcceso({ alEntrar }: { alEntrar?: () => void }) {
   const { entrar, registrarse } = useSesion();
@@ -52,6 +53,11 @@ export function FormularioAcceso({ alEntrar }: { alEntrar?: () => void }) {
       <Boton onPress={enviar} cargando={cargando}>
         {modo === 'entrar' ? 'Entrar' : 'Crear cuenta'}
       </Boton>
+      {modo === 'entrar' ? (
+        <Texto apagado estilo={{ fontSize: 14 }}>
+          <Link href={{ pathname: '/recuperar', params: email.trim() ? { email: email.trim() } : {} }}>¿Has olvidado tu contraseña?</Link>
+        </Texto>
+      ) : null}
     </View>
   );
 }

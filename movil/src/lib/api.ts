@@ -234,6 +234,8 @@ export interface Pedido {
   // Contra reembolso pendiente: lo que se paga al repartidor
   pagoAlRecibirCent: number | null;
   direccion: string;
+  // Pedido recibido → (Pagado) → En preparación → Enviado → Entregado
+  lineaTiempo?: { clave: string; texto: string; fecha: string | null; hecho: boolean }[];
   paquetes: {
     numero: number;
     estado: string;
@@ -409,4 +411,11 @@ export const api = {
     }),
   misPedidos: (token: string) => pedir<Pedido[]>('/pedidos', { token }),
   pedido: (token: string, id: string) => pedir<Pedido>(`/pedidos/${id}`, { token }),
+  // Con el enlace de los correos, sin sesión: /pedido/MC-000123?t=...
+  pedidoPublico: (numero: string, t: string) =>
+    pedir<Pedido>(`/pedidos/publico/${encodeURIComponent(numero)}?t=${encodeURIComponent(t)}`),
+
+  recuperarClave: (email: string) => pedir<{ ok: true; mensaje: string }>('/auth/recuperar', { method: 'POST', body: { email } }),
+  restablecerClave: (token: string, password: string) =>
+    pedir<Sesion>('/auth/restablecer', { method: 'POST', body: { token, password } }),
 };

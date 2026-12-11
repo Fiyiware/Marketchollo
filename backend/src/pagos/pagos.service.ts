@@ -18,6 +18,7 @@ import {
 import Stripe = require('stripe');
 import { etiquetaEnvio, sinProveedor } from '../common/marca';
 import { enviosDe, PedidosService, numeroPedido } from '../pedidos/pedidos.service';
+import { urlPublica } from '../common/url-publica';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type Origen = 'web' | 'app';
@@ -57,10 +58,7 @@ export class PagosService {
 
   /** Dirección pública del servidor, para que Stripe sepa a dónde volver. */
   base(): string {
-    return (
-      process.env.URL_PUBLICA?.trim() ||
-      (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : 'http://localhost:3000')
-    ).replace(/\/$/, '');
+    return urlPublica();
   }
 
   async crearCheckout(usuarioId: string, pedidoId: string, origen: Origen) {

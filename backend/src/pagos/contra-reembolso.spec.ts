@@ -151,6 +151,10 @@ describe('contra reembolso', () => {
       totalCent: 2089,
       paquetes: 1,
       pagoAlRecibir: { totalCent: 2089, porPaquete: [2089] },
+      urlPedido: 'https://marketchollo.com/pedido/MC-000001?t=x',
+      fecha: new Date('2026-12-11T10:00:00Z'),
+      metodoPago: 'contra_reembolso',
+      direccion: { nombre: 'Ana', apellidos: 'P', direccion: 'Calle 1', codigoPostal: '28013', ciudad: 'Madrid', provincia: 'Madrid' },
     });
     expect(c.html).toMatch(/Pagarás 20,89\s€ al repartidor/);
     expect(c.html).toContain('Pago al recibir');
