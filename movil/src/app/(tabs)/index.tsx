@@ -1,5 +1,6 @@
-// Portada: bento de atajos (chollos del día con cuenta atrás, Navidad, menos
-// de 10 €, ideas para regalar), ventajas, categorías con foto y carruseles.
+// Portada: bento de atajos (chollos del día, temporada, menos de 10 €, ideas
+// para regalar), ventajas, la sección de temporada (solo mientras hay una
+// activa), categorías con foto y carruseles.
 // Como la propuesta de diseño aprobada (diciembre de 2026).
 import { Link, type Href } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
@@ -15,7 +16,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { api, Portada, urlImagen } from '../../lib/api';
+import { api, Portada, Temporada, urlImagen } from '../../lib/api';
 import { useTienda } from '../../lib/tienda';
 import { ANCHO_ESCRITORIO, ANCHO_MAX, colors, font } from '../../theme/tokens';
 import { Arte } from '../../ui/arte';
@@ -24,6 +25,7 @@ import { Cuadricula, CuadriculaEsqueleto } from '../../ui/cuadricula';
 import { ICONO_CATEGORIA } from '../../ui/iconos';
 import { Esqueleto, Pulsable } from '../../ui/movimiento';
 import { Pantalla } from '../../ui/pantalla';
+import { SeccionTemporada } from '../../ui/seccion-temporada';
 import { Aviso, Envoltorio, Titulo } from '../../ui/primitivos';
 import { useTema } from '../../lib/tema';
 import { titulos } from '../../lib/seo';
@@ -58,6 +60,8 @@ export default function Inicio() {
   const tienda = useTienda();
   const maxDescuento = datos ? Math.max(0, ...datos.chollos.map((p) => p.descuentoPct)) : 0;
   const fotoChollo = datos?.chollos.find((p) => p.imagen)?.imagen ?? null;
+  // undefined mientras carga; null fuera de temporada (o servidor anterior)
+  const temporada: Temporada | null | undefined = datos ? datos.temporada ?? null : error ? null : undefined;
 
   const ventajas = [
     `🚚 Llega en 24–72 h`,
@@ -73,7 +77,7 @@ export default function Inicio() {
       <Envoltorio estilo={{ paddingTop: 16, gap: 12 }}>
         {/* El único h1 de la portada (para buscadores y lectores de pantalla) */}
         <Titulo estilo={{ fontSize: 20, lineHeight: 24, letterSpacing: -0.3 }}>Chollos online con envío en 24-72 h</Titulo>
-        <Bento ancha={ancha} maxDescuento={datos ? maxDescuento : error ? 0 : null} foto={fotoChollo} hayBaratos={!!datos?.baratos?.length} />
+        <Bento ancha={ancha} maxDescuento={datos ? maxDescuento : error ? 0 : null} foto={fotoChollo} hayBaratos={!!datos?.baratos?.length} temporada={temporada} />
       </Envoltorio>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 14 }} style={{ width: '100%', maxWidth: ANCHO_MAX, alignSelf: 'center' }}>
@@ -91,6 +95,8 @@ export default function Inicio() {
       ) : null}
 
       <View style={{ width: '100%', maxWidth: ANCHO_MAX, alignSelf: 'center', gap: 22, paddingTop: 4, paddingBottom: 32 }}>
+        {/* Lo que más pesa estos días: entre las ventajas y las categorías */}
+        <SeccionTemporada temporada={temporada} />
         <Categorias datos={datos} />
         <Carrusel
           titulo="Chollos del día"
@@ -120,32 +126,73 @@ export default function Inicio() {
 // ---------- Bento ----------
 
 // maxDescuento: null mientras carga (esqueleto); 0 si no hay o falló (sin número)
-function Bento({ ancha, maxDescuento, foto, hayBaratos }: { ancha: boolean; maxDescuento: number | null; foto: string | null; hayBaratos: boolean }) {
+// temporada: undefined mientras carga; null fuera de temporada (sin tile de Navidad)
+function Bento({
+  ancha,
+  maxDescuento,
+  foto,
+  hayBaratos,
+  temporada,
+}: {
+  ancha: boolean;
+  maxDescuento: number | null;
+  foto: string | null;
+  hayBaratos: boolean;
+  temporada: Temporada | null | undefined;
+}) {
   const chollos = <TileChollos maxDescuento={maxDescuento} foto={foto} alto={ancha ? 264 : 214} />;
-  const navidad = <TileNavidad alto={ancha ? 264 : 252} />;
+  const altoNavidad = ancha ? 264 : 252;
+  const navidad =
+    temporada === undefined ? (
+      <Esqueleto alto={altoNavidad} radio={24} />
+    ) : temporada ? (
+      <TileNavidad alto={altoNavidad} temporada={temporada} />
+    ) : null;
+  // "Ideas para regalar": en temporada, a su sección; si no, a lo más vendido
+  const regalosEnTemporada = temporada?.secciones.some((s) => s.id === 'regalos');
+  const hrefRegalar: Href = regalosEnTemporada
+    ? { pathname: '/navidad', params: { seccion: 'regalos' } }
+    : { pathname: '/buscar', params: { orden: 'ventas', titulo: 'Ideas para regalar' } };
+  const baratos = (alto: number) => (
+    <Tile href={{ pathname: '/buscar', params: { max: '10', orden: 'ventas', titulo: 'Menos de 10 €' } }} fondo={colors.superficie} alto={alto} borde>
+      <Text style={{ fontFamily: font.semi, fontSize: 13, color: colors.apagado }}>Menos de</Text>
+      <Text style={{ fontFamily: font.titulo, fontSize: 38, lineHeight: 40, color: colors.tinta, letterSpacing: -1.5 }}>10 €</Text>
+      <Text style={{ fontFamily: font.medio, fontSize: 12, color: colors.tinta }}>Caprichos baratos →</Text>
+    </Tile>
+  );
+  const regalar = (alto: number) => (
+    <Tile href={hrefRegalar} fondo={colors.rojo} alto={alto}>
+      <Text style={{ fontSize: 20 }}>🎁</Text>
+      <Text style={{ fontFamily: font.titulo, fontSize: 17, lineHeight: 19, color: colors.blancoFijo, letterSpacing: -0.3 }}>Ideas para regalar</Text>
+      <Text style={{ fontFamily: font.medio, fontSize: 12, color: colors.blancoFijo, opacity: 0.85 }}>Lo que más se lleva</Text>
+    </Tile>
+  );
+  const altoMedio = ancha ? 126 : 120;
+  // "Menos de 10 €" solo si hay productos de ese precio; si no, el rojo ocupa la columna
   const columna = (
     <View style={{ flex: 1, gap: 12 }}>
-      {/* "Menos de 10 €" solo si hay productos de ese precio; si no, el rojo ocupa la columna */}
-      {hayBaratos ? (
-      <Tile href={{ pathname: '/buscar', params: { max: '10', orden: 'ventas', titulo: 'Menos de 10 €' } }} fondo={colors.superficie} alto={ancha ? 126 : 120} borde>
-        <Text style={{ fontFamily: font.semi, fontSize: 13, color: colors.apagado }}>Menos de</Text>
-        <Text style={{ fontFamily: font.titulo, fontSize: 38, lineHeight: 40, color: colors.tinta, letterSpacing: -1.5 }}>10 €</Text>
-        <Text style={{ fontFamily: font.medio, fontSize: 12, color: colors.tinta }}>Caprichos baratos →</Text>
-      </Tile>
-      ) : null}
-      <Tile href={{ pathname: '/buscar', params: { orden: 'ventas', titulo: 'Ideas para regalar' } }} fondo={colors.rojo} alto={hayBaratos ? (ancha ? 126 : 120) : ancha ? 264 : 252}>
-        <Text style={{ fontSize: 20 }}>🎁</Text>
-        <Text style={{ fontFamily: font.titulo, fontSize: 17, lineHeight: 19, color: colors.blancoFijo, letterSpacing: -0.3 }}>Ideas para regalar</Text>
-        <Text style={{ fontFamily: font.medio, fontSize: 12, color: colors.blancoFijo, opacity: 0.85 }}>Lo que más se lleva</Text>
-      </Tile>
+      {hayBaratos ? baratos(altoMedio) : null}
+      {regalar(hayBaratos ? altoMedio : altoNavidad)}
     </View>
   );
   if (ancha) {
     return (
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={{ flex: 1.6 }}>{chollos}</View>
-        <View style={{ flex: 0.9 }}>{navidad}</View>
+        <View style={{ flex: navidad ? 1.6 : 2.5 }}>{chollos}</View>
+        {navidad ? <View style={{ flex: 0.9 }}>{navidad}</View> : null}
         <View style={{ flex: 0.9 }}>{columna}</View>
+      </View>
+    );
+  }
+  if (!navidad) {
+    // Fuera de temporada en el móvil: los dos atajos, uno al lado del otro
+    return (
+      <View style={{ gap: 12 }}>
+        {chollos}
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          {hayBaratos ? <View style={{ flex: 1 }}>{baratos(altoMedio)}</View> : null}
+          <View style={{ flex: 1 }}>{regalar(altoMedio)}</View>
+        </View>
       </View>
     );
   }
@@ -270,18 +317,22 @@ const COPOS = [
   [0.9, 2600, 3400, 2],
 ] as const;
 
-function TileNavidad({ alto }: { alto: number }) {
+/** La colección de temporada: solo mientras hay una activa (se apaga sola por fecha). */
+function TileNavidad({ alto, temporada }: { alto: number; temporada: Temporada }) {
   const quieto = useReducedMotion();
+  const conNavidad = temporada.secciones.some((s) => s.id === 'regalos' || s.id === 'decoracion');
+  // "Especial Navidad e invierno" → "Navidad e invierno" (cabe en el tile)
+  const nombre = temporada.nombre.replace(/^Especial\s+/i, '');
   return (
-    <Link href="/categoria/juguetes" asChild>
-      <Pulsable accessibilityRole="link" accessibilityLabel="Navidad: ideas para regalar" estilo={{ height: alto, borderRadius: 24, backgroundColor: colors.negro, overflow: 'hidden', padding: 16, justifyContent: 'space-between' }}>
+    <Link href="/navidad" asChild>
+      <Pulsable accessibilityRole="link" accessibilityLabel={`${temporada.nombre}: ${temporada.sub}`} estilo={{ height: alto, borderRadius: 24, backgroundColor: colors.negro, overflow: 'hidden', padding: 16, justifyContent: 'space-between' }}>
         {quieto ? null : COPOS.map(([izq, retraso, dur, tam], i) => <Copo key={i} izq={izq} retraso={retraso} dur={dur} tam={tam} alto={alto} />)}
-        <Text style={{ fontSize: 30 }}>🎄</Text>
+        <Text style={{ fontSize: 30 }}>{conNavidad ? '🎄' : '❄️'}</Text>
         <View style={{ gap: 4 }}>
-          <Text style={{ fontFamily: font.titulo, fontSize: 28, lineHeight: 30, color: colors.amarillo, letterSpacing: -1 }}>Navidad</Text>
-          <Text style={{ fontFamily: font.medio, fontSize: 13, lineHeight: 17, color: colors.blancoFijo, opacity: 0.85 }}>Ideas para regalar en Navidad</Text>
+          <Text style={{ fontFamily: font.titulo, fontSize: nombre.length > 12 ? 24 : 28, lineHeight: nombre.length > 12 ? 26 : 30, color: colors.amarillo, letterSpacing: -1 }}>{nombre}</Text>
+          <Text style={{ fontFamily: font.medio, fontSize: 13, lineHeight: 17, color: colors.blancoFijo, opacity: 0.85 }}>{temporada.sub}</Text>
           <View style={{ alignSelf: 'flex-start', marginTop: 6, backgroundColor: colors.amarillo, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
-            <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.negro }}>Ver regalos</Text>
+            <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.negro }}>Ver especial</Text>
           </View>
         </View>
       </Pulsable>

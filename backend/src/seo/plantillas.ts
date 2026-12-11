@@ -220,6 +220,23 @@ export function textosCategorias(t: DatosTienda): Textos {
   };
 }
 
+/**
+ * Colección de temporada (/navidad). El título es el nombre de la fase en
+ * curso; sin fechas, sin cuenta atrás y sin prometer que llega antes de nada.
+ * El mismo título en movil/src/lib/seo.ts → titulos.coleccion.
+ */
+export function textosColeccion(t: DatosTienda, nombre: string, sub: string): Textos {
+  const resumen = sub.replace(/[.\s]+$/, '').toLocaleLowerCase('es');
+  // Aquí cuenta más qué hay (el "sub") que las formas de pago
+  return {
+    titulo: conSufijo(nombre, ` | ${MARCA}`),
+    descripcion: ajustar([
+      [`${nombre}: ${resumen}, con envío en 24-72 h a la península.`, `${nombre}: ${resumen}.`, `${nombre}.`],
+      [cierre(t)],
+    ]),
+  };
+}
+
 export function textosBuscar(t: DatosTienda): Textos {
   return { titulo: `Buscar chollos | ${MARCA}`, descripcion: textosPortada(t).descripcion };
 }

@@ -163,11 +163,28 @@ model Producto {
   lineas      LineaPedido[]
   resenas     Resena[]
   incidencias Incidencia[]
+  colecciones ColeccionProducto[]
 
   @@unique([proveedorId, refProveedor])
   @@index([subcategoriaId])
   @@index([categoriaId, activo, principal])
   @@index([grupo])
+}
+
+// Productos de una colección de temporada (p. ej. 'navidad'). Las fechas y los
+// nombres viven en catalogo/colecciones.ts; aquí solo qué producto va en qué
+// sección y en qué orden. Se asigna al producto principal del grupo. La
+// sincronización no toca esta tabla.
+model ColeccionProducto {
+  coleccion  String
+  productoId String
+  producto   Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  seccion    String // 'frio' | 'regalos' | 'decoracion'
+  // Puesto dentro de su sección (0 = el primero)
+  orden      Int      @default(0)
+
+  @@id([coleccion, productoId])
+  @@index([coleccion, seccion, orden])
 }
 
 // Ajustes de negocio editables desde el panel (una sola fila, id = 1).

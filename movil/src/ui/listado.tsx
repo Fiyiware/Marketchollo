@@ -1,4 +1,5 @@
-// Listado con filtros (hasta X €) y orden, para una categoría o una búsqueda.
+// Listado con filtros (hasta X €) y orden, para una categoría, una búsqueda o
+// una colección de temporada (/navidad, con chips de sección).
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -30,6 +31,7 @@ export function Listado({
   titulo,
   tituloPagina,
   categoria,
+  coleccion,
   q,
   subcategorias,
   subInicial,
@@ -41,12 +43,14 @@ export function Listado({
   // Título de la pestaña del navegador (lib/seo.ts)
   tituloPagina?: string;
   categoria?: string;
-  // Subcategoría elegida al entrar (/categoria/{subcategoría})
+  // Colección de temporada: los chips son sus secciones y el orden por defecto el elegido a mano
+  coleccion?: string;
+  // Subcategoría (o sección de la colección) elegida al entrar (/categoria/{subcategoría})
   subInicial?: string;
   // La categoría principal, para las migas de una subcategoría
   padre?: { id: string; nombre: string } | null;
   q?: string;
-  // Chips de subcategorías (en la página de una categoría)
+  // Chips de subcategorías (en la página de una categoría) o de secciones (colección)
   subcategorias?: { id: string; nombre: string; productos: number }[];
   // Desde los atajos del inicio ("Chollos del día", "Menos de 10 €"...)
   ordenInicial?: Orden;
@@ -64,12 +68,14 @@ export function Listado({
 
   const cargar = useCallback(
     async (p: number) => {
-      const r = await api.productos({ categoria, subcategoria: sub, q, max: max || undefined, orden, pagina: p });
+      const r = coleccion
+        ? await api.productos({ coleccion, seccion: sub, max: max || undefined, orden, pagina: p })
+        : await api.productos({ categoria, subcategoria: sub, q, max: max || undefined, orden, pagina: p });
       setTotal(r.total);
       setPagina(p);
       setProductos((prev) => (p === 1 ? r.productos : [...(prev ?? []), ...r.productos]));
     },
-    [categoria, sub, q, max, orden],
+    [categoria, coleccion, sub, q, max, orden],
   );
 
   // Otra categoría: fuera la subcategoría elegida
@@ -124,7 +130,8 @@ export function Listado({
           </Texto>
           {ORDENES.map(([v, t]) => (
             <Chip key={v} activo={orden === v} onPress={() => setOrden(v)}>
-              {t}
+              {/* En una colección, "relevancia" es el orden elegido a mano */}
+              {coleccion && v === 'relevancia' ? 'Destacados' : t}
             </Chip>
           ))}
         </ScrollView>

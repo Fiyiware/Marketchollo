@@ -10,6 +10,7 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { EN_TIENDA, CatalogoService } from '../catalogo/catalogo.service';
+import { ColeccionesService } from '../catalogo/colecciones.service';
 import { slugDeProducto } from '../catalogo/slug';
 import { slugPublico } from '../catalogo/vista';
 import { nombreParaCliente, sinProveedor } from '../common/marca';
@@ -25,6 +26,7 @@ import {
   textosBuscar,
   textosCategoria,
   textosCategorias,
+  textosColeccion,
   textosDevoluciones,
   textosPortada,
   textosProducto,
@@ -42,7 +44,8 @@ export function urlCanonica(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export type Respuesta =
-  | { tipo: 'redirigir'; destino: string }
+  // temporal: 302 en vez de 301 (lo que puede volver, como /navidad el año que viene)
+  | { tipo: 'redirigir'; destino: string; temporal?: boolean }
   | { tipo: 'html'; estado: 200 | 404; html: string; indexable: boolean };
 
 /** Lo que se sirve para cada tipo de página (ver web.ts → clasificar). */
@@ -52,6 +55,7 @@ export type Pagina =
   | { tipo: 'devoluciones' }
   | { tipo: 'buscar' }
   | { tipo: 'categoria'; id: string }
+  | { tipo: 'coleccion'; id: string }
   | { tipo: 'producto'; valor: string }
   | { tipo: 'privada'; clave: keyof typeof TITULOS_PRIVADOS; plantilla: string; sinReferrer?: boolean }
   | { tipo: 'no-encontrada' };
@@ -62,6 +66,8 @@ const PLANTILLAS = {
   devoluciones: 'devoluciones.html',
   buscar: 'buscar.html',
   categoria: 'categoria/[id].html',
+  // Una por colección (Expo exporta app/navidad.tsx como navidad.html)
+  coleccion: (id: string) => `${id}.html`,
   producto: 'producto/[id].html',
   noEncontrada: '+not-found.html',
 };
@@ -77,6 +83,7 @@ export class SeoService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     private readonly catalogo: CatalogoService,
+    private readonly colecciones: ColeccionesService,
   ) {}
 
   /** Al arrancar: los productos sin slug (anteriores a la columna) reciben el suyo. */
@@ -137,7 +144,7 @@ export class SeoService implements OnApplicationBootstrap {
       this.cache.set(clave, { hasta: ahora + TTL_MS, valor: r });
     }
     // La query se conserva en las redirecciones (enlaces con ?utm_...)
-    return r.tipo === 'redirigir' && query ? { tipo: 'redirigir', destino: r.destino + query } : r;
+    return r.tipo === 'redirigir' && query ? { ...r, destino: r.destino + query } : r;
   }
 
   private async datosTienda(): Promise<DatosTienda> {
@@ -196,6 +203,8 @@ export class SeoService implements OnApplicationBootstrap {
       }
       case 'categoria':
         return this.categoria(pagina.id, base, ogDefecto);
+      case 'coleccion':
+        return this.coleccion(pagina.id, base, ogDefecto);
       case 'producto':
         return this.producto(pagina.valor, base);
     }
@@ -230,6 +239,38 @@ export class SeoService implements OnApplicationBootstrap {
           productos: lista.productos.map((p) => ({ url: `${base}/producto/${p.slug}`, nombre: p.nombre })),
         }),
         jsonLdMigas(migas),
+      ],
+    });
+  }
+
+  /**
+   * Colección de temporada. Fuera de temporada (o sin productos): a la portada
+   * con 302, para que el enlace de las redes no dé 404 y el navegador no se
+   * quede la redirección para siempre (la colección vuelve el año que viene).
+   * ?seccion=... no se indexa aparte: el canonical es siempre la ruta limpia.
+   */
+  private async coleccion(id: string, base: string, og: { imagen: string; imagenAlt: string }): Promise<Respuesta> {
+    const t = await this.colecciones.temporada(id);
+    if (!t) return { tipo: 'redirigir', destino: '/', temporal: true };
+    const textos = textosColeccion(await this.datosTienda(), t.nombre, t.sub);
+    const url = `${base}${t.ruta}`;
+    const lista = await this.colecciones.productos(id, { porPagina: 24 });
+    return this.html(PLANTILLAS.coleccion(id), {
+      ...textos,
+      ...og,
+      robots: ROBOTS_INDEXAR,
+      canonical: url,
+      jsonLd: [
+        jsonLdCategoria({
+          url,
+          nombre: t.nombre,
+          descripcion: textos.descripcion,
+          productos: lista.productos.map((p) => ({ url: `${base}/producto/${p.slug}`, nombre: p.nombre })),
+        }),
+        jsonLdMigas([
+          { nombre: 'Inicio', url: `${base}/` },
+          { nombre: t.nombre, url },
+        ]),
       ],
     });
   }
@@ -304,8 +345,9 @@ export class SeoService implements OnApplicationBootstrap {
     const ahora = Date.now();
     if (this.sitemap && this.sitemap.hasta > ahora) return this.sitemap.xml;
     const base = urlCanonica();
-    const [arbol, productos] = await Promise.all([
+    const [arbol, temporada, productos] = await Promise.all([
       this.catalogo.categorias(),
+      this.colecciones.temporada('navidad'),
       this.prisma.producto.findMany({
         // Lo mismo que se ve en los listados de la tienda
         where: { ...EN_TIENDA, principal: true, stock: { gt: 0 }, conImagen: true },
@@ -314,6 +356,8 @@ export class SeoService implements OnApplicationBootstrap {
       }),
     ]);
     const urls: UrlSitemap[] = [{ ruta: '/' }, { ruta: '/categorias' }, { ruta: '/devoluciones' }];
+    // Solo mientras está activa (la caché del sitemap dura una hora)
+    if (temporada) urls.push({ ruta: temporada.ruta });
     for (const c of arbol) {
       urls.push({ ruta: `/categoria/${c.id}` });
       for (const s of c.subcategorias) urls.push({ ruta: `/categoria/${s.id}` });

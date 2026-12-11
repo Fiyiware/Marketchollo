@@ -38,6 +38,8 @@ const FIJAS: Record<string, Pagina> = {
   '/categorias': { tipo: 'categorias' },
   '/devoluciones': { tipo: 'devoluciones' },
   '/buscar': { tipo: 'buscar' },
+  // Colección de temporada: fuera de temporada redirige a la portada (seo.service.ts)
+  '/navidad': { tipo: 'coleccion', id: 'navidad' },
   '/carrito': { tipo: 'privada', clave: 'carrito', plantilla: 'carrito.html' },
   '/checkout': { tipo: 'privada', clave: 'checkout', plantilla: 'checkout.html' },
   '/cuenta': { tipo: 'privada', clave: 'cuenta', plantilla: 'cuenta.html' },
@@ -68,7 +70,7 @@ export function clasificar(ruta: string): Pagina {
 
 // Secciones públicas donde una URL con mayúsculas se lleva a minúsculas
 // (en /pedido/ no: el enlace lleva un token)
-const MINUSCULAS = /^\/(producto|categoria|categorias|devoluciones|buscar)(\/|$)/i;
+const MINUSCULAS = /^\/(producto|categoria|categorias|devoluciones|buscar|navidad)(\/|$)/i;
 
 /**
  * La redirección 301 que toca antes de servir una página, o null:
@@ -115,7 +117,7 @@ export function servirWeb(app: INestApplication, carpeta: string, seo?: SeoServi
     }
     try {
       const r = await seo.responder(clasificar(req.path), query);
-      if (r.tipo === 'redirigir') return res.redirect(301, r.destino);
+      if (r.tipo === 'redirigir') return res.redirect(r.temporal ? 302 : 301, r.destino);
       res.status(r.estado);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       // El HTML se revalida siempre (un despliegue llega al recargar)
