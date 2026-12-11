@@ -11,8 +11,11 @@ export function Envoltorio({ children, estilo }: { children: ReactNode; estilo?:
 export function Titulo({ children, nivel = 1, estilo }: { children: ReactNode; nivel?: 1 | 2 | 3; estilo?: StyleProp<TextStyle> }) {
   const tam = nivel === 1 ? 32 : nivel === 2 ? 24 : 18;
   return (
+    // role + aria-level: en la web sale <h1>, <h2> o <h3> según el nivel (sin
+    // aria-level, react-native-web pinta siempre <h1>). Un solo nivel 1 por página.
     <Text
-      accessibilityRole="header"
+      role="heading"
+      aria-level={nivel}
       style={[{ fontFamily: nivel === 3 ? font.tituloBold : font.titulo, fontSize: tam, color: colors.tinta, letterSpacing: -0.5, lineHeight: tam * 1.1 }, estilo]}
     >
       {children}

@@ -5,6 +5,7 @@ import { useTienda } from '../lib/tienda';
 import { Pantalla } from '../ui/pantalla';
 import { Envoltorio, Texto, Titulo } from '../ui/primitivos';
 import { useTema } from '../lib/tema';
+import { titulos } from '../lib/seo';
 
 export default function Devoluciones() {
   useTema(); // se repinta al cambiar de modo
@@ -45,7 +46,7 @@ export default function Devoluciones() {
     ],
   ];
   return (
-    <Pantalla atras>
+    <Pantalla atras titulo={titulos.devoluciones(dias)}>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20, maxWidth: 760 }}>
         <Titulo>Devoluciones</Titulo>
         {apartados.map(([titulo, parrafos]) => (

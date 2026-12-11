@@ -1,6 +1,7 @@
 // Elegir contraseña nueva con el enlace del correo (/restablecer?t=...). Al
 // guardarla queda la sesión abierta y se va a "Mis pedidos".
-import Head from 'expo-router/head';
+import { titulos } from '../lib/seo';
+import { TituloPagina } from '../ui/titulo-pagina';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -37,11 +38,7 @@ export default function Restablecer() {
 
   return (
     <Pantalla atras>
-      <Head>
-        <title>Nueva contraseña · Marketchollo</title>
-        <meta name="robots" content="noindex" />
-        <meta name="referrer" content="no-referrer" />
-      </Head>
+      <TituloPagina titulo={titulos.restablecer} noIndexar sinReferrer />
       <Envoltorio estilo={{ paddingVertical: 24, gap: 16 }}>
         <Titulo>Elige tu contraseña nueva</Titulo>
         {!t ? (

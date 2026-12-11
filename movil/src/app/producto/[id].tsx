@@ -24,6 +24,7 @@ import { Esqueleto, Pulsable } from '../../ui/movimiento';
 import { Aviso, Boton, Envoltorio, Estrellas, PagaAlRecibir, Precio, Texto, Titulo } from '../../ui/primitivos';
 import { SeccionResenas } from '../../ui/resenas';
 import { useTema } from '../../lib/tema';
+import { titulos } from '../../lib/seo';
 
 
 export default function PantallaProducto() {
@@ -110,7 +111,7 @@ export default function PantallaProducto() {
     <View ref={hero} collapsable={false} onLayout={alColocarHero} style={{ width: ancha ? '52%' : '100%', opacity: heroVisible ? 1 : 0 }}>
       {p ? (
         <View>
-          <Galeria imagenes={p.imagenes} color={p.categoria.color} categoriaId={p.categoria.id} nombre={p.nombre} />
+          <Galeria prioritaria imagenes={p.imagenes} color={p.categoria.color} categoriaId={p.categoria.id} nombre={p.nombre} />
           {p.descuentoPct ? (
             <View
               pointerEvents="none"
@@ -185,10 +186,16 @@ export default function PantallaProducto() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Pantalla atras>
+      <Pantalla atras titulo={titulos.producto(p.nombre, p.precioCent)}>
         <Envoltorio estilo={{ paddingVertical: 20, gap: 24 }}>
           <Text style={{ fontFamily: font.texto, fontSize: 14, color: colors.apagado }}>
             <Link href="/">Inicio</Link> › <Link href={`/categoria/${p.categoria.id}`}>{p.categoria.nombre}</Link>
+            {p.subcategoria ? (
+              <>
+                {' › '}
+                <Link href={`/categoria/${p.subcategoria.id}`}>{p.subcategoria.nombre}</Link>
+              </>
+            ) : null}
           </Text>
           <View style={{ flexDirection: ancha ? 'row' : 'column', gap: ancha ? 40 : 22, alignItems: 'flex-start' }}>
             {fotoGrande}
@@ -237,7 +244,7 @@ export default function PantallaProducto() {
                           accessibilityLabel={`${o.opcion ?? 'Única'}, ${euros(o.precioCent)}${o.disponible ? '' : ', agotada'}`}
                           accessibilityState={{ checked: elegida, disabled: !o.disponible }}
                           disabled={!o.disponible || elegida}
-                          onPress={() => router.replace(`/producto/${o.id}`)}
+                          onPress={() => router.replace(`/producto/${o.slug ?? o.id}`)}
                           style={{
                             minHeight: 48,
                             paddingVertical: 6,

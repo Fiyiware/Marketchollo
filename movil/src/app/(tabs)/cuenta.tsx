@@ -10,6 +10,7 @@ import { FormularioAcceso } from '../../ui/formulario-acceso';
 import { Pantalla } from '../../ui/pantalla';
 import { Aviso, Boton, Cargando, Envoltorio, Texto, Titulo } from '../../ui/primitivos';
 import { useTema } from '../../lib/tema';
+import { titulos } from '../../lib/seo';
 
 function MisPedidos({ token }: { token: string }) {
   const [pedidos, setPedidos] = useState<Pedido[] | null>(null);
@@ -52,7 +53,7 @@ export default function Cuenta() {
   const { sesion, cargando, salir } = useSesion();
   const { volver } = useLocalSearchParams<{ volver?: string }>();
   return (
-    <Pantalla>
+    <Pantalla titulo={titulos.cuenta} noIndexar>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20 }}>
         {cargando ? (
           <Cargando />

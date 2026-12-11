@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { CatalogoService, Orden } from './catalogo.service';
 
 const ORDENES: Orden[] = ['relevancia', 'precio_asc', 'precio_desc', 'descuento', 'valoracion', 'ventas'];
@@ -42,8 +42,9 @@ export class CatalogoController {
     });
   }
 
+  // Acepta el UUID (enlaces antiguos) o el slug de la URL limpia
   @Get('productos/:id')
-  ficha(@Param('id', ParseUUIDPipe) id: string) {
+  ficha(@Param('id') id: string) {
     return this.catalogo.ficha(id);
   }
 }

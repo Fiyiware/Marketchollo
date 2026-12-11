@@ -28,14 +28,23 @@ const ORDENES: [Orden, string][] = [
 
 export function Listado({
   titulo,
+  tituloPagina,
   categoria,
   q,
   subcategorias,
+  subInicial,
+  padre,
   ordenInicial = 'relevancia',
   maxInicial = 0,
 }: {
   titulo: string;
+  // Título de la pestaña del navegador (lib/seo.ts)
+  tituloPagina?: string;
   categoria?: string;
+  // Subcategoría elegida al entrar (/categoria/{subcategoría})
+  subInicial?: string;
+  // La categoría principal, para las migas de una subcategoría
+  padre?: { id: string; nombre: string } | null;
   q?: string;
   // Chips de subcategorías (en la página de una categoría)
   subcategorias?: { id: string; nombre: string; productos: number }[];
@@ -44,7 +53,7 @@ export function Listado({
   maxInicial?: number;
 }) {
   useTema(); // se repinta al cambiar de modo
-  const [sub, setSub] = useState<string | undefined>(undefined);
+  const [sub, setSub] = useState<string | undefined>(subInicial);
   const [max, setMax] = useState(maxInicial);
   const [orden, setOrden] = useState<Orden>(ordenInicial);
   const [productos, setProductos] = useState<Producto[] | null>(null);
@@ -64,7 +73,7 @@ export function Listado({
   );
 
   // Otra categoría: fuera la subcategoría elegida
-  useEffect(() => setSub(undefined), [categoria]);
+  useEffect(() => setSub(subInicial), [categoria, subInicial]);
 
   useEffect(() => {
     setProductos(null);
@@ -78,10 +87,16 @@ export function Listado({
   };
 
   return (
-    <Pantalla atras>
+    <Pantalla atras titulo={tituloPagina}>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 16 }}>
         <Text style={{ fontFamily: font.texto, fontSize: 14, color: colors.apagado }}>
-          <Link href="/">Inicio</Link> › {titulo}
+          <Link href="/">Inicio</Link> ›{' '}
+          {padre ? (
+            <>
+              <Link href={`/categoria/${padre.id}`}>{padre.nombre}</Link> ›{' '}
+            </>
+          ) : null}
+          {titulo}
         </Text>
         <Titulo>{titulo}</Titulo>
         {subcategorias?.length ? (

@@ -105,6 +105,9 @@ model Producto {
   // Nombre tal como llega del proveedor (solo panel: puede llevar la marca de un vendedor)
   nombreProveedor String?
   nombre       String
+  // URL limpia: /producto/{slug}. Se fija al crearse (catalogo/slug.ts) y no
+  // cambia aunque cambie el nombre; los productos antiguos se rellenan al arrancar.
+  slug         String?   @unique
   descripcion  String    @default("")
   imagenes     String[]
   // Imágenes de `imagenes` que no se pueden servir (404 en el proveedor, no

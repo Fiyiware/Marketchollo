@@ -4,7 +4,8 @@
 //    los "para revisar". Nada se desactiva solo: tú decides.
 //  - Reseñas: aprobar o rechazar.
 //  - Umbrales: filtro de rentabilidad, "Más vendido" y "para revisar".
-import Head from 'expo-router/head';
+import { titulos } from '../lib/seo';
+import { TituloPagina } from '../ui/titulo-pagina';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { admin, ApiError, CategoriaArbol, FilaRendimiento, OrdenRendimiento, PedidoAdmin, ResenaAdmin, Umbrales } from '../lib/api';
@@ -37,10 +38,7 @@ export default function PantallaAdmin() {
 
   return (
     <Pantalla sinPie>
-      <Head>
-        <title>Panel · Marketchollo</title>
-        <meta name="robots" content="noindex" />
-      </Head>
+      <TituloPagina titulo={titulos.admin} noIndexar />
       <Envoltorio estilo={{ paddingVertical: 24, gap: 16 }}>
         <Titulo>Panel del catálogo</Titulo>
         {!cargado ? (

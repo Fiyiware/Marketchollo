@@ -26,6 +26,7 @@ import { FormularioAcceso } from '../ui/formulario-acceso';
 import { Pantalla } from '../ui/pantalla';
 import { Aviso, Boton, Cargando, Envoltorio, Texto, Titulo } from '../ui/primitivos';
 import { ResumenTotales } from '../ui/resumen-totales';
+import { titulos } from '../lib/seo';
 
 const VACIA: Direccion = { nombre: '', apellidos: '', telefono: '', direccion: '', ciudad: '', provincia: '', codigoPostal: '' };
 const CLAVE_DIRECCION = 'mc-direccion';
@@ -120,7 +121,7 @@ export default function Checkout() {
 
   if (!lineas.length) {
     return (
-      <Pantalla atras>
+      <Pantalla atras titulo={titulos.checkout} noIndexar>
         <Envoltorio estilo={{ paddingVertical: 32, gap: 16 }}>
           <Titulo>Tu carrito está vacío</Titulo>
           <Boton onPress={() => router.replace('/')} estilo={{ alignSelf: 'flex-start' }}>
@@ -132,7 +133,7 @@ export default function Checkout() {
   }
 
   return (
-    <Pantalla atras>
+    <Pantalla atras titulo={titulos.checkout} noIndexar>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20 }}>
         <Titulo>Tramitar pedido</Titulo>
         {!sesion ? (

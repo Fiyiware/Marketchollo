@@ -9,6 +9,8 @@
 //  - Dropea: cada 4 horas (60 peticiones/minuto; el catálogo son ~42).
 //  - BigBuy: una vez al día (10 listados masivos por hora).
 // Se pueden cambiar con SINCRONIZACION_DROPEA_CRON y SINCRONIZACION_BIGBUY_CRON.
+import { randomUUID } from 'node:crypto';
+import { slugDeProducto } from '../catalogo/slug';
 import { nombreParaCliente, sinProveedor } from '../common/marca';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
@@ -232,9 +234,13 @@ export class SincronizacionService implements OnApplicationBootstrap {
           await this.prisma.producto.update({ where: { id: existente.id }, data: datos });
           r.actualizados++;
         } else {
+          // El id se elige aquí para fijar ya su URL limpia (catalogo/slug.ts)
+          const id = randomUUID();
           await this.prisma.producto.create({
             data: {
               ...datos,
+              id,
+              slug: slugDeProducto(datos.nombre, id),
               proveedorId: a.id,
               refProveedor: p.refProveedor,
               ...(p.valoracion !== undefined ? { valoracion: p.valoracion } : {}),
