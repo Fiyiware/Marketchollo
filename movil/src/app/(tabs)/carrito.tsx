@@ -280,11 +280,13 @@ function EnvioDelPaquete({ e }: { e: ResumenCarrito["envios"][number] }) {
             />
           </View>
         </>
+      ) : e.envioCent ? (
+        <Texto estilo={{ fontSize: 14 }}>
+          {"Envío de este paquete: " + euros(e.envioCent) + (e.nota ? ". " + e.nota : "")}
+        </Texto>
       ) : (
         <Texto estilo={{ fontSize: 14, color: colors.verde }}>
-          {e.envioCent
-            ? "Envío de este paquete: " + euros(e.envioCent)
-            : "Este paquete tiene envío gratis"}
+          Este paquete tiene envío gratis
         </Texto>
       )}
       {e.sugerencias.length ? (

@@ -186,6 +186,10 @@ export interface ResumenCarrito {
     envioCent: number;
     faltaParaEnvioGratisCent: number;
     envioGratisDesdeCent: number;
+    // false: este paquete no puede ir gratis (pesa más de 5 kg)
+    envioGratisPosible: boolean;
+    // Por qué no es gratis aunque llegue al mínimo, listo para enseñar
+    nota: string | null;
     sugerencias: Producto[];
   }[];
   paquetes: number;

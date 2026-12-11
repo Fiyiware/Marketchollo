@@ -6,13 +6,14 @@ import { imagenPrincipal } from '../imagenes/elegir';
 import { Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
-import { beneficioUnidad } from '../catalogo/precios';
+import { beneficioUnidad, margenAplicable } from '../catalogo/precios';
 import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { leerIncidenciaDropea } from './incidencia-dropea';
 import { claveGrupo, masVendidos, sumarPorGrupo } from './mas-vendidos';
 import { DIA_MS, diasEntre, motivosRevision } from './revision';
 import { claveDuplicado, motivosCalidad } from './calidad';
+import { motivosEnvioMargen } from './envio-margen';
 
 /** Pedidos que cuentan como venta: pagados y no cancelados. */
 const VENDIDO = (desde: Date): Prisma.LineaPedidoWhereInput => ({
@@ -207,6 +208,7 @@ export class CuracionService implements OnApplicationBootstrap {
           categoriaManualId: true, categoriaProveedor: true, categoriaDudosa: true, descripcion: true,
           pvpCent: true, costeCent: true, activo: true, publicable: true, motivoNoPublicable: true, publicarSiempre: true, retirado: true,
           masVendido: true, ventas30d: true, ventas: true, ultimaVentaEn: true, createdAt: true, revisionPospuestaHasta: true,
+          pesoGramos: true, pesoSinDato: true, ivaProveedorPct: true, vistoEn: true, margenPct: true,
         },
       }),
       this.prisma.lineaPedido.findMany({
@@ -255,6 +257,9 @@ export class CuracionService implements OnApplicationBootstrap {
       porNombre.set(k, (porNombre.get(k) ?? new Set()).add(claveGrupo(p)));
     }
 
+    const margenProveedor = new Map(
+      (await this.prisma.proveedor.findMany({ select: { id: true, margenPct: true } })).map((x) => [x.id, x.margenPct]),
+    );
     const vistos = new Set<string>();
     const filas: FilaRendimiento[] = [];
     // Primero las principales, para que cada grupo salga con su variante principal
@@ -277,6 +282,16 @@ export class CuracionService implements OnApplicationBootstrap {
       const motivos = [
         ...motivosRevision(metricas, ajustes),
         ...motivosCalidad({ ...p, mismoNombre: porNombre.get(claveDuplicado(p.nombre))?.size ?? 1 }),
+        // Envío y margen: sin peso, precio desactualizado, pierde dinero
+        ...motivosEnvioMargen(p, {
+          regla: {
+            margenPct: margenAplicable(ajustes.margenPct, margenProveedor.get(p.proveedorId), p.margenPct),
+            margenMinCent: ajustes.margenMinCent,
+            terminacionCent: ajustes.terminacionCent,
+          },
+          ivaDeducible: ajustes.ivaDeducible,
+          ahora,
+        }),
       ];
       const pospuesto = !!p.revisionPospuestaHasta && p.revisionPospuestaHasta > ahora;
       filas.push({
@@ -290,7 +305,7 @@ export class CuracionService implements OnApplicationBootstrap {
         imagen: imagenParaCliente(imagenPrincipal(p), true),
         pvpCent: p.pvpCent,
         costeCent: p.costeCent,
-        beneficioUnidadCent: beneficioUnidad(p.pvpCent, p.costeCent, ajustes.ivaDeducible),
+        beneficioUnidadCent: beneficioUnidad(p.pvpCent, p.costeCent, ajustes.ivaDeducible, p.ivaProveedorPct),
         activo: p.activo,
         publicable: p.publicable,
         motivoNoPublicable: p.motivoNoPublicable,

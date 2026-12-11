@@ -12,7 +12,7 @@ function marco(titulo: string, cuerpo: string): string {
 <div style="max-width:560px;margin:0 auto;background:#fff">
 <div style="background:#141414;padding:16px 20px;font:900 22px Arial,sans-serif;color:#fff">Market<span style="background:#ffd60a;color:#141414;padding:2px 8px;border-radius:4px">chollo</span></div>
 <div style="padding:24px 20px"><h1 style="font-size:22px;margin:0 0 12px">${esc(titulo)}</h1>${cuerpo}</div>
-<div style="padding:16px 20px;font-size:12px;color:#5d5b55;border-top:1px solid #e4e2d9">Marketchollo · Envíos a España peninsular · hola@marketchollo.com</div>
+<div style="padding:16px 20px;font-size:12px;color:#5d5b55;border-top:1px solid #e4e2d9">Marketchollo · Envíos solo a la península · hola@marketchollo.com</div>
 </div></body></html>`;
 }
 
