@@ -24,6 +24,7 @@ import { Carrusel } from '../../ui/carrusel';
 import { Cuadricula, CuadriculaEsqueleto } from '../../ui/cuadricula';
 import { ICONO_CATEGORIA } from '../../ui/iconos';
 import { Esqueleto, Pulsable } from '../../ui/movimiento';
+import { FranjaVentajas } from '../../ui/franja-ventajas';
 import { Pantalla } from '../../ui/pantalla';
 import { SeccionTemporada } from '../../ui/seccion-temporada';
 import { Aviso, Envoltorio, Titulo } from '../../ui/primitivos';
@@ -79,13 +80,8 @@ export default function Inicio() {
         <Bento ancha={ancha} foto={fotoChollo} hayBaratos={!!datos?.baratos?.length} temporada={temporada} />
       </Envoltorio>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 14 }} style={{ width: '100%', maxWidth: ANCHO_MAX, alignSelf: 'center' }}>
-        {ventajas.map((t) => (
-          <View key={t} style={{ height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.superficie, borderWidth: 1, borderColor: colors.linea, justifyContent: 'center' }}>
-            <Text style={{ fontFamily: font.medio, fontSize: 13, color: colors.tinta }}>{t}</Text>
-          </View>
-        ))}
-      </ScrollView>
+      {/* Se desplaza sola en bucle (quieta con «reducir movimiento») */}
+      <FranjaVentajas ventajas={ventajas} />
 
       {error ? (
         <Envoltorio estilo={{ paddingVertical: 12 }}>
@@ -346,7 +342,7 @@ function Categorias({ datos }: { datos: Portada | null }) {
               <Animated.View key={c.id} entering={FadeIn.duration(300)}>
                 <Link href={`/categoria/${c.id}`} asChild>
                   <Pulsable accessibilityRole="link" accessibilityLabel={`${c.nombre}, ${c.productos} productos`} escala={0.92} estilo={{ width: 84, alignItems: 'center', gap: 6 }}>
-                    <FotoCategoria id={c.id} nombre={c.nombre} color={c.color} imagen={c.imagen ?? null} />
+                    <FotoCategoria id={c.id} nombre={c.nombre} color={c.color} imagen={c.imagen ?? null} alternativas={c.alternativas} />
                     <Text numberOfLines={2} style={{ fontFamily: font.medio, fontSize: 12, lineHeight: 15, textAlign: 'center', color: colors.tinta }}>
                       {c.nombre.replace(/ y .*/, '')}
                     </Text>
@@ -366,7 +362,7 @@ function Categorias({ datos }: { datos: Portada | null }) {
 }
 
 /** Foto real del más vendido de la categoría sobre un degradado de su color; si no hay, su icono. */
-function FotoCategoria({ id, nombre, color, imagen }: { id: string; nombre: string; color: string; imagen: string | null }) {
+function FotoCategoria({ id, nombre, color, imagen, alternativas }: { id: string; nombre: string; color: string; imagen: string | null; alternativas?: string[] }) {
   const Icono = ICONO_CATEGORIA[id] ?? ICONO_CATEGORIA.otros;
   return (
     <View style={{ width: 80, height: 80, borderRadius: 24, overflow: 'hidden', backgroundColor: color }}>
@@ -380,7 +376,7 @@ function FotoCategoria({ id, nombre, color, imagen }: { id: string; nombre: stri
         <Rect width={80} height={80} fill={`url(#rg-${id})`} />
       </Svg>
       {imagen ? (
-        <Arte imagen={imagen} color="transparent" categoriaId={id} nombre={nombre} placeholder="icono" estilo={{ width: 58, height: 58, margin: 11, borderRadius: 16, backgroundColor: 'transparent' }} radio={16} />
+        <Arte imagen={imagen} alternativas={alternativas} color="transparent" categoriaId={id} nombre={nombre} placeholder="icono" estilo={{ width: 58, height: 58, margin: 11, borderRadius: 16, backgroundColor: 'transparent' }} radio={16} />
       ) : (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <Icono size={34} color={colors.negro} strokeWidth={1.6} />

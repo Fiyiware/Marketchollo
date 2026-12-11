@@ -11,6 +11,7 @@ import { descripcionParaMostrar, descripcionPlana } from './descripcion';
 import { precioAntes } from './precios';
 import { esUuid, id8DeSlug } from './slug';
 import { FichaPublica, productoPublico, ProductoPublico, slugPublico } from './vista';
+import { CacheUnica, FotoCategoria, fotoDeProducto, minutosCache } from './fotos-categoria';
 
 export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion' | 'ventas';
 
@@ -56,6 +57,9 @@ export function opcionesVisibles<T extends { id: string; opcion: string | null }
 
 @Injectable()
 export class CatalogoService {
+  // Foto de cada categoría (ver fotos-categoria.ts): por id de categoría
+  private readonly cacheFotos = new CacheUnica<Map<string, FotoCategoria>>(() => minutosCache() * 60_000);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly ajustes: AjustesService,
@@ -84,8 +88,42 @@ export class CatalogoService {
     };
   }
 
-  /** Las categorías con productos, en orden, cada una con sus subcategorías con productos. */
+  /**
+   * Las categorías con productos, en orden, cada una con sus subcategorías con
+   * productos y la foto de su producto más vendido (imagen null: el icono).
+   */
   async categorias() {
+    const categorias = await this.categoriasSinFoto();
+    const fotos = await this.fotosCategorias(categorias.map((c) => c.id));
+    return categorias.map((c) => ({ ...c, ...(fotos.get(c.id) ?? { imagen: null, alternativas: [] }) }));
+  }
+
+  /**
+   * La foto de cada categoría: la imagen principal de su producto más vendido
+   * en la tienda, con stock y con foto que se vea. Guardada un rato en memoria
+   * para que sea estable entre cargas; si llega una categoría que no estaba
+   * (una nueva), se vuelve a calcular.
+   */
+  private async fotosCategorias(ids: string[]): Promise<Map<string, FotoCategoria>> {
+    const cargar = async () => {
+      const filas = await Promise.all(
+        ids.map((id) =>
+          this.prisma.producto.findFirst({
+            where: { ...EN_TIENDA, principal: true, stock: { gt: 0 }, categoriaId: id, conImagen: true },
+            select: { imagenes: true, imagenesRotas: true },
+            orderBy: [...ORDENES.ventas, { id: 'asc' }],
+          }),
+        ),
+      );
+      return new Map(ids.map((id, i) => [id, fotoDeProducto(filas[i])]));
+    };
+    const fotos = await this.cacheFotos.obtener(cargar);
+    if (ids.every((id) => fotos.has(id))) return fotos;
+    this.cacheFotos.vaciar();
+    return this.cacheFotos.obtener(cargar);
+  }
+
+  private async categoriasSinFoto() {
     const enVenta = { ...EN_TIENDA, principal: true, stock: { gt: 0 } };
     const [categorias, cuentas, cuentasSub] = await Promise.all([
       this.prisma.categoria.findMany({ orderBy: { orden: 'asc' } }),
@@ -155,23 +193,12 @@ export class CatalogoService {
       this.listar({ orden: 'ventas', maxCent: 1000, porPagina: 12 }),
       this.categorias(),
     ]);
-    const fotos = await Promise.all(
-      categorias.map((c) =>
-        this.prisma.producto.findFirst({
-          where: { ...EN_TIENDA, principal: true, stock: { gt: 0 }, categoriaId: c.id, conImagen: true },
-          include: { categoria: true, subcategoria: true },
-          orderBy: [...ORDENES.ventas, { id: 'asc' }],
-        }),
-      ),
-    );
     return {
       chollos: chollos.productos,
       masVendidos: masVendidos.productos,
       baratos: baratos.productos,
-      categorias: categorias.map((c, i) => {
-        const p = fotos[i];
-        return { ...c, imagen: p ? productoPublico(p).imagen : null };
-      }),
+      // Cada una con la foto de su más vendido (la misma que en Categorías)
+      categorias,
     };
   }
 

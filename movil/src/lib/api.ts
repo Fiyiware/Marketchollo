@@ -71,8 +71,10 @@ export interface Categoria {
   nombre: string;
   color: string;
   productos: number;
-  // Foto de su producto más vendido (solo en la portada; null si no hay)
+  // Foto (miniatura) de su producto más vendido; null: se pinta su icono
   imagen?: string | null;
+  // Las siguientes fotos de ese producto, por si la primera no carga
+  alternativas?: string[];
   // Las que tienen productos ("Cocina y menaje", "Limpieza"...)
   subcategorias?: { id: string; nombre: string; productos: number }[];
 }
