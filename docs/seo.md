@@ -7,7 +7,7 @@ los metadatos de cada página los pone el **servidor** (`backend/src/seo/`), no 
 
 - Quita el `<title data-rh="true"></title>` vacío de expo-router (por eso Google decía «Sin título») y pone
   un solo `<title>`, descripción, robots, canonical, Open Graph, Twitter y JSON-LD por página.
-- Plantillas puras en `seo/plantillas.ts` (título ≤ 60, descripción ≤ 155, con los valores reales de `/api/tienda`).
+- Plantillas puras en `seo/plantillas.ts` (título ≤ 60, descripción ≤ 155, con los valores reales de `/api/tienda`). El envío gratis se dice siempre «envío gratis en pedidos desde 49 € (según condiciones)» (Luiggi, 11/12/2026).
   Los títulos se repiten en la app (`movil/src/lib/seo.ts`) para que `document.title` no cambie al navegar.
 - JSON-LD (`seo/jsonld.ts`): Organization + WebSite (portada), CollectionPage + BreadcrumbList (categorías),
   Product + BreadcrumbList (fichas). Sin `aggregateRating` si no hay opiniones, sin `priceValidUntil`, sin envío gratis.

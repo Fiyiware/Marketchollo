@@ -58,11 +58,48 @@ function pagos(t: { tarjeta: boolean; contraReembolso: boolean }, inicio: boolea
   return null;
 }
 
-function gratis(t: DatosTienda): string | null {
-  return t.envioGratisDesdeCent ? `envío gratis desde ${euros(t.envioGratisDesdeCent).replace(',00 €', ' €')}` : null;
+/** Pago en corto, para cuando la frase larga no cabe: "Tarjeta o contrarreembolso." */
+function pagosCorto(t: { tarjeta: boolean; contraReembolso: boolean }): string | null {
+  if (t.tarjeta && t.contraReembolso) return 'Tarjeta o contrarreembolso.';
+  if (t.tarjeta) return 'Pago con tarjeta.';
+  if (t.contraReembolso) return 'Pago contrarreembolso.';
+  return null;
 }
 
-/** "Devolución en 14 días y envío gratis desde 49 €." */
+// El envío gratis tiene condiciones (por paquete, peso y margen): siempre se dice
+// así, nunca como promesa absoluta (decisión de Luiggi, 11/12/2026).
+function gratis(t: DatosTienda): string | null {
+  return t.envioGratisDesdeCent
+    ? `envío gratis en pedidos desde ${euros(t.envioGratisDesdeCent).replace(',00 €', ' €')} (según condiciones)`
+    : null;
+}
+
+/**
+ * La primera combinación que cabe en 155: cada frase tiene variantes de la más
+ * completa a la más corta, y se prueban en orden. Si ninguna cabe, `unir`.
+ */
+function ajustar(variantes: (string | null)[][]): string {
+  const opciones = variantes.map((v) => (v.length ? v : [null]));
+  const probarCon = (ops: (string | null)[][]) => {
+    const probar = (i: number, hasta: (string | null)[]): string | null => {
+      if (i === ops.length) {
+        const texto = hasta.filter(Boolean).join(' ');
+        return texto.length <= MAX_DESCRIPCION ? texto : null;
+      }
+      for (const o of ops[i]) {
+        const r = probar(i + 1, [...hasta, o]);
+        if (r) return r;
+      }
+      return null;
+    };
+    return probar(0, []);
+  };
+  // Primero sin quitar ninguna frase (null = quitarla); si no cabe, quitando
+  const sinQuitar = opciones.map((v) => (v.some(Boolean) ? v.filter(Boolean) : v));
+  return probarCon(sinQuitar) ?? probarCon(opciones) ?? unir(opciones.map((v) => v[0]));
+}
+
+/** "Devolución en 14 días y envío gratis en pedidos desde 49 € (según condiciones)." */
 function cierre(t: DatosTienda): string {
   const g = gratis(t);
   return `Devolución en ${t.plazoDevolucionDias} días${g ? ` y ${g}` : ''}.`;
@@ -96,10 +133,10 @@ export function textosPortada(t: DatosTienda): Textos {
   const p = pagos(t, true);
   return {
     titulo: `${MARCA} | Chollos online con envío en 24-72 h`,
-    descripcion: unir([
-      'Chollos de electrónica, hogar, moda y belleza con envío en 24-72 h.',
-      p ? `${p}.` : null,
-      cierre(t),
+    descripcion: ajustar([
+      ['Chollos de electrónica, hogar, moda y belleza con envío en 24-72 h.', 'Chollos online con envío en 24-72 h.'],
+      [p ? `${p}.` : null, pagosCorto(t), null],
+      [cierre(t)],
     ]),
   };
 }
@@ -116,10 +153,15 @@ export function textosCategoria(t: DatosTienda, nombre: string, padre?: string |
   const p = pagos(t, true);
   return {
     titulo,
-    descripcion: unir([
-      `Chollos de ${nombre.toLocaleLowerCase('es')} con envío en 24-72 h a la península.`,
-      p ? `${p}.` : null,
-      cierre(t),
+    descripcion: ajustar([
+      [
+        `Chollos de ${nombre.toLocaleLowerCase('es')} con envío en 24-72 h a la península.`,
+        `Chollos de ${nombre.toLocaleLowerCase('es')} con envío en 24-72 h.`,
+        `Chollos de ${nombre.toLocaleLowerCase('es')}.`,
+      ],
+      // Si no cabe nada, sin la frase de pago antes que sin la devolución
+      [p ? `${p}.` : null, pagosCorto(t), null],
+      [cierre(t)],
     ]),
   };
 }
