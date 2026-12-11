@@ -187,7 +187,10 @@ export const TITULO_DE_VENDEDOR = new RegExp(
     'v[ií]deos? (para|de) (tiktok|redes|anuncios|ads)|guion|unboxing|[aá]ngulos? de venta',
     'recomendaciones de env[ií]o|env[ií]o y embalaje|embalaje|contra ?reembolso',
     'por qu[eé] (este producto )?es (ideal|perfecto)|por qu[eé] (elegir|vender) este|estrategia|marketing|publicidad',
-    'anuncios?|campa[nñ]as?|\\bads\\b|tiktok|shopify|amazon|mercado ?libre|p[uú]blico objetivo|rentabilidad|\\bventas\\b',
+    'anuncios?|(?<!tiendas? de )campa[nñ]as?|\\bads\\b|tiktok|shopify|amazon|mercado ?libre|p[uú]blico objetivo|rentabilidad|\\bventas\\b',
+    // Segunda limpieza (11/12/2026): plantilla de líneas 🔥 y 📌
+    'valor percibido|evergreen|\\bwow\\b|bundle|upsell|ticket medio|se vende sol[oa]|siempre venden?|vendible',
+    'creadores de contenido|demanda masiva|por qu[eé] (se )?vende|(alta|tasa de) conversi[oó]n',
   ].join('|'),
   'i',
 );
@@ -203,11 +206,21 @@ export const FRASE_DE_VENDEDOR = new RegExp(
     'puntos? de (venta|dolor)|tasa de devoluci|[ií]ndice de devoluci|devoluciones (son )?(m[ií]nimas|bajas|casi nulas)',
     '\\bwinner\\b|alta demanda|gran demanda|productos? viral(?:es)?|v[ií]deos? viral(?:es)?|contenido viral|se viraliza|arrasa',
     'compras? por impulso|[aá]ngulos? de venta|tu cat[aá]logo|tus ventas|\\bventas\\b|rentab|fotog[eé]nico',
-    'campa[nñ]as?|\\bads\\b|best[\\s-]?sell|convierte .{0,60}en ventas',
+    // ("tienda de campaña" sí es para el cliente)
+    '(?<!tiendas? de )campa[nñ]as?|\\bads\\b|best[\\s-]?sell|convierte .{0,60}en ventas',
     // Marketplaces y plataformas de tienda
     'tiktok|shopify|woo-?commerce|prestashop|amazon|mercado ?libre|\\bebay\\b|wallapop|\\btemu\\b|\\bshein\\b',
     // Llamadas agresivas
     'no esperes m[aá]s|no pierdas (la|esta) oportunidad|no (lo |la |te lo |te la )?dejes pasar',
+    // Segunda limpieza (11/12/2026): la plantilla de líneas 🔥 y 📌
+    'valor percibido|evergreen|siempre venden|se venden? sol[oa]s?|venden? (muy )?bien|f[aá]ciles? de vender|\\b(muy |altamente )?vendibles?\\b',
+    'ticket (medio|promedio)|\\bbundles?\\b|upsell|cross-?sell|probabilidad de compra|decisi[oó]n de compra|intenci[oó]n de compra',
+    '(alta|buena|gran|excelente|mayor|tasa de|ratio de|[ií]ndice de) conversi[oó]n|conversi[oó]n (alta|elevada|en ventas)|conversiones|convierte (muy )?bien',
+    'demanda (masiva|constante|alta|creciente|todo el a[nñ]o)|\\bwow\\b|compras? impulsivas?|f[aá]cil de (promocionar|mostrar en v[ií]deo)',
+    '\\banuncios?\\b|v[ií]deos? demostrativos?|creadores de contenido|influencers?|p[uú]blico objetivo|cliente ideal',
+    'menos devoluciones|confianza del cliente|atenci[oó]n del cliente|clientes potenciales|el cliente final',
+    'coste de producci[oó]n|bajo coste de (producci[oó]n|adquisici[oó]n)|para tiendas(?! de campa)|tiendas (de(?! campa)|online|f[ií]sicas)',
+    'recomendaciones de env[ií]o|env[ií]o y embalaje|embalaje (y env[ií]o|recomendado|reforzado|seguro)|consejos de (env[ií]o|embalaje)',
     // Pago y envío del proveedor, mayoristas, códigos internos
     'contra ?reembolso|cajaembalaje|stock\\s?-?l[ií]der',
     // Restos de respuestas de IA
@@ -318,8 +331,9 @@ export function sinTextoDeVendedor(bloques: Bloque[]): Bloque[] {
         if (saltando) continue;
         // "♟️ Juego de memoria" o "Modo de empleo:" sin más: título, pero si
         // no tiene nada debajo vuelve a ser párrafo (ver abajo)
+        // (Uno que termina en ":" es un encabezado seguro: sin nada debajo, sobra.)
         if (EMPIEZA_CON_EMOJI.test(b.texto) || /:$/.test(limpio)) {
-          salida.push({ b: { tipo: 'titulo', texto: t }, promovido: true });
+          salida.push({ b: { tipo: 'titulo', texto: t }, promovido: !/:$/.test(limpio) });
           continue;
         }
       }
@@ -402,4 +416,25 @@ export function descripcionPobre(bloques: Bloque[], nombre?: string): 'vacia' | 
   if (!plana) return 'vacia';
   const sinNombre = nombre ? plana.replace(normal(nombre), ' ').trim() : plana;
   return sinNombre.split(/\s+/).filter(Boolean).length < 12 ? 'pobre' : null;
+}
+
+/**
+ * Palabras que suelen delatar texto para revendedores, más amplias que el
+ * filtro (dan falsos positivos: "se venden por separado"). Solo sirven para
+ * escanear el catálogo y encontrar plantillas nuevas; no quitan nada.
+ */
+const PISTAS =
+  /vend|venta|clientes?\b|anuncio|conversi|\bwow\b|tiendas?\b|campa[nñ]a|devoluci|m[aá]rgen|stock|nicho|winner|viral|percibid|p[uú]blico|audiencia|impulsiv|marketing|redes sociales|tiktok|ganancia|rentab|demanda|promocion|bundle|ticket/gi;
+
+/** Fragmentos (con un poco de contexto) de lo que aún ve el cliente que contienen una pista. */
+export function pistasDeVendedor(bloques: Bloque[]): string[] {
+  const textos = bloques.flatMap((b) => (b.tipo === 'lista' ? b.items : b.tipo === 'tabla' ? b.filas.map((f) => f.join(': ')) : [b.texto]));
+  const salida = new Set<string>();
+  for (const t of textos) {
+    for (const m of t.matchAll(PISTAS)) {
+      const i = m.index ?? 0;
+      salida.add(`${i > 40 ? '…' : ''}${t.slice(Math.max(0, i - 40), i + m[0].length + 40).trim()}${i + m[0].length + 40 < t.length ? '…' : ''}`);
+    }
+  }
+  return [...salida].slice(0, 10);
 }
