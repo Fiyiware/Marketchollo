@@ -138,16 +138,31 @@ export function precioParaVender(costeCent: number, regla: ReglaPrecio, iva?: Iv
   return Math.min(normal, Math.max(rebajado, suelo));
 }
 
-/** PVP y descuento listos para guardar en el producto. */
+/**
+ * PVP, descuento y PVR listos para guardar en el producto.
+ *
+ * `pvpMinimoCent` es el «precio mínimo propio» de un producto que se ha
+ * incorporado a mano (Producto.pvpMinimoCent, ver docs/curacion-catalogo.md):
+ * el PVP no baja de ahí aunque la fórmula dé menos. Es un suelo, no un
+ * permiso: el filtro de rentabilidad se sigue pasando con ese precio.
+ *
+ * Con precio mínimo propio no hay tachado: el PVR del proveedor (29,99 € en
+ * unos leggins que vendemos a 9,90 €) no es un precio que hayamos cobrado
+ * nunca, y enseñarlo como «antes» sería engañoso (Directiva Omnibus). Por eso
+ * se guarda `pvrCent: null` y el descuento queda a 0.
+ */
 export function precioDeProducto(
   costeCent: number,
   pvrCent: number | null | undefined,
   regla: ReglaPrecio,
   iva?: IvaParaPrecio,
-): { pvpCent: number; descuentoPct: number } {
-  const pvpCent = precioParaVender(costeCent, regla, iva);
-  const antes = precioAntes(pvpCent, pvrCent);
-  return { pvpCent, descuentoPct: antes ? Math.round((1 - pvpCent / antes) * 100) : 0 };
+  pvpMinimoCent?: number | null,
+): { pvpCent: number; descuentoPct: number; pvrCent: number | null } {
+  const conSuelo = pvpMinimoCent != null && pvpMinimoCent > 0;
+  const pvpCent = Math.max(precioParaVender(costeCent, regla, iva), conSuelo ? pvpMinimoCent : 0);
+  const pvr = conSuelo ? null : (pvrCent ?? null);
+  const antes = precioAntes(pvpCent, pvr);
+  return { pvpCent, descuentoPct: antes ? Math.round((1 - pvpCent / antes) * 100) : 0, pvrCent: pvr };
 }
 
 /**

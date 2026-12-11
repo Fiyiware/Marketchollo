@@ -157,6 +157,23 @@ describe('clasificación con palabras completas (fallos de la auditoría)', () =
     expect(sub('Masajeador íntimo para adultos')).toBe('salud-masaje');
   });
 
+  it('ropa de invierno: leggins (con una g), medias, panty, bata y manta con mangas', () => {
+    expect(sub('Leggins térmicos con forro de terciopelo talla única')).toBe('moda-ropa');
+    expect(sub('Leggins térmico cintura alta', 'Belleza')).toBe('moda-ropa');
+    expect(sub('Leggings deportivos de mujer')).toBe('moda-ropa');
+    expect(sub('Medias térmicas forradas')).toBe('moda-ropa');
+    expect(sub('Panty térmico translúcido forrado en felpa')).toBe('moda-ropa');
+    expect(sub('Pantys de compresión')).toBe('moda-ropa');
+    expect(sub('Bata-manta con capucha')).toBe('moda-ropa');
+    expect(sub('Sudadera manta con capucha extragrande')).toBe('moda-ropa');
+    expect(sub('Manta con mangas y bolsillo grande')).toBe('moda-ropa');
+    expect(sub('Bata de estar por casa')).toBe('moda-ropa');
+    // Lo que no es ropa sigue donde estaba
+    expect(sub('Manta eléctrica doble')).toBe('hogar-clima');
+    expect(sub('Rodillera térmica')).toBe('salud-masaje');
+    expect(cat('Zapatillas de casa antideslizantes')).toBe('moda');
+  });
+
   it('traducirCategoria (compatibilidad) da la principal', () => {
     expect(traducirCategoria('Hogar y cocina', 'Sartén antiadherente 28 cm')).toBe('hogar');
   });

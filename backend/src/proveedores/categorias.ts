@@ -160,6 +160,11 @@ const REGLAS_NOMBRE: Regla[] = [
   // de coche: solo cuentan como juguete si Dropea dice Juguetes
   ['juguetes', 'juguetes-drones', /\b(coches?|vehiculos?|todoterreno)\b.{0,60}\b(laser|control remoto|mando a distancia)\b/, 'juguetes'],
   ['juguetes', 'juguetes-juguetes', /^coches? (aire|stunt|drift|robot|tipcart|anticaidas?|transforma\w*)\b|\bcoches? (de juguete|para (ninos|ninas|bebes?))\b|\bcoches? .{0,40}\b(para ninos|para ninas|infantil(es)?)\b/],
+  // Ropa de abrigo para casa: una manta con mangas o con capucha se lleva puesta
+  // (si no, "manta" o "termica" la mandarían a Hogar o a Salud)
+  ['moda', 'moda-ropa', /\bmantas? (con mangas?|con capucha|ponibles?|sudadera)\b|\b(sudaderas?|batas?)[ -]mantas?\b/],
+  // Leggins y medias térmicos: Ropa (las "rodilleras termicas" siguen en Salud)
+  ['moda', 'moda-ropa', /\b(leggins|leggings|medias|pantys?|pantis)\b.{0,40}\btermic\w*|\btermic\w*.{0,40}\b(leggins|leggings|medias|pantys?|pantis)\b/],
   // Corrector postural: Salud (si no, "corrector" lo mandaría a Maquillaje)
   ['salud', 'salud-masaje', /\bcorrector(es)? (de )?postur\w*|\bpostural(es)?\b/],
   // Higiene bucal: Belleza (no Hogar › Baño)
@@ -232,7 +237,7 @@ const REGLAS_NOMBRE: Regla[] = [
   // Un "Reloj X" sin más pistas lo decide la categoría del proveedor (moda o smartwatch)
   ['moda', 'moda-gafas', /\b(gafas( de sol)?|reloj(es)? (de pulsera|analogicos?|de (mujer|hombre|caballero|senora)|clasicos?|de acero))\b/],
   ['moda', 'moda-paraguas', /\b(paraguas)\b/],
-  ['moda', 'moda-ropa', /\b(fajas?|leggings|sujetador(es)?|bragas?|calcetin(es)?|camisetas?|sudaderas?|chaquetas?|abrigos?|pijamas?|vestidos?|pantalon(es)?|bufandas?|gorros?|guantes?|lenceria|ropa interior|bikinis?|banador(es)?|tangas?|calzoncillos?|boxers?)\b/],
+  ['moda', 'moda-ropa', /\b(fajas?|leggings|leggins|medias|pantys?|pantis|batas?|sujetador(es)?|bragas?|calcetin(es)?|camisetas?|sudaderas?|chaquetas?|abrigos?|pijamas?|vestidos?|pantalon(es)?|bufandas?|gorros?|guantes?|lenceria|ropa interior|bikinis?|banador(es)?|tangas?|calzoncillos?|boxers?)\b/],
 
   // Electrónica general
   ['electronica', 'electronica-movil', /\b(cargador(es)?|cables? (usb|de carga|lightning|tipo c)|fundas? (de|para) (movil|iphone|samsung)|protector(es)? de pantalla|soportes? (de|para) (movil|telefono|tablet)|magsafe|(para|de|del|con) (el |tu )?movil|smartphone)\b/],

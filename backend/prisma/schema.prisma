@@ -126,6 +126,10 @@ model Producto {
   descuentoPct           Int       @default(0)
   // Margen fijado a mano para este producto (anula el de proveedor y el general)
   margenPct              Float?
+  // Precio mínimo propio (con IVA), fijado al incorporarlo a mano desde el panel
+  // (PUT /api/admin/productos/incorporar). El PVP no baja de aquí, pero el
+  // filtro de rentabilidad se sigue pasando. Con él no hay tachado (pvrCent null).
+  pvpMinimoCent          Int?
   stock                  Int       @default(0)
   pesoGramos             Int       @default(500)
   // El proveedor no da peso ni medidas útiles: se usa 500 g y sale "para revisar"

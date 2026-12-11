@@ -14,6 +14,7 @@ import { slugDeProducto } from '../catalogo/slug';
 import { nombreParaCliente, sinProveedor } from '../common/marca';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { Prisma } from '@prisma/client';
 import { AjustesService } from '../common/ajustes.service';
 import { descripcionParaGuardar } from '../catalogo/descripcion';
 import { margenAplicable, precioDeProducto } from '../catalogo/precios';
@@ -171,7 +172,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
         r.vistos++;
         const existente = await this.prisma.producto.findUnique({
           where: { proveedorId_refProveedor: { proveedorId: a.id, refProveedor: p.refProveedor } },
-          select: { id: true, margenPct: true, publicarSiempre: true, imagenesRotas: true, categoriaManualId: true, subcategoriaManualId: true },
+          select: { id: true, margenPct: true, publicarSiempre: true, imagenesRotas: true, categoriaManualId: true, subcategoriaManualId: true, pvpMinimoCent: true },
         });
         const regla = {
           margenPct: margenAplicable(ajustes.margenPct, margenProveedor, existente?.margenPct),
@@ -179,11 +180,14 @@ export class SincronizacionService implements OnApplicationBootstrap {
           terminacionCent: ajustes.terminacionCent,
         };
         // Con el IVA real del proveedor: el 38 (0 %) sale más barato
-        const { pvpCent, descuentoPct } = precioDeProducto(p.costeCent, p.pvrCent, regla, {
-          ivaProveedorPct: p.ivaProveedorPct,
-          ivaDeducible: ajustes.ivaDeducible,
-          minimos: reglas,
-        });
+        // Con el precio mínimo propio (si se incorporó a mano), sin tachado
+        const { pvpCent, descuentoPct, pvrCent } = precioDeProducto(
+          p.costeCent,
+          p.pvrCent,
+          regla,
+          { ivaProveedorPct: p.ivaProveedorPct, ivaDeducible: ajustes.ivaDeducible, minimos: reglas },
+          existente?.pvpMinimoCent,
+        );
         const rentable = evaluarRentabilidad(
           { pvpCent, costeCent: p.costeCent, publicarSiempre: existente?.publicarSiempre, ivaProveedorPct: p.ivaProveedorPct },
           reglas,
@@ -213,7 +217,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
           conImagen,
           ean: p.ean ?? null,
           costeCent: p.costeCent,
-          pvrCent: p.pvrCent ?? null,
+          pvrCent,
           pvpCent,
           descuentoPct,
           stock: Math.max(0, p.stock),
@@ -258,30 +262,49 @@ export class SincronizacionService implements OnApplicationBootstrap {
   /**
    * Vuelve a poner precio a todo con los ajustes actuales, sin llamar a los
    * proveedores, y vuelve a pasar el filtro de rentabilidad. Se usa al cambiar
-   * el margen o los umbrales desde el panel.
+   * el margen o los umbrales desde el panel. `where`: solo esos productos
+   * (p. ej. las variantes de un grupo que se acaba de incorporar).
    */
-  async recalcularPrecios(): Promise<number> {
+  async recalcularPrecios(where?: Prisma.ProductoWhereInput): Promise<number> {
     const ajustes = await this.ajustes.leer();
     const reglas = reglasRentabilidad(ajustes);
     const proveedores = new Map(
       (await this.prisma.proveedor.findMany()).map((p) => [p.id, p.margenPct]),
     );
     const productos = await this.prisma.producto.findMany({
-      select: { id: true, costeCent: true, pvrCent: true, margenPct: true, proveedorId: true, publicarSiempre: true, ivaProveedorPct: true },
+      ...(where ? { where } : {}),
+      select: {
+        id: true,
+        costeCent: true,
+        pvrCent: true,
+        margenPct: true,
+        proveedorId: true,
+        publicarSiempre: true,
+        ivaProveedorPct: true,
+        pvpMinimoCent: true,
+      },
     });
     for (const p of productos) {
       const precio = precioDeProducto(p.costeCent, p.pvrCent, {
         margenPct: margenAplicable(ajustes.margenPct, proveedores.get(p.proveedorId), p.margenPct),
         margenMinCent: ajustes.margenMinCent,
         terminacionCent: ajustes.terminacionCent,
-      }, { ivaProveedorPct: p.ivaProveedorPct, ivaDeducible: ajustes.ivaDeducible, minimos: reglas });
+      }, { ivaProveedorPct: p.ivaProveedorPct, ivaDeducible: ajustes.ivaDeducible, minimos: reglas }, p.pvpMinimoCent);
       const rentable = evaluarRentabilidad(
         { pvpCent: precio.pvpCent, costeCent: p.costeCent, publicarSiempre: p.publicarSiempre, ivaProveedorPct: p.ivaProveedorPct },
         reglas,
       );
       await this.prisma.producto.update({
         where: { id: p.id },
-        data: { ...precio, publicable: rentable.publicable, motivoNoPublicable: rentable.motivo },
+        // Sin precio mínimo propio, pvrCent no se toca aquí (el que guardó la
+        // sincronización); con él, null (sin tachado)
+        data: {
+          pvpCent: precio.pvpCent,
+          descuentoPct: precio.descuentoPct,
+          ...(p.pvpMinimoCent ? { pvrCent: null } : {}),
+          publicable: rentable.publicable,
+          motivoNoPublicable: rentable.motivo,
+        },
       });
     }
     return productos.length;
