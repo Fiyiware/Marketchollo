@@ -3,7 +3,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../common/admin.guard';
 import { AjustesService } from '../common/ajustes.service';
-import { beneficioUnidad } from '../catalogo/precios';
+import { beneficioUnidad, margenAplicable, resumenBajadaIva } from '../catalogo/precios';
 import { beneficioPedido, conIvaDeServicios } from '../pedidos/margen';
 import { numeroPedido, PedidosService } from '../pedidos/pedidos.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -128,6 +128,33 @@ export class AdminController {
   @Get('proveedores/dropea/muestra')
   muestraDropea() {
     return (this.proveedores.de('dropea') as unknown as { muestra: () => Promise<unknown> }).muestra();
+  }
+
+  /**
+   * Cuántos productos bajan de precio por el IVA real de su proveedor (el 38
+   * de Dropea, al 0 %) y cuánto de media. Solo lee: no cambia ningún precio.
+   */
+  @Get('precios/bajada-iva')
+  async bajadaIva() {
+    const ajustes = await this.ajustes.leer();
+    const margenProveedor = new Map((await this.prisma.proveedor.findMany()).map((p) => [p.id, p.margenPct]));
+    const filas = await this.prisma.producto.findMany({
+      where: { activo: true, ivaProveedorPct: { not: null, lt: 0.21 } },
+      select: { costeCent: true, ivaProveedorPct: true, margenPct: true, proveedorId: true },
+    });
+    return resumenBajadaIva(
+      filas.map((p) => ({
+        costeCent: p.costeCent,
+        ivaProveedorPct: p.ivaProveedorPct,
+        regla: {
+          margenPct: margenAplicable(ajustes.margenPct, margenProveedor.get(p.proveedorId), p.margenPct),
+          margenMinCent: ajustes.margenMinCent,
+          terminacionCent: ajustes.terminacionCent,
+        },
+      })),
+      ajustes.ivaDeducible,
+      ajustes,
+    );
   }
 
   @Get('productos')

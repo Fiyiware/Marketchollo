@@ -176,7 +176,12 @@ export class SincronizacionService implements OnApplicationBootstrap {
           margenMinCent: ajustes.margenMinCent,
           terminacionCent: ajustes.terminacionCent,
         };
-        const { pvpCent, descuentoPct } = precioDeProducto(p.costeCent, p.pvrCent, regla);
+        // Con el IVA real del proveedor: el 38 (0 %) sale más barato
+        const { pvpCent, descuentoPct } = precioDeProducto(p.costeCent, p.pvrCent, regla, {
+          ivaProveedorPct: p.ivaProveedorPct,
+          ivaDeducible: ajustes.ivaDeducible,
+          minimos: reglas,
+        });
         const rentable = evaluarRentabilidad(
           { pvpCent, costeCent: p.costeCent, publicarSiempre: existente?.publicarSiempre, ivaProveedorPct: p.ivaProveedorPct },
           reglas,
@@ -263,7 +268,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
         margenPct: margenAplicable(ajustes.margenPct, proveedores.get(p.proveedorId), p.margenPct),
         margenMinCent: ajustes.margenMinCent,
         terminacionCent: ajustes.terminacionCent,
-      });
+      }, { ivaProveedorPct: p.ivaProveedorPct, ivaDeducible: ajustes.ivaDeducible, minimos: reglas });
       const rentable = evaluarRentabilidad(
         { pvpCent: precio.pvpCent, costeCent: p.costeCent, publicarSiempre: p.publicarSiempre, ivaProveedorPct: p.ivaProveedorPct },
         reglas,
