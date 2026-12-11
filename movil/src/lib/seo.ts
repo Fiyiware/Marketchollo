@@ -50,5 +50,7 @@ export const titulos = {
     const conPadre = conSufijo(nombre, ` | ${padre} | ${MARCA}`);
     return conPadre.length <= MAX_TITULO ? conPadre : conSufijo(nombre, ` | ${MARCA}`);
   },
+  // Colección de temporada (/navidad): el nombre de la fase en curso
+  coleccion: (nombre: string) => conSufijo(nombre, ` | ${MARCA}`),
   producto: (nombre: string, precioCent: number) => conSufijo(nombre, ` por ${euros(precioCent)} | ${MARCA}`),
 };

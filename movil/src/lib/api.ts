@@ -92,7 +92,25 @@ export interface Portada {
   // Puede faltar si el servidor aún no la manda
   baratos?: Producto[];
   categorias: Categoria[];
+  // Colección de temporada ("Especial Navidad e invierno"); null fuera de temporada
+  // (y puede faltar si el servidor es anterior)
+  temporada?: Temporada | null;
 }
+
+/** Colección de temporada de la portada: cada sección con sus primeros productos. */
+export interface Temporada {
+  id: string;
+  nombre: string;
+  sub: string;
+  // "/navidad"
+  ruta: string;
+  secciones: { id: string; nombre: string; productos: Producto[]; total: number }[];
+}
+
+/** Lo que pide la página /navidad: nombre y secciones, o que ya ha terminado. */
+export type InfoColeccion =
+  | { id: string; activa: false }
+  | { id: string; activa: true; nombre: string; sub: string; ruta: string; secciones: { id: string; nombre: string; total: number }[] };
 
 export interface Producto {
   id: string;
@@ -377,8 +395,11 @@ export const api = {
   tienda: () => pedir<Tienda>('/tienda'),
   portada: () => pedir<Portada>('/portada'),
   categorias: () => pedir<Categoria[]>('/categorias'),
-  productos: (f: { categoria?: string; subcategoria?: string; q?: string; max?: number; orden?: Orden; pagina?: number }) => {
+  coleccion: (id: string) => pedir<InfoColeccion>(`/colecciones/${encodeURIComponent(id)}`),
+  productos: (f: { categoria?: string; subcategoria?: string; coleccion?: string; seccion?: string; q?: string; max?: number; orden?: Orden; pagina?: number }) => {
     const p = new URLSearchParams();
+    if (f.coleccion) p.set('coleccion', f.coleccion);
+    if (f.seccion) p.set('seccion', f.seccion);
     if (f.categoria) p.set('categoria', f.categoria);
     if (f.subcategoria) p.set('subcategoria', f.subcategoria);
     if (f.q) p.set('q', f.q);

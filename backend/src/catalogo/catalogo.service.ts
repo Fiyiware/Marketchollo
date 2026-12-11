@@ -24,7 +24,7 @@ export interface FiltroProductos {
   porPagina?: number;
 }
 
-const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> = {
+export const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> = {
   // Los que no tienen ninguna foto que se vea, al final (no se ocultan: los revisa el admin)
   relevancia: [{ conImagen: 'desc' }, { ventas30d: 'desc' }, { ventas: 'desc' }, { opiniones: 'desc' }],
   precio_asc: [{ pvpCent: 'asc' }],
