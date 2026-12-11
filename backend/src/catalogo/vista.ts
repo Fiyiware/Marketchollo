@@ -5,7 +5,7 @@ import { imagenesParaCliente, imagenParaCliente } from '../imagenes/rutas';
 import type { Categoria, Producto } from '@prisma/client';
 import type { Bloque } from './descripcion';
 import { nombreParaCliente } from '../common/marca';
-import { precioAntes } from './precios';
+import { descuentoFrente, precioAntes } from './precios';
 import { slugDeProducto } from './slug';
 
 /** El slug guardado; si aún no lo tiene (producto anterior al relleno), el que tendrá. */
@@ -25,6 +25,7 @@ export interface ProductoPublico {
   // Las siguientes, por si la primera falla en el navegador (máx. 2)
   alternativas: string[];
   precioCent: number;
+  // Precio anterior real (Omnibus). Hoy siempre null y 0: ver catalogo/precios.ts
   antesCent: number | null;
   descuentoPct: number;
   valoracion: number | null;
@@ -60,7 +61,8 @@ export interface FichaPublica extends ProductoPublico {
 }
 
 export function productoPublico(p: Producto & { categoria: Categoria; subcategoria?: Categoria | null }): ProductoPublico {
-  const antes = precioAntes(p.pvpCent, p.pvrCent);
+  // Nunca a partir del PVR del proveedor (pvrCent): sin historial, sin tachado
+  const antes = precioAntes(p.pvpCent, null);
   const visibles = imagenesVisibles(p);
   const nombre = nombreParaCliente(p.nombre);
   return {
@@ -73,7 +75,7 @@ export function productoPublico(p: Producto & { categoria: Categoria; subcategor
     alternativas: imagenesParaCliente(visibles.slice(1, 3), true),
     precioCent: p.pvpCent,
     antesCent: antes,
-    descuentoPct: antes ? p.descuentoPct : 0,
+    descuentoPct: descuentoFrente(p.pvpCent, antes),
     valoracion: p.valoracion,
     opiniones: p.opiniones,
     masVendido: p.masVendido,

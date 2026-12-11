@@ -1,4 +1,4 @@
-import { beneficioUnidad, calcularPvp, precioAntes, precioDeProducto, precioParaVender, pvpMinimoRentable, redondearPrecio, resumenBajadaIva } from './precios';
+import { beneficioUnidad, calcularPvp, descuentoFrente, precioAntes, precioMinimoAnterior, TACHADO_ACTIVO, precioDeProducto, precioParaVender, pvpMinimoRentable, redondearPrecio, resumenBajadaIva } from './precios';
 
 const regla = { margenPct: 0.35, margenMinCent: 150, terminacionCent: 90 };
 
@@ -29,11 +29,53 @@ describe('calcularPvp', () => {
   });
 });
 
-describe('precioAntes', () => {
-  it('solo enseña tachado si el PVR es mayor', () => {
-    expect(precioAntes(1490, 2490)).toBe(2490);
-    expect(precioAntes(1490, 1490)).toBeNull();
+describe('precioAntes (Directiva Omnibus)', () => {
+  it('el tachado está apagado: nunca devuelve precio anterior', () => {
+    expect(TACHADO_ACTIVO).toBe(false);
+    // Ni con el PVR del calefactor (39,00 € frente a 9,90 €)
+    expect(precioAntes(990, 3900)).toBeNull();
+    expect(precioAntes(1490, 2490)).toBeNull();
     expect(precioAntes(1490, null)).toBeNull();
+  });
+
+  it('preparado: si se activa, solo tacha un precio anterior mayor que el actual', () => {
+    expect(precioAntes(1490, 1990, true)).toBe(1990);
+    expect(precioAntes(1490, 1490, true)).toBeNull();
+    expect(precioAntes(1490, 990, true)).toBeNull();
+    expect(precioAntes(1490, null, true)).toBeNull();
+  });
+
+  it('descuentoFrente: 0 sin precio anterior', () => {
+    expect(descuentoFrente(990, null)).toBe(0);
+    expect(descuentoFrente(1490, 1990)).toBe(25);
+  });
+});
+
+describe('precioMinimoAnterior (historial de 30 días, sin activar)', () => {
+  const d = (s: string) => new Date(`${s}T12:00:00Z`);
+  const rebaja = d('2026-12-20');
+
+  it('el más bajo de los tramos vigentes en los 30 días antes de la rebaja', () => {
+    const historial = [
+      { pvpCent: 1290, desde: d('2026-10-01'), hasta: d('2026-11-25') },
+      { pvpCent: 1490, desde: d('2026-11-25'), hasta: d('2026-12-20') },
+      { pvpCent: 990, desde: d('2026-12-20'), hasta: null }, // la rebaja
+    ];
+    // 1290 estuvo vigente hasta el 25/11, dentro de la ventana (desde el 20/11)
+    expect(precioMinimoAnterior(historial, rebaja)).toBe(1290);
+  });
+
+  it('no cuenta tramos que acabaron antes de la ventana ni la propia rebaja', () => {
+    const historial = [
+      { pvpCent: 790, desde: d('2026-09-01'), hasta: d('2026-11-01') },
+      { pvpCent: 1490, desde: d('2026-11-01'), hasta: d('2026-12-20') },
+      { pvpCent: 990, desde: d('2026-12-20'), hasta: null },
+    ];
+    expect(precioMinimoAnterior(historial, rebaja)).toBe(1490);
+  });
+
+  it('sin historial: null (no se tacha)', () => {
+    expect(precioMinimoAnterior([], rebaja)).toBeNull();
   });
 });
 
@@ -50,9 +92,9 @@ describe('beneficioUnidad', () => {
 });
 
 describe('precioDeProducto', () => {
-  it('calcula el descuento frente al PVR', () => {
-    // auriculares: coste 4,15 → 6,90 €; PVR 24,99 → -72 %
-    expect(precioDeProducto(415, 2499, regla)).toEqual({ pvpCent: 690, descuentoPct: 72, pvrCent: 2499 });
+  it('guarda el PVR del proveedor (interno) pero nunca calcula descuento frente a él', () => {
+    // auriculares: coste 4,15 → 6,90 €; PVR 24,99 → antes daba -72 %, ahora 0
+    expect(precioDeProducto(415, 2499, regla)).toEqual({ pvpCent: 690, descuentoPct: 0, pvrCent: 2499 });
     expect(precioDeProducto(415, null, regla)).toEqual({ pvpCent: 690, descuentoPct: 0, pvrCent: null });
   });
 });
@@ -145,10 +187,8 @@ describe('precio mínimo propio (productos incorporados a mano)', () => {
     expect(precioDeProducto(1000, null, regla, undefined, 990).pvpCent).toBe(1690);
   });
 
-  it('sin tachado: no guarda el PVR del proveedor y el descuento queda a 0', () => {
-    expect(precioDeProducto(520, 2999, regla, iva0, 990)).toEqual({ pvpCent: 990, descuentoPct: 0, pvrCent: null });
-    expect(precioAntes(990, precioDeProducto(520, 2999, regla, iva0, 990).pvrCent)).toBeNull();
-    // Sin suelo, el tachado de siempre
-    expect(precioDeProducto(520, 2999, regla, iva0).pvrCent).toBe(2999);
+  it('sin tachado: el PVR se guarda tal cual y el descuento queda a 0', () => {
+    expect(precioDeProducto(520, 2999, regla, iva0, 990)).toEqual({ pvpCent: 990, descuentoPct: 0, pvrCent: 2999 });
+    expect(precioDeProducto(520, 2999, regla, iva0)).toMatchObject({ descuentoPct: 0, pvrCent: 2999 });
   });
 });

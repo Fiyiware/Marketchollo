@@ -16,7 +16,6 @@ interface Props {
   alternativas?: string[];
   color: string;
   categoriaId?: string;
-  descuentoPct?: number;
   nombre: string;
   estilo?: ViewStyle;
   radio?: number;
@@ -28,7 +27,7 @@ interface Props {
   prioritaria?: boolean;
 }
 
-export function Arte({ imagen, alternativas, color, categoriaId, descuentoPct, nombre, estilo, radio = 0, placeholder = 'marca', onSinImagen, prioritaria }: Props) {
+export function Arte({ imagen, alternativas, color, categoriaId, nombre, estilo, radio = 0, placeholder = 'marca', onSinImagen, prioritaria }: Props) {
   const candidatas = [imagen, ...(alternativas ?? [])].filter((u): u is string => !!u);
   const clave = candidatas.join('|');
   // Cuántas han fallado ya: se pinta la siguiente
@@ -58,11 +57,6 @@ export function Arte({ imagen, alternativas, color, categoriaId, descuentoPct, n
       ) : (
         <SinFoto categoriaId={categoriaId} nombre={nombre} />
       )}
-      {descuentoPct ? (
-        <View style={{ position: 'absolute', top: 10, left: 10, backgroundColor: colors.rojo, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 3 }}>
-          <Text style={{ color: colors.blancoFijo, fontFamily: font.titulo, fontSize: 14 }}>-{descuentoPct}%</Text>
-        </View>
-      ) : null}
     </View>
   );
 }

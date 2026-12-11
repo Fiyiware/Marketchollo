@@ -80,15 +80,12 @@ export function Boton({
   );
 }
 
-export function Precio({ cent, antes, tamano = 22 }: { cent: number; antes?: number | null; tamano?: number }) {
+// Sin precio tachado: el «antes» del proveedor nunca fue un precio nuestro
+// (Directiva Omnibus). Si algún día hay historial real, se vuelve a añadir.
+export function Precio({ cent, tamano = 22 }: { cent: number; tamano?: number }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' }}>
       <Text style={{ fontFamily: font.titulo, fontSize: tamano, color: colors.tinta, letterSpacing: -0.4 }}>{euros(cent)}</Text>
-      {antes ? (
-        <Text style={{ fontFamily: font.texto, fontSize: 14, color: colors.apagado, textDecorationLine: 'line-through', marginLeft: 6 }}>
-          {euros(antes)}
-        </Text>
-      ) : null}
     </View>
   );
 }

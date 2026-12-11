@@ -58,7 +58,6 @@ export default function Inicio() {
   };
 
   const tienda = useTienda();
-  const maxDescuento = datos ? Math.max(0, ...datos.chollos.map((p) => p.descuentoPct)) : 0;
   const fotoChollo = datos?.chollos.find((p) => p.imagen)?.imagen ?? null;
   // undefined mientras carga; null fuera de temporada (o servidor anterior)
   const temporada: Temporada | null | undefined = datos ? datos.temporada ?? null : error ? null : undefined;
@@ -77,7 +76,7 @@ export default function Inicio() {
       <Envoltorio estilo={{ paddingTop: 16, gap: 12 }}>
         {/* El único h1 de la portada (para buscadores y lectores de pantalla) */}
         <Titulo estilo={{ fontSize: 20, lineHeight: 24, letterSpacing: -0.3 }}>Chollos online con envío en 24-72 h</Titulo>
-        <Bento ancha={ancha} maxDescuento={datos ? maxDescuento : error ? 0 : null} foto={fotoChollo} hayBaratos={!!datos?.baratos?.length} temporada={temporada} />
+        <Bento ancha={ancha} foto={fotoChollo} hayBaratos={!!datos?.baratos?.length} temporada={temporada} />
       </Envoltorio>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 14 }} style={{ width: '100%', maxWidth: ANCHO_MAX, alignSelf: 'center' }}>
@@ -99,10 +98,9 @@ export default function Inicio() {
         <SeccionTemporada temporada={temporada} />
         <Categorias datos={datos} />
         <Carrusel
-          titulo="Chollos del día"
-          sub={maxDescuento ? `Hasta un ${maxDescuento} % menos` : undefined}
+          titulo="Chollos"
           productos={datos?.chollos ?? (error ? [] : null)}
-          verTodo={{ pathname: '/buscar', params: { orden: 'descuento', titulo: 'Chollos del día' } }}
+          verTodo={{ pathname: '/buscar', params: { titulo: 'Chollos' } }}
         />
         {datos?.baratos?.length ? (
           <Carrusel
@@ -125,22 +123,19 @@ export default function Inicio() {
 
 // ---------- Bento ----------
 
-// maxDescuento: null mientras carga (esqueleto); 0 si no hay o falló (sin número)
 // temporada: undefined mientras carga; null fuera de temporada (sin tile de Navidad)
 function Bento({
   ancha,
-  maxDescuento,
   foto,
   hayBaratos,
   temporada,
 }: {
   ancha: boolean;
-  maxDescuento: number | null;
   foto: string | null;
   hayBaratos: boolean;
   temporada: Temporada | null | undefined;
 }) {
-  const chollos = <TileChollos maxDescuento={maxDescuento} foto={foto} alto={ancha ? 264 : 214} />;
+  const chollos = <TileChollos foto={foto} alto={ancha ? 264 : 214} />;
   const altoNavidad = ancha ? 264 : 252;
   const navidad =
     temporada === undefined ? (
@@ -230,8 +225,8 @@ function Tile({ href, fondo, alto, borde, children }: { href: Href; fondo: strin
   );
 }
 
-/** Amarillo con rayas que se mueven, cuenta atrás y la foto de un chollo flotando. */
-function TileChollos({ maxDescuento, foto, alto }: { maxDescuento: number | null; foto: string | null; alto: number }) {
+/** Amarillo con rayas que se mueven y la foto de un chollo flotando. */
+function TileChollos({ foto, alto }: { foto: string | null; alto: number }) {
   const quieto = useReducedMotion();
   const paso = 40;
   const x = useSharedValue(0);
@@ -246,8 +241,8 @@ function TileChollos({ maxDescuento, foto, alto }: { maxDescuento: number | null
   const flotar = useAnimatedStyle(() => ({ transform: [{ translateY: -8 * flota.value }, { rotate: `${8 - 4 * flota.value}deg` }] }));
 
   return (
-    <Link href={{ pathname: '/buscar', params: { orden: 'descuento', titulo: 'Chollos del día' } }} asChild>
-      <Pulsable accessibilityRole="link" accessibilityLabel="Chollos del día" estilo={{ height: alto, borderRadius: 24, backgroundColor: colors.amarillo, overflow: 'hidden', padding: 18 }}>
+    <Link href={{ pathname: '/buscar', params: { titulo: 'Chollos' } }} asChild>
+      <Pulsable accessibilityRole="link" accessibilityLabel="Chollos" estilo={{ height: alto, borderRadius: 24, backgroundColor: colors.amarillo, overflow: 'hidden', padding: 18 }}>
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width: 1600 }, rayas]}>
           <Svg width={1600} height={alto}>
             <Path d={Array.from({ length: Math.ceil(1600 / paso) + 8 }, (_, i) => `M${i * paso - alto} ${alto} L${i * paso} 0`).join(' ')} stroke={colors.negro} strokeOpacity={0.06} strokeWidth={14} />
@@ -255,24 +250,10 @@ function TileChollos({ maxDescuento, foto, alto }: { maxDescuento: number | null
         </Animated.View>
         <View style={{ flex: 1, justifyContent: 'space-between', maxWidth: '68%' }}>
           <View style={{ alignSelf: 'flex-start', backgroundColor: colors.negro, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
-            <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.amarillo }}>⚡ Chollos del día</Text>
+            <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.amarillo }}>⚡ Chollos</Text>
           </View>
-          {/* El descuento real de los chollos; mientras carga, un hueco (nunca un número inventado) */}
-          {maxDescuento === null ? (
-            <View style={{ gap: 8 }}>
-              <Esqueleto alto={14} ancho={50} radio={7} estilo={{ backgroundColor: 'rgba(20,20,20,0.10)' }} />
-              <Esqueleto alto={alto > 230 ? 56 : 48} ancho={180} radio={12} estilo={{ backgroundColor: 'rgba(20,20,20,0.10)' }} />
-            </View>
-          ) : maxDescuento > 0 ? (
-            <View>
-              <Text style={{ fontFamily: font.semi, fontSize: 14, color: colors.negro }}>Hasta</Text>
-              <Text style={{ fontFamily: font.titulo, fontSize: alto > 230 ? 64 : 54, lineHeight: alto > 230 ? 64 : 54, color: colors.negro, letterSpacing: -2.5 }}>
-                −{maxDescuento} %
-              </Text>
-            </View>
-          ) : (
-            <Text style={{ fontFamily: font.titulo, fontSize: 34, lineHeight: 36, color: colors.negro, letterSpacing: -1 }}>Precios de chollo</Text>
-          )}
+          {/* Sin «Hasta −X %»: no hay precios anteriores reales (Directiva Omnibus, ver catalogo/precios.ts) */}
+          <Text style={{ fontFamily: font.titulo, fontSize: 34, lineHeight: 36, color: colors.negro, letterSpacing: -1 }}>Precios de chollo</Text>
           <View style={{ alignSelf: 'flex-start', backgroundColor: colors.negro, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}>
             <Text style={{ fontFamily: font.semi, fontSize: 14, color: colors.amarillo }}>Ver chollos →</Text>
           </View>

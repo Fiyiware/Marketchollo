@@ -124,6 +124,7 @@ export interface Producto {
   // Las siguientes, por si la primera no carga
   alternativas?: string[];
   precioCent: number;
+  // Sin tachado (Directiva Omnibus): hoy siempre null y 0, y la app no los pinta
   antesCent: number | null;
   descuentoPct: number;
   valoracion: number | null;

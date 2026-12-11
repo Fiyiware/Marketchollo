@@ -37,11 +37,11 @@ model Usuario {
 // en el adaptador (proveedores/categorias.ts), para que el cliente vea un
 // árbol único aunque el producto venga de Dropea o de BigBuy.
 model Categoria {
-  id     String @id // slug: 'electronica', 'hogar'...
-  nombre String
+  id      String      @id // slug: 'electronica', 'hogar'...
+  nombre  String
   // Color de fondo de la tarjeta de la categoría (del prototipo)
-  color  String @default("#f4f3ee")
-  orden  Int    @default(0)
+  color   String      @default("#f4f3ee")
+  orden   Int         @default(0)
   // Subcategoría: su categoría principal (null en las principales). Árbol en
   // proveedores/categorias.ts (ARBOL); las filas las crea asegurarBase().
   padreId String?
@@ -78,57 +78,61 @@ model Proveedor {
 // BigBuy). Las variantes de un mismo producto se agrupan con `grupo` para
 // enseñarlas juntas en la ficha (color, talla...).
 model Producto {
-  id           String    @id @default(uuid())
-  proveedorId  String
-  proveedor    Proveedor @relation(fields: [proveedorId], references: [id])
+  id                   String     @id @default(uuid())
+  proveedorId          String
+  proveedor            Proveedor  @relation(fields: [proveedorId], references: [id])
   // Referencia de la variante en el proveedor (variant_id de Dropea, SKU de BigBuy)
-  refProveedor String
+  refProveedor         String
   // En Dropea, cada producto tiene un proveedor interno (owner). Un pedido a
   // Dropea NO puede mezclar owners: se usa para partir el sub-pedido.
-  subproveedor String?
-  grupo        String?
+  subproveedor         String?
+  grupo                String?
   // La variante que representa al grupo en los listados (una tarjeta por producto)
-  principal    Boolean   @default(true)
-  opcion       String? // "Rojo", "Talla M"...
+  principal            Boolean    @default(true)
+  opcion               String? // "Rojo", "Talla M"...
   // La que se usa en la tienda: la manual si la hay; si no, la automática
   // (proveedores/categorias.ts → clasificar). La sincronización la recalcula.
-  categoriaId  String
-  categoria    Categoria @relation("CategoriaProducto", fields: [categoriaId], references: [id])
-  subcategoriaId String?
-  subcategoria   Categoria? @relation("SubcategoriaProducto", fields: [subcategoriaId], references: [id])
+  categoriaId          String
+  categoria            Categoria  @relation("CategoriaProducto", fields: [categoriaId], references: [id])
+  subcategoriaId       String?
+  subcategoria         Categoria? @relation("SubcategoriaProducto", fields: [subcategoriaId], references: [id])
   // Fijadas por el admin desde /admin: mandan y la sincronización no las pisa
   categoriaManualId    String?
   subcategoriaManualId String?
   // Nombre de la categoría en el proveedor (solo panel) y si la automática es dudosa
-  categoriaProveedor String?
-  categoriaDudosa    Boolean @default(false)
+  categoriaProveedor   String?
+  categoriaDudosa      Boolean    @default(false)
   // Nombre tal como llega del proveedor (solo panel: puede llevar la marca de un vendedor)
-  nombreProveedor String?
-  nombre       String
+  nombreProveedor      String?
+  nombre               String
   // URL limpia: /producto/{slug}. Se fija al crearse (catalogo/slug.ts) y no
   // cambia aunque cambie el nombre; los productos antiguos se rellenan al arrancar.
-  slug         String?   @unique
-  descripcion  String    @default("")
-  imagenes     String[]
+  slug                 String?    @unique
+  descripcion          String     @default("")
+  imagenes             String[]
   // Imágenes de `imagenes` que no se pueden servir (404 en el proveedor, no
   // son una imagen...). La tienda usa la primera que no esté aquí. Las marca
   // la tarea de imágenes (imagenes.service.ts → actualizarRotas).
-  imagenesRotas String[] @default([])
+  imagenesRotas        String[]   @default([])
   // Tiene al menos una imagen que se ve. Si no, sale al final del listado y
   // "para revisar: sin foto" en el panel (nunca se oculta ni se borra solo).
-  conImagen    Boolean   @default(true)
-  ean          String?
+  conImagen            Boolean    @default(true)
+  ean                  String?
 
   costeCent              Int // coste del proveedor, sin IVA
-  pvrCent                Int? // precio de venta recomendado del proveedor (con IVA)
+  // Precio de venta recomendado del proveedor (con IVA). SOLO USO INTERNO:
+  // nunca se enseña al cliente, ni tachado ni como descuento (Directiva
+  // Omnibus: nunca hemos vendido a ese precio). Ver catalogo/precios.ts.
+  pvrCent                Int?
   pvpCent                Int // nuestro precio de venta, con IVA
-  // Descuento frente al PVR, en % (0 si no hay tachado). Guardado para ordenar
+  // Descuento frente a un precio anterior REAL nuestro. Hoy siempre 0 (sin
+  // historial de precios activo no hay tachado). Ya no se calcula con pvrCent.
   descuentoPct           Int       @default(0)
   // Margen fijado a mano para este producto (anula el de proveedor y el general)
   margenPct              Float?
   // Precio mínimo propio (con IVA), fijado al incorporarlo a mano desde el panel
   // (PUT /api/admin/productos/incorporar). El PVP no baja de aquí, pero el
-  // filtro de rentabilidad se sigue pasando. Con él no hay tachado (pvrCent null).
+  // filtro de rentabilidad se sigue pasando.
   pvpMinimoCent          Int?
   stock                  Int       @default(0)
   pesoGramos             Int       @default(500)
@@ -164,10 +168,11 @@ model Producto {
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
-  lineas      LineaPedido[]
-  resenas     Resena[]
-  incidencias Incidencia[]
-  colecciones ColeccionProducto[]
+  lineas           LineaPedido[]
+  resenas          Resena[]
+  incidencias      Incidencia[]
+  colecciones      ColeccionProducto[]
+  historialPrecios PrecioHistorial[]
 
   @@unique([proveedorId, refProveedor])
   @@index([subcategoriaId])
@@ -189,6 +194,22 @@ model ColeccionProducto {
 
   @@id([coleccion, productoId])
   @@index([coleccion, seccion, orden])
+}
+
+// Historial de precios de venta (Directiva Omnibus), PREPARADO Y SIN ACTIVAR:
+// hoy nadie escribe ni lee esta tabla. Cuando se active, cada cambio de
+// pvpCent cierra el tramo abierto (hasta = ahora) y abre otro; el precio que se
+// puede tachar es el más bajo de los 30 días antes de la rebaja
+// (precioMinimoAnterior en catalogo/precios.ts). Nunca guarda el PVR del proveedor.
+model PrecioHistorial {
+  id         String    @id @default(uuid())
+  productoId String
+  producto   Producto  @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  pvpCent    Int // nuestro precio de venta, con IVA
+  desde      DateTime  @default(now())
+  hasta      DateTime? // null = tramo vigente
+
+  @@index([productoId, desde])
 }
 
 // Ajustes de negocio editables desde el panel (una sola fila, id = 1).
@@ -232,44 +253,44 @@ model Ajustes {
 }
 
 model Pedido {
-  id              String    @id @default(uuid())
+  id               String    @id @default(uuid())
   // Número legible para el cliente: MC-000123
-  numero          Int       @unique @default(autoincrement())
-  usuarioId       String?
-  usuario         Usuario?  @relation(fields: [usuarioId], references: [id])
-  email           String
+  numero           Int       @unique @default(autoincrement())
+  usuarioId        String?
+  usuario          Usuario?  @relation(fields: [usuarioId], references: [id])
+  email            String
   // 'pendiente_pago' | 'pagado' | 'en_preparacion' | 'enviado' | 'entregado' | 'cancelado' | 'incidencia'
-  estado          String    @default("pendiente_pago")
-  subtotalCent    Int
-  envioCent       Int // suma de los envíos de cada proveedor
+  estado           String    @default("pendiente_pago")
+  subtotalCent     Int
+  envioCent        Int // suma de los envíos de cada proveedor
   // Desglose: [{ proveedorId, nombre, envioCent, ajusteMargenCent }]
-  envios          Json      @default("[]")
-  totalCent       Int
+  envios           Json      @default("[]")
+  totalCent        Int
   // Dirección de envío (copiada: si el cliente la cambia luego, el pedido no)
-  nombre          String
-  apellidos       String
-  telefono        String
-  direccion       String
-  ciudad          String
-  provincia       String
-  codigoPostal    String
-  pais            String    @default("ES")
+  nombre           String
+  apellidos        String
+  telefono         String
+  direccion        String
+  ciudad           String
+  provincia        String
+  codigoPostal     String
+  pais             String    @default("ES")
   // 'tarjeta' (Stripe) | 'contra_reembolso' (paga al repartidor)
-  metodoPago      String    @default("tarjeta")
+  metodoPago       String    @default("tarjeta")
   // Recargo por pagar al recibir (incluido en totalCent)
-  recargoPagoCent Int       @default(0)
+  recargoPagoCent  Int       @default(0)
   // Pago de prueba de Stripe (livemode=false / sk_test_): pagado, pero NO se
   // manda a ningún proveedor ni cuenta como venta. Se ve como "prueba" en /admin.
-  prueba          Boolean   @default(false)
-  stripeSesionId  String?   @unique
-  pagadoEn        DateTime?
+  prueba           Boolean   @default(false)
+  stripeSesionId   String?   @unique
+  pagadoEn         DateTime?
   // Enlace sin sesión /pedido/MC-xxxxxx?t=<token> (pedidos/token-pedido.ts).
   // Subirlo en 1 invalida todos los enlaces mandados de este pedido.
-  tokenVersion    Int       @default(0)
+  tokenVersion     Int       @default(0)
   // Correo "Tu pedido ha sido entregado" ya mandado (para no repetirlo)
   avisoEntregadoEn DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   subpedidos SubPedido[]
 
@@ -413,23 +434,23 @@ model Incidencia {
 // /api/imagenes/... y aquí se apunta si ya están copiadas en nuestro bucket.
 model Imagen {
   // Ruta en el proveedor, p. ej. 'dropea/product/123/456'. Es también la clave en el bucket.
-  clave     String   @id
+  clave        String    @id
   // 'pendiente' | 'copiada' | 'error' | 'mover' (copiada con la clave antigua del bucket)
   // | 'rota' (el origen no la tiene o no es una imagen: la tienda salta a la
   //   siguiente; se reintenta en reintentarEn, con espera creciente)
-  estado    String   @default("pendiente")
+  estado       String    @default("pendiente")
   // 0 = copiada tal cual (antes de sharp); 1 = grande + miniatura en WebP (procesar.ts)
-  formato   Int      @default(0)
+  formato      Int       @default(0)
   // 0 = primera imagen de un producto publicado (la de los listados), 1 = el resto
-  prioridad Int      @default(1)
-  intentos  Int      @default(0)
-  error     String?
-  tipo      String?
-  bytes     Int?
+  prioridad    Int       @default(1)
+  intentos     Int       @default(0)
+  error        String?
+  tipo         String?
+  bytes        Int?
   // Cuándo se vuelve a probar una 'rota' (1 h, 6 h, 1 día, 3 días, luego semanal)
   reintentarEn DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([estado, prioridad, createdAt])
 }

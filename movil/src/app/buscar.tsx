@@ -3,9 +3,10 @@ import type { Orden } from '../lib/api';
 import { titulos } from '../lib/seo';
 import { Listado } from '../ui/listado';
 
-const ORDENES: Orden[] = ['relevancia', 'precio_asc', 'precio_desc', 'descuento', 'valoracion', 'ventas'];
+// 'descuento' ya no existe en la tienda (sin tachado): los enlaces antiguos van a relevancia
+const ORDENES: Orden[] = ['relevancia', 'precio_asc', 'precio_desc', 'valoracion', 'ventas'];
 
-/** Búsqueda, y también los atajos del inicio (?orden=descuento, ?max=10). */
+/** Búsqueda, y también los atajos del inicio (?orden=ventas, ?max=10). */
 export default function Buscar() {
   const { q = '', orden, max, titulo } = useLocalSearchParams<{ q?: string; orden?: string; max?: string; titulo?: string }>();
   const o = ORDENES.includes(orden as Orden) ? (orden as Orden) : undefined;

@@ -112,28 +112,6 @@ export default function PantallaProducto() {
       {p ? (
         <View>
           <Galeria prioritaria imagenes={p.imagenes} color={p.categoria.color} categoriaId={p.categoria.id} nombre={p.nombre} />
-          {p.descuentoPct ? (
-            <View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                top: 14,
-                left: 14,
-                backgroundColor: colors.rojo,
-                borderRadius: 10,
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                transform: [{ rotate: '-5deg' }],
-                shadowColor: '#000',
-                shadowOpacity: 0.2,
-                shadowRadius: 8,
-                shadowOffset: { width: 0, height: 4 },
-                elevation: 4,
-              }}
-            >
-              <Text style={{ fontFamily: font.titulo, fontSize: 20, color: colors.blancoFijo, letterSpacing: -0.5 }}>−{p.descuentoPct} %</Text>
-            </View>
-          ) : null}
         </View>
       ) : transicion ? (
         <View style={{ aspectRatio: 1, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.blancoFijo }}>
@@ -219,12 +197,7 @@ export default function PantallaProducto() {
                 </Texto>
               )}
               <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                <Precio cent={p.precioCent} antes={p.antesCent} tamano={42} />
-                {p.antesCent ? (
-                  <View style={{ backgroundColor: 'rgba(232,38,28,0.12)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
-                    <Text style={{ color: colors.rojo, fontFamily: font.semi, fontSize: 13 }}>Ahorras {euros(p.antesCent - p.precioCent)}</Text>
-                  </View>
-                ) : null}
+                <Precio cent={p.precioCent} tamano={42} />
               </View>
               <Texto apagado estilo={{ fontSize: 13, marginTop: -8 }}>
                 IVA incluido
