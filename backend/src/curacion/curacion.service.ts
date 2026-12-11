@@ -204,7 +204,7 @@ export class CuracionService implements OnApplicationBootstrap {
         select: {
           id: true, grupo: true, principal: true, nombre: true, proveedorId: true, categoriaId: true, imagenes: true,
           imagenesRotas: true, conImagen: true, refProveedor: true, nombreProveedor: true, subcategoriaId: true,
-          categoriaManualId: true, categoriaProveedor: true, categoriaDudosa: true,
+          categoriaManualId: true, categoriaProveedor: true, categoriaDudosa: true, descripcion: true,
           pvpCent: true, costeCent: true, activo: true, publicable: true, motivoNoPublicable: true, publicarSiempre: true, retirado: true,
           masVendido: true, ventas30d: true, ventas: true, ultimaVentaEn: true, createdAt: true, revisionPospuestaHasta: true,
         },

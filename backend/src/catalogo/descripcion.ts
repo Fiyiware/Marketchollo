@@ -43,6 +43,24 @@ const limpiarLineas = (s: string) =>
     .filter(Boolean)
     .join('\n');
 
+/**
+ * La plantilla de Dropea pone los encabezados como <p><strong>Título</strong></p>,
+ * no con <h2>. Un párrafo corto que es solo una negrita (sin punto final) se
+ * toma como título, para poder quitar o renombrar su sección entera.
+ */
+function tituloEnNegrita(e: Element): string | null {
+  if (e.name !== 'p' && e.name !== 'div') return null;
+  const hijos = e.children.filter(
+    (c) => !(c.type === 'text' && !espacios((c as unknown as { data: string }).data)) && !(c.type === 'tag' && (c as Element).name === 'br'),
+  );
+  if (hijos.length !== 1 || hijos[0].type !== 'tag') return null;
+  const h = hijos[0] as Element;
+  if (h.name !== 'strong' && h.name !== 'b') return null;
+  const t = espacios(textoDe(h));
+  if (!t || t.length > 80 || /[.;,]$/.test(t)) return null;
+  return t;
+}
+
 /** HTML del proveedor → bloques. Un texto sin etiquetas también vale. */
 export function desdeHtml(html: string): Bloque[] {
   if (!/<[a-z!/][^>]*>/i.test(html)) return desdeTexto(html);
@@ -96,6 +114,11 @@ export function desdeHtml(html: string): Bloque[] {
         if (filas.length) salida.push({ tipo: 'tabla', filas });
       } else if (BLOQUES.has(e.name) || e.name === 'li') {
         cerrarParrafo();
+        const enNegrita = tituloEnNegrita(e);
+        if (enNegrita) {
+          salida.push({ tipo: 'titulo', texto: enNegrita });
+          continue;
+        }
         recorrer(e.children);
         cerrarParrafo();
       } else {
@@ -146,39 +169,193 @@ export function desdeTexto(texto: string): Bloque[] {
 }
 
 // ---------- Lo que no debe ver un cliente ----------
+// La auditoría del 11/12/2026 encontró texto para revendedores en 1.008 de
+// 1.630 fichas: secciones enteras ("Alta demanda", "Solución a puntos de
+// dolor", "Llamado a la acción", "Recomendaciones de envío y embalaje"…),
+// nombres de mayoristas, códigos internos, enlaces, restos de respuestas de IA
+// y hasta JavaScript pegado. Todo esto se quita aquí, al guardar y al mostrar.
 
 /** Un título así abre una sección para vendedores: se quita entera, hasta el siguiente título. */
-export const TITULO_DE_VENDEDOR =
-  /dropea|big\s?-?buy|aliexpress|autods|dropship|drop shipping|vendedor|revend|reventa|para (tu|su) (tienda|negocio|e-?commerce)|tus (clientes|ventas)|nicho|rotaci[oó]n|margen|mayorista|proveedor|ideal para vender|por qu[eé] vender|oportunidad de (negocio|venta)|beneficios? para (ti|tu|el vendedor)|potencial de venta/i;
+export const TITULO_DE_VENDEDOR = new RegExp(
+  [
+    'dropea|big\\s?-?buy|aliexpress|autods|dropship|drop shipping|vendedor|revend|reventa',
+    'para (tu|su) (tienda|negocio|e-?commerce)|tus (clientes|ventas)|nicho|rotaci[oó]n|margen|mayorista|proveedor',
+    'ideal para vender|por qu[eé] vender|oportunidad de (negocio|venta)|beneficios? para (ti|tu|el vendedor)|potencial de venta',
+    // Auditoría 11/12/2026
+    'alta demanda|tasa de devoluci|[ií]ndice de devoluci|pocas devoluciones|puntos? de (venta|dolor)|winner|producto ganador',
+    'llamad[oa] a la acci[oó]n|call to action|ideas? (de|para) (v[ií]deos?|contenido|anuncios|creativos|publicaciones)',
+    'v[ií]deos? (para|de) (tiktok|redes|anuncios|ads)|guion|unboxing|[aá]ngulos? de venta',
+    'recomendaciones de env[ií]o|env[ií]o y embalaje|embalaje|contra ?reembolso',
+    'por qu[eé] (este producto )?es (ideal|perfecto)|por qu[eé] (elegir|vender) este|estrategia|marketing|publicidad',
+    'anuncios?|campa[nñ]as?|\\bads\\b|tiktok|shopify|amazon|mercado ?libre|p[uú]blico objetivo|rentabilidad|\\bventas\\b',
+  ].join('|'),
+  'i',
+);
 
 /** Una frase, elemento de lista o fila con esto se quita. */
-export const FRASE_DE_VENDEDOR =
-  /dropea|big\s?-?buy|aliexpress|autods|dropship|drop shipping|revend|reventa|mayorista|proveedor|\bm[aá]rgen(es)?\b|nicho|alta rotaci[oó]n|alta demanda en|tu tienda|tus clientes|tu negocio|tu e-?commerce|vender(lo|los)? (en|online)|precio de venta recomendado|\bPVP recomendado|\bPVR\b|stock (garantizado|en espa[nñ]a para)|env[ií]o (directo|en 24 ?h) (a|al) (tu|el) cliente/i;
+export const FRASE_DE_VENDEDOR = new RegExp(
+  [
+    'dropea|big\\s?-?buy|aliexpress|autods|dropship|drop shipping|revend|reventa|mayorista|proveedor|\\bm[aá]rgen(es)?\\b|nicho',
+    'alta rotaci[oó]n|alta demanda en|tu tienda|tus clientes|tu negocio|tu e-?commerce|vender(lo|los)? (en|online)',
+    'precio de venta recomendado|\\bPVP recomendado|\\bPVR\\b|stock (garantizado|en espa[nñ]a para)',
+    'env[ií]o (directo|en 24 ?h) (a|al) (tu|el) cliente',
+    // Auditoría 11/12/2026: jerga de venta
+    'puntos? de (venta|dolor)|tasa de devoluci|[ií]ndice de devoluci|devoluciones (son )?(m[ií]nimas|bajas|casi nulas)',
+    '\\bwinner\\b|alta demanda|gran demanda|productos? viral(?:es)?|v[ií]deos? viral(?:es)?|contenido viral|se viraliza|arrasa',
+    'compras? por impulso|[aá]ngulos? de venta|tu cat[aá]logo|tus ventas|\\bventas\\b|rentab|fotog[eé]nico',
+    'campa[nñ]as?|\\bads\\b|best[\\s-]?sell|convierte .{0,60}en ventas',
+    // Marketplaces y plataformas de tienda
+    'tiktok|shopify|woo-?commerce|prestashop|amazon|mercado ?libre|\\bebay\\b|wallapop|\\btemu\\b|\\bshein\\b',
+    // Llamadas agresivas
+    'no esperes m[aá]s|no pierdas (la|esta) oportunidad|no (lo |la |te lo |te la )?dejes pasar',
+    // Pago y envío del proveedor, mayoristas, códigos internos
+    'contra ?reembolso|cajaembalaje|stock\\s?-?l[ií]der',
+    // Restos de respuestas de IA
+    '¿quieres que te|¿quieres (descripciones|una versi[oó]n|m[aá]s)|¿te gustar[ií]a|te (la|las|lo|los) preparo',
+    'puedo (generar|prepar|hacer|crear|escribir)|versi[oó]n optimizada',
+    // Enlaces y código
+    'https?://|\\bwww\\.|youtu\\.?be|window\\.__|__oai',
+  ].join('|'),
+  'i',
+);
+
+/** Un dominio suelto ("misuplemento.es"): en minúsculas, para no confundirlo con "uso.Es fácil". */
+const DOMINIO = /\b[a-z0-9-]{3,}\.(?:es|com|net|org|eu|shop|store)(?:\/|\b)/;
+
+const esDeVendedor = (t: string) => FRASE_DE_VENDEDOR.test(t) || DOMINIO.test(t);
+
+/** Emojis (sin tocar ©, ® ni ™). */
+const EMOJI = /(?![©®™])\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+const EMPIEZA_CON_EMOJI = /^\s*(?:(?![©®™])\p{Extended_Pictographic})/u;
+
+/** Mayoristas y marcas de vendedor que no ve el cliente. */
+const MAYORISTAS = /\bstock\s?-?l[ií]der(?:\.(?:es|com))?\b/gi;
+const MARCAS_VENDEDOR = /\bgreen\s?-?lyca\b(?:\s+gl\s?-?\d{3,}\w*)?|\bgl\d{4,}\w*\b/gi;
+
+/** JavaScript pegado al final de la descripción: de ahí en adelante sobra. */
+const sinCodigo = (t: string) =>
+  t.replace(/\s*(?:window\.__\w+|\(function\s*\(|document\.(?:getElementById|querySelector)|requestAnimationFrame)[\s\S]*$/, '');
+
+/** Lo que se quita dentro de un texto, sin quitar la frase entera. */
+function limpiarEnLinea(t: string): string {
+  return espacios(
+    sinCodigo(t)
+      // Códigos internos del proveedor: "(ID: 11913, SKU: CAJAEMBALAJE)"
+      .replace(/\(?\s*\bID:\s*\d+\s*,?\s*SKU:\s*[\w-]+\s*\)?/gi, ' ')
+      .replace(MAYORISTAS, ' ')
+      .replace(MARCAS_VENDEDOR, ' ')
+      .replace(EMOJI, ' ')
+      .replace(/\(\s*\)|\[\s*\]/g, ' ')
+      .replace(/\s+([,.;:!?])/g, '$1'),
+  )
+    .replace(/^[\s\-–—|·•:,]+/, '');
+}
+
+/** "El juguete viral que baila" → "El juguete que baila". */
+const sinViral = (t: string) => espacios(t.replace(/\s+viral(?:es)?\b/gi, '').replace(/\s+([,.;:!?])/g, '$1'));
+
+/** Lo que queda de un texto para el cliente, o '' si es de vendedor. */
+function frasesParaCliente(texto: string): string {
+  // Primero se quitan las frases de vendedor (con el mayorista aún dentro:
+  // "Distribuido por StockLider." se va entera) y luego se limpia lo demás
+  const frases = espacios(sinCodigo(texto))
+    .split(/(?<=[.!?])\s+/)
+    .filter((f) => !esDeVendedor(f));
+  const salida = sinViral(limpiarEnLinea(frases.join(' ')));
+  // Un "Marca:" o "Material:" que se ha quedado sin valor sobra
+  return /^[^:]{1,40}:$/.test(salida) ? '' : salida;
+}
+
+/** Encabezados que sí son para el cliente (abren sección y cortan una de vendedor). */
+const SECCION_CLIENTE =
+  /^(caracter[ií]sticas|especificaciones|beneficios|ventajas|qu[eé] incluye|incluye|contenido|modo de (uso|empleo)|c[oó]mo (se )?(usa|utiliza|funciona)|instrucciones|detalles|descripci[oó]n|medidas|dimensiones|materiales?|cuidados?|mantenimiento|garant[ií]a|ficha t[eé]cnica|uso recomendado|recomendaciones de uso|advertencias|precauciones|composici[oó]n|ingredientes)\b/i;
+
+/** Los títulos que se quedan, con un nombre de tienda. */
+export function renombrarTitulo(t: string): string {
+  const s = t.replace(/\s*:$/, '').trim();
+  if (/^(beneficios|ventajas)(\s+(y|&)\s+puntos? de venta|\s+principales|\s+clave|\s+del producto)?$/i.test(s)) return 'Características';
+  if (/^(contenido del (pedido|paquete|producto)|contenido de la caja|el (paquete|pedido) incluye|incluye)$/i.test(s)) return 'Qué incluye';
+  if (/^especificaciones t[eé]cnicas$/i.test(s)) return 'Especificaciones';
+  return s;
+}
+
+/**
+ * ¿Un párrafo funciona como encabezado? En lo guardado antes de este filtro
+ * los <p><strong> de Dropea quedaron como párrafos. Corto, sin punto final,
+ * sin "clave: valor" y con forma de título (emoji delante, termina en ":" o
+ * "?", o pocas palabras).
+ */
+function formaDeTitulo(original: string, limpio: string): boolean {
+  if (!limpio || limpio.length > 80 || /[.;,!]$/.test(limpio) || /:./.test(limpio) || /[.!?]\s/.test(limpio)) return false;
+  return EMPIEZA_CON_EMOJI.test(original) || /[:?]$/.test(limpio) || limpio.split(' ').length <= 6;
+}
+
+type Marcado = { b: Bloque; promovido?: boolean };
 
 export function sinTextoDeVendedor(bloques: Bloque[]): Bloque[] {
-  const salida: Bloque[] = [];
+  const salida: Marcado[] = [];
   let saltando = false;
   for (const b of bloques) {
     if (b.tipo === 'titulo') {
-      saltando = TITULO_DE_VENDEDOR.test(b.texto);
-      if (!saltando) salida.push(b);
+      const t = renombrarTitulo(limpiarEnLinea(b.texto));
+      saltando = !t || TITULO_DE_VENDEDOR.test(t) || esDeVendedor(t);
+      if (!saltando) salida.push({ b: { tipo: 'titulo', texto: t } });
+      continue;
+    }
+    if (b.tipo === 'parrafo') {
+      const limpio = limpiarEnLinea(b.texto);
+      if (formaDeTitulo(b.texto, limpio)) {
+        const t = renombrarTitulo(limpio);
+        if (TITULO_DE_VENDEDOR.test(t)) {
+          saltando = true;
+          continue;
+        }
+        if (SECCION_CLIENTE.test(t)) {
+          saltando = false;
+          salida.push({ b: { tipo: 'titulo', texto: t } });
+          continue;
+        }
+        if (saltando) continue;
+        // "♟️ Juego de memoria" o "Modo de empleo:" sin más: título, pero si
+        // no tiene nada debajo vuelve a ser párrafo (ver abajo)
+        if (EMPIEZA_CON_EMOJI.test(b.texto) || /:$/.test(limpio)) {
+          salida.push({ b: { tipo: 'titulo', texto: t }, promovido: true });
+          continue;
+        }
+      }
+      if (saltando) continue;
+      // Si un párrafo mezcla, se quitan solo las frases de vendedor
+      const texto = frasesParaCliente(b.texto);
+      if (texto) salida.push({ b: { tipo: 'parrafo', texto } });
       continue;
     }
     if (saltando) continue;
-    if (b.tipo === 'parrafo') {
-      // Si un párrafo mezcla, se quitan solo las frases de vendedor
-      const frases = b.texto.split(/(?<=[.!?])\s+/).filter((f) => !FRASE_DE_VENDEDOR.test(f));
-      if (frases.length) salida.push({ tipo: 'parrafo', texto: frases.join(' ') });
-    } else if (b.tipo === 'lista') {
-      const items = b.items.filter((i) => !FRASE_DE_VENDEDOR.test(i));
-      if (items.length) salida.push({ tipo: 'lista', items });
+    if (b.tipo === 'lista') {
+      const items = b.items.map(frasesParaCliente).filter(Boolean);
+      if (items.length) salida.push({ b: { tipo: 'lista', items } });
     } else {
-      const filas = b.filas.filter((f) => !f.some((c) => FRASE_DE_VENDEDOR.test(c)));
-      if (filas.length) salida.push({ tipo: 'tabla', filas });
+      const filas = b.filas
+        .filter((f) => !f.some((c) => esDeVendedor(sinCodigo(c))))
+        .map((f) => f.map((c) => sinViral(limpiarEnLinea(c))))
+        .filter((f) => f.filter(Boolean).length > (f.length > 1 ? 1 : 0));
+      if (filas.length) salida.push({ b: { tipo: 'tabla', filas } });
     }
   }
-  // Un título sin nada debajo sobra
-  return salida.filter((b, i) => b.tipo !== 'titulo' || (salida[i + 1] && salida[i + 1].tipo !== 'titulo'));
+  // Un título sin nada debajo sobra (o vuelve a párrafo si lo era), y dos
+  // títulos iguales seguidos (tras renombrar) son uno
+  const final: Bloque[] = [];
+  salida.forEach(({ b, promovido }, i) => {
+    if (b.tipo !== 'titulo') return final.push(b);
+    const siguiente = salida[i + 1]?.b;
+    if (!siguiente || siguiente.tipo === 'titulo') {
+      if (promovido) final.push({ tipo: 'parrafo', texto: b.texto });
+      return;
+    }
+    const anterior = final[final.length - 1];
+    if (anterior?.tipo === 'titulo' && anterior.texto === b.texto) return;
+    final.push(b);
+  });
+  return final;
 }
 
 const normal = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -205,4 +382,24 @@ export function descripcionPlana(bloques: Bloque[]): string {
   return bloques
     .map((b) => (b.tipo === 'lista' ? b.items.join('. ') : b.tipo === 'tabla' ? b.filas.map((f) => f.join(': ')).join('. ') : b.texto))
     .join(' ');
+}
+
+// ---------- Avisos para el panel (curacion/calidad.ts) ----------
+
+/** ¿A la ficha le queda algo para revendedores? (red de seguridad: el filtro ya debería quitarlo) */
+export function conTextoDeVendedor(bloques: Bloque[]): boolean {
+  const titulos = bloques.filter((b): b is Extract<Bloque, { tipo: 'titulo' }> => b.tipo === 'titulo').map((b) => b.texto);
+  const resto = bloques.flatMap((b) => (b.tipo === 'parrafo' ? [b.texto] : b.tipo === 'lista' ? b.items : b.tipo === 'tabla' ? b.filas.flat() : []));
+  return (
+    titulos.some((t) => TITULO_DE_VENDEDOR.test(t) || esDeVendedor(t)) ||
+    resto.some((t) => esDeVendedor(t) || /\bstock\s?-?l[ií]der\b|\bgreen\s?-?lyca\b/i.test(t))
+  );
+}
+
+/** "vacia" si al cliente no le llega nada; "pobre" si apenas dice más que el nombre. */
+export function descripcionPobre(bloques: Bloque[], nombre?: string): 'vacia' | 'pobre' | null {
+  const plana = normal(descripcionPlana(bloques));
+  if (!plana) return 'vacia';
+  const sinNombre = nombre ? plana.replace(normal(nombre), ' ').trim() : plana;
+  return sinNombre.split(/\s+/).filter(Boolean).length < 12 ? 'pobre' : null;
 }

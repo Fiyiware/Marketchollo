@@ -1,4 +1,15 @@
-import { aTexto, descripcionParaGuardar, descripcionParaMostrar, desdeHtml, desdeTexto, sinTextoDeVendedor } from './descripcion';
+import {
+  aTexto,
+  conTextoDeVendedor,
+  descripcionParaGuardar,
+  descripcionParaMostrar,
+  descripcionPlana,
+  descripcionPobre,
+  desdeHtml,
+  desdeTexto,
+  sinTextoDeVendedor,
+  type Bloque,
+} from './descripcion';
 
 // Parecida a la de "Cabezal Baño Bidet" de Dropea
 const DROPEA = `
@@ -30,7 +41,8 @@ describe('descripción de producto', () => {
     expect(todo).not.toMatch(/dropshipping|rotación|Nicho|margen|tu tienda/i);
     expect(b).toContainEqual({ tipo: 'lista', items: ['Material: ABS', 'Presión regulable'] });
     // La sección siguiente al bloque de vendedor vuelve a salir
-    expect(b).toContainEqual({ tipo: 'titulo', texto: 'Contenido de la caja' });
+    // (y con nombre de tienda: "Contenido de la caja" → "Qué incluye")
+    expect(b).toContainEqual({ tipo: 'titulo', texto: 'Qué incluye' });
     expect(b).toContainEqual({ tipo: 'parrafo', texto: '1 cabezal, 1 latiguillo.' });
     expect(b).toContainEqual({ tipo: 'parrafo', texto: 'Instrucciones en español.' });
   });
@@ -75,5 +87,266 @@ describe('descripción de producto', () => {
     expect(texto).toContain('Lámpara de mesa regulable.');
     expect(texto).toContain('Luz cálida');
     expect(texto).toContain('5 W');
+  });
+});
+
+// ---------- Casos reales (auditoría de descripciones del 11/12/2026) ----------
+// El juego de memoria va tal cual lo enseñaba la ficha (lo guardado antes de
+// este filtro) y en la plantilla HTML de Dropea, con los títulos en
+// <p><strong>. Los otros tres llevan los trozos que señala la auditoría.
+
+// Juego de memoria (26deb1a3): lo guardado hoy. Los títulos de la plantilla
+// se guardaron como párrafos, por eso antes no se quitaban sus secciones.
+const MEMORIA_GUARDADA = `♟️ Juego de Memoria de Madera
+
+Diversión y estimulación mental en un juego de madera. Perfecto para entrenar la memoria en familia.
+
+• 📈 Alta demanda: Los productos divertidos y virales arrasan en redes y son un imán para compras por impulso y regalos.
+• ✅ Baja tasa de devoluciones: Al cumplir su promesa de entretenimiento, generan satisfacción y baja tasa de devolución.
+
+🔍 Especificaciones
+
+• Tipo: juego de mesa de memoria en madera
+• Uso recomendado: niños y adultos
+• Material: madera
+
+🌟 Beneficios y puntos de venta
+
+• Estimula la memoria y la concentración jugando
+• Fabricado en madera, resistente y agradable al tacto
+• Ideal para jugar en familia y desconectar de pantallas
+
+🛑 Solución a puntos de dolor del cliente
+
+• Exceso de pantallas: alternativa de juego analógico
+• Falta de planes en familia: juego para todos
+• Regalo educativo que gusta a padres
+• Juego en familia
+• Regalo educativo
+• Estimulación cognitiva para todas las edades
+
+🔥 Llamado a la acción
+
+📢 ¡Convierte la diversión en ventas con un producto viral y fotogénico! Un best-seller para campañas en redes.`;
+
+// El mismo en la plantilla HTML de Dropea
+const MEMORIA_HTML = `<p><strong>♟️ Juego de Memoria de Madera</strong></p>
+<p>Diversión y estimulación mental en un juego de madera. Perfecto para entrenar la memoria en familia.</p>
+<p><strong>🚀 ¿Por qué este producto es ideal para dropshipping?</strong></p>
+<ul><li>📈 <strong>Alta demanda:</strong> Los productos divertidos y virales arrasan en redes y son un imán para compras por impulso y regalos.</li>
+<li>💰 <strong>Márgenes atractivos:</strong> Bajo coste y precio de venta flexible.</li>
+<li>✅ <strong>Baja tasa de devoluciones:</strong> Al cumplir su promesa de entretenimiento, generan satisfacción y baja tasa de devolución.</li></ul>
+<p><strong>🔍 Especificaciones</strong></p>
+<ul><li>Tipo: juego de mesa de memoria en madera</li><li>Uso recomendado: niños y adultos</li><li>Material: madera</li></ul>
+<p><strong>🌟 Beneficios y puntos de venta</strong></p>
+<ul><li>Estimula la memoria y la concentración jugando</li><li>Fabricado en madera, resistente y agradable al tacto</li><li>Ideal para jugar en familia y desconectar de pantallas</li></ul>
+<p><strong>🛑 Solución a puntos de dolor del cliente</strong></p>
+<ul><li>Exceso de pantallas: alternativa de juego analógico</li><li>Regalo educativo que gusta a padres</li></ul>
+<p><strong>🔥 Llamado a la acción</strong></p>
+<p>📢 ¡Convierte la diversión en ventas con un producto viral y fotogénico! Un best-seller para campañas en redes.</p>`;
+
+const MEMORIA_LIMPIA = [
+  { tipo: 'titulo', texto: 'Juego de Memoria de Madera' },
+  { tipo: 'parrafo', texto: 'Diversión y estimulación mental en un juego de madera. Perfecto para entrenar la memoria en familia.' },
+  { tipo: 'titulo', texto: 'Especificaciones' },
+  { tipo: 'lista', items: ['Tipo: juego de mesa de memoria en madera', 'Uso recomendado: niños y adultos', 'Material: madera'] },
+  { tipo: 'titulo', texto: 'Características' },
+  {
+    tipo: 'lista',
+    items: ['Estimula la memoria y la concentración jugando', 'Fabricado en madera, resistente y agradable al tacto', 'Ideal para jugar en familia y desconectar de pantallas'],
+  },
+];
+
+// Maquinilla cortapelo (159ad427): las secciones y frases que señala la auditoría
+const MAQUINILLA_HTML = `<p><strong>💈 Maquinilla Cortapelo Profesional</strong></p>
+<p>Maquinilla cortapelo para barbería, cuidado personal y cortes en casa.</p>
+<p><strong>✅ Baja tasa de devoluciones</strong></p>
+<p>Su calidad hace que las devoluciones sean mínimas.</p>
+<p><strong>🌟 Beneficios y Puntos de Venta</strong></p>
+<ul><li>✂️ Cuchillas afiladas de precisión y motor silencioso de alto torque.</li><li>Diseño ergonómico y fácil de usar.</li></ul>
+<p><strong>🛑 Solución a Puntos de Dolor del Cliente</strong></p>
+<ul><li>Ahorra visitas a la barbería.</li></ul>
+<p><strong>📋 Especificaciones técnicas</strong></p>
+<ul><li>Cuchillas: acero inoxidable / titanio (según modelo)</li><li>Batería: recargable por USB, de 1200 a 2000 mAh</li><li>Pantalla LED: indicador de carga / velocidad (en modelos avanzados)</li></ul>
+<p><strong>📦 Contenido del pedido</strong></p>
+<ul><li>1 maquinilla cortapelo</li><li>1 cable USB de carga</li><li>1 cepillo de limpieza</li></ul>
+<p><strong>🏆 ¿Será tu próximo winner?</strong></p>
+<p>Ideas de vídeo: antes y después de un corte en casa.</p>
+<p>Funciona excelente en TikTok Shop, Amazon, Mercado Libre y tiendas Shopify.</p>
+<p><strong>🚚 Recomendaciones de Envío y Embalaje</strong></p>
+<p>Envíala en caja reforzada (ID: 11913, SKU: CAJAEMBALAJE). Ideal para contra reembolso.</p>
+<p>Agrega hoy esta Maquinilla Cortapelo Profesional a tu catálogo y conviértela en un best seller permanente.</p>`;
+
+// Removedor de callos (8c230565): termina con JavaScript pegado
+const CALLOS_HTML = `<p>Removedor de callos eléctrico para el cuidado de los pies.</p>
+<p><strong>✨ Beneficios</strong></p>
+<ul><li>Elimina durezas y callos de forma suave.</li></ul>
+<p>No esperes más y consigue unos pies suaves. window.__oai_logHTML?window.__oai_logHTML():window.__oai_SSR_HTML=window.__oai_SSR_HTML||Date.now();requestAnimationFrame((function(){window.__oai_logTTI?window.__oai_logTTI():window.__oai_SSR_TTI=window.__oai_SSR_TTI||Date.now()}))</p>`;
+
+// Jarra eléctrica (2d190d63): termina con el resto de una respuesta de IA
+const JARRA_HTML = `<p>Jarra eléctrica para calentar agua.</p>
+<p><strong>🔥 Alta demanda</strong></p>
+<p>Un producto que arrasa en Amazon.</p>
+<p><strong>Características</strong></p>
+<ul><li>🔌 Apagado automático.</li></ul>
+<p>Más información en https://www.youtube.com/watch?v=abc y en misuplemento.es</p>
+<p>¿Te gustaría una versión optimizada para Shopify o Amazon con palabras clave SEO? ¡Puedo generarla en segundos!</p>`;
+
+const PROHIBIDO =
+  /dropship|puntos? de (venta|dolor)|tasa de devoluci|devoluciones|winner|alta demanda|viral|arrasa|impulso|cat[aá]logo|campa|best|tiktok|shopify|amazon|mercado libre|ventas|esperes|reembolso|embalaje|CAJAEMBALAJE|11913|llamado|window|__oai|youtube|misuplemento|https?:|gustar[ií]a|puedo generar|m[aá]rgen/i;
+const EMOJIS = /\p{Extended_Pictographic}/u;
+const todoElTexto = (b: Bloque[]) => descripcionPlana(b);
+
+describe('descripciones reales: texto para revendedores', () => {
+  it('juego de memoria guardado: quita las secciones de revendedor y deja lo útil', () => {
+    const b = descripcionParaMostrar(MEMORIA_GUARDADA, 'Ajedrez memoria');
+    expect(b).toEqual(MEMORIA_LIMPIA);
+  });
+
+  it('juego de memoria en HTML de Dropea: los <p><strong> son títulos', () => {
+    expect(desdeHtml(MEMORIA_HTML)[2]).toEqual({ tipo: 'titulo', texto: '🚀 ¿Por qué este producto es ideal para dropshipping?' });
+    const guardada = descripcionParaGuardar(MEMORIA_HTML, 'Ajedrez memoria');
+    expect(desdeTexto(guardada)).toEqual(MEMORIA_LIMPIA);
+    expect(descripcionParaMostrar(guardada, 'Ajedrez memoria')).toEqual(MEMORIA_LIMPIA);
+  });
+
+  it('maquinilla cortapelo: fuera winner, marketplaces, embalaje, contra reembolso y "a tu catálogo"', () => {
+    const b = descripcionParaMostrar(descripcionParaGuardar(MAQUINILLA_HTML), 'Maquinilla Cortapelo Profesional');
+    expect(todoElTexto(b)).not.toMatch(PROHIBIDO);
+    expect(todoElTexto(b)).not.toMatch(EMOJIS);
+    expect(b).toEqual([
+      { tipo: 'parrafo', texto: 'Maquinilla cortapelo para barbería, cuidado personal y cortes en casa.' },
+      { tipo: 'titulo', texto: 'Características' },
+      { tipo: 'lista', items: ['Cuchillas afiladas de precisión y motor silencioso de alto torque.', 'Diseño ergonómico y fácil de usar.'] },
+      { tipo: 'titulo', texto: 'Especificaciones' },
+      {
+        tipo: 'lista',
+        // Los rangos y el "según modelo" se quedan tal cual: no se inventa nada
+        items: ['Cuchillas: acero inoxidable / titanio (según modelo)', 'Batería: recargable por USB, de 1200 a 2000 mAh', 'Pantalla LED: indicador de carga / velocidad (en modelos avanzados)'],
+      },
+      { tipo: 'titulo', texto: 'Qué incluye' },
+      { tipo: 'lista', items: ['1 maquinilla cortapelo', '1 cable USB de carga', '1 cepillo de limpieza'] },
+    ]);
+  });
+
+  it('removedor de callos: fuera el JavaScript pegado y la llamada agresiva', () => {
+    const b = descripcionParaMostrar(descripcionParaGuardar(CALLOS_HTML));
+    expect(todoElTexto(b)).not.toMatch(PROHIBIDO);
+    expect(b).toEqual([
+      { tipo: 'parrafo', texto: 'Removedor de callos eléctrico para el cuidado de los pies.' },
+      { tipo: 'titulo', texto: 'Características' },
+      { tipo: 'lista', items: ['Elimina durezas y callos de forma suave.'] },
+    ]);
+  });
+
+  it('jarra eléctrica: fuera el resto de la respuesta de IA, los enlaces y los marketplaces', () => {
+    const b = descripcionParaMostrar(descripcionParaGuardar(JARRA_HTML));
+    expect(todoElTexto(b)).not.toMatch(PROHIBIDO);
+    expect(b).toEqual([
+      { tipo: 'parrafo', texto: 'Jarra eléctrica para calentar agua.' },
+      { tipo: 'titulo', texto: 'Características' },
+      { tipo: 'lista', items: ['Apagado automático.'] },
+    ]);
+  });
+
+  it('quita mayoristas, marcas de vendedor y el código de embalaje sin perder el resto', () => {
+    const b = sinTextoDeVendedor([
+      { tipo: 'parrafo', texto: 'Antena de interior Green Lyca GL70888 con gran alcance.' },
+      { tipo: 'lista', items: ['Distribuido por StockLider.', 'Ganancia: 25 dB'] },
+      { tipo: 'tabla', filas: [['Marca', 'Stock Líder'], ['Cable', '1,5 m']] },
+    ]);
+    expect(b).toEqual([
+      { tipo: 'parrafo', texto: 'Antena de interior con gran alcance.' },
+      { tipo: 'lista', items: ['Ganancia: 25 dB'] },
+      { tipo: 'tabla', filas: [['Cable', '1,5 m']] },
+    ]);
+  });
+
+  it('las llamadas agresivas se van; el resto del párrafo se queda', () => {
+    for (const frase of ['¡No esperes más!', 'No pierdas la oportunidad de tenerlo.', '¡No lo dejes pasar!']) {
+      expect(sinTextoDeVendedor([{ tipo: 'parrafo', texto: `Muy cómodo. ${frase}` }])).toEqual([{ tipo: 'parrafo', texto: 'Muy cómodo.' }]);
+    }
+  });
+
+  it('un párrafo corto con emoji sin nada debajo sigue siendo párrafo (no se pierde)', () => {
+    const b = sinTextoDeVendedor([
+      { tipo: 'parrafo', texto: '✅ Fácil de limpiar' },
+      { tipo: 'parrafo', texto: '✅ Muy ligero' },
+    ]);
+    expect(b).toEqual([
+      { tipo: 'parrafo', texto: 'Fácil de limpiar' },
+      { tipo: 'parrafo', texto: 'Muy ligero' },
+    ]);
+  });
+
+  it('no confunde "clave: valor" ni frases normales con títulos de vendedor', () => {
+    const b = sinTextoDeVendedor([
+      { tipo: 'parrafo', texto: 'Uso recomendado: niños y adultos' },
+      { tipo: 'parrafo', texto: 'Ideal como regalo.' },
+    ]);
+    expect(b).toEqual([
+      { tipo: 'parrafo', texto: 'Uso recomendado: niños y adultos' },
+      { tipo: 'parrafo', texto: 'Ideal como regalo.' },
+    ]);
+  });
+
+  it('respeta ©, ® y ™', () => {
+    expect(sinTextoDeVendedor([{ tipo: 'parrafo', texto: 'Tecnología Bluetooth® 5.0.' }])).toEqual([{ tipo: 'parrafo', texto: 'Tecnología Bluetooth® 5.0.' }]);
+  });
+});
+
+// Cactus bailarín (0d76e37c): lo guardado hoy, tal cual lo ve el cliente
+const CACTUS_GUARDADA = `🌵 Cactus Bailarín Interactivo
+
+El juguete viral que baila, canta e imita voces. Diversión asegurada para toda la familia.
+
+• 📈 Alta demanda: Los productos divertidos y virales arrasan en redes y son un imán para compras por impulso y regalos.
+• ✅ Baja tasa de devoluciones: Al cumplir su promesa de entretenimiento, generan satisfacción y baja tasa de devolución.
+
+🔍 Especificaciones
+
+• Tipo: juguete interactivo que baila y repite
+• Uso recomendado: entretenimiento infantil y hogar
+• Funciona con pilas AAA (no incluidas).
+
+🌟 Beneficios y puntos de venta
+
+• Baila, canta y repite lo que dice para divertir a todos
+• Producto viral muy atractivo en vídeo
+• Ideal como regalo original y compra por impulso
+
+🛑 Solución a puntos de dolor del cliente
+
+• Falta de un regalo divertido y diferente
+• Aburrimiento en casa: entretenimiento inmediato
+• Producto poco fotogénico: este arrasa en redes
+• Regalo para niños y adultos
+• Contenido viral en redes sociales
+• Compra por impulso de temporada
+
+🔥 Llamado a la acción
+
+📢 ¡Convierte la diversión en ventas con un producto viral y fotogénico! Un best-seller para campañas en redes.`;
+
+describe('descripciones reales: el cactus bailarín', () => {
+  it('quita "viral" como adjetivo y las frases de compra por impulso', () => {
+    expect(descripcionParaMostrar(CACTUS_GUARDADA, 'Cactus bailarín')).toEqual([
+      { tipo: 'titulo', texto: 'Cactus Bailarín Interactivo' },
+      { tipo: 'parrafo', texto: 'El juguete que baila, canta e imita voces. Diversión asegurada para toda la familia.' },
+      { tipo: 'titulo', texto: 'Especificaciones' },
+      { tipo: 'lista', items: ['Tipo: juguete interactivo que baila y repite', 'Uso recomendado: entretenimiento infantil y hogar', 'Funciona con pilas AAA (no incluidas).'] },
+      { tipo: 'titulo', texto: 'Características' },
+      { tipo: 'lista', items: ['Baila, canta y repite lo que dice para divertir a todos'] },
+    ]);
+  });
+});
+
+describe('avisos de descripción para el panel', () => {
+  it('detecta lo que aún sea de revendedor y las descripciones vacías o pobres', () => {
+    expect(conTextoDeVendedor(descripcionParaMostrar(MEMORIA_GUARDADA))).toBe(false);
+    expect(conTextoDeVendedor([{ tipo: 'parrafo', texto: 'Un éxito en TikTok' }])).toBe(true);
+    expect(descripcionPobre([], 'Lámpara')).toBe('vacia');
+    expect(descripcionPobre([{ tipo: 'parrafo', texto: 'Lámpara LED de mesa' }], 'Lámpara LED de mesa')).toBe('pobre');
+    expect(descripcionPobre(descripcionParaMostrar(MEMORIA_GUARDADA), 'Ajedrez memoria')).toBeNull();
   });
 });

@@ -22,6 +22,17 @@ describe('calidad del catálogo (solo marca, nunca borra)', () => {
     expect(motivosCalidad({ ...base, categoriaDudosa: true, categoriaProveedor: 'Belleza' })).toEqual(['Categoría dudosa (en el proveedor: Belleza)']);
   });
 
+  it('descripción con texto para revendedores, vacía o pobre (mirada como la ve el cliente)', () => {
+    // Lo que el filtro ya quita no se marca: el cliente no lo ve
+    expect(motivosCalidad({ ...base, nombre: 'Juego de memoria', descripcion: 'Juego de memoria de madera para entrenar la memoria y la concentración jugando en familia, para niños y adultos.\n\n• Alta demanda: arrasan en redes.' })).toEqual([]);
+    expect(motivosCalidad({ ...base, descripcion: '' })).toEqual(['Descripción vacía o pobre: el cliente no ve ninguna']);
+    expect(motivosCalidad({ ...base, nombre: 'Lámpara LED', descripcion: 'Lámpara LED' })).toEqual(['Descripción vacía o pobre: apenas dice más que el nombre']);
+    // Todo era texto para revendedores: al cliente no le queda nada
+    expect(motivosCalidad({ ...base, descripcion: '## Alta demanda\n\nSe vende sola en TikTok.' })).toEqual(['Descripción vacía o pobre: el cliente no ve ninguna']);
+    // Sin descripción en los datos (otros usos), no se mira
+    expect(motivosCalidad(base)).toEqual([]);
+  });
+
   it('la clave de duplicado ignora mayúsculas, tildes y signos', () => {
     expect(claveDuplicado('Máquina cortapelo profesional')).toBe(claveDuplicado('MAQUINA CORTAPELO PROFESIONAL!'));
   });

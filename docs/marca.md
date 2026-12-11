@@ -9,7 +9,7 @@ proveedor, ni hablar de dropshipping.
 | Sitio | Cómo |
 |---|---|
 | Nombres y opciones de producto | `sinProveedor()` (`backend/src/common/marca.ts`) al sincronizar, al mostrar y al calcular el carrito. |
-| Descripciones | Los filtros de `catalogo/descripcion.ts` quitan las frases, filas y secciones que nombran a un proveedor, al sincronizar y al mostrar. |
+| Descripciones | Los filtros de `catalogo/descripcion.ts` quitan las frases, filas y secciones que nombran a un proveedor, al sincronizar y al mostrar. Desde el 11/12/2026 también el texto para revendedores (alta demanda, puntos de venta o de dolor, winner, marketplaces, embalaje, contra reembolso, llamadas agresivas), los mayoristas y marcas de vendedor (StockLider, Green Lyca), códigos internos, enlaces, restos de IA, JavaScript pegado y emojis. Los `<p><strong>` cortos cuentan como títulos. En /admin se marcan (sin ocultar nada) las fichas con «Descripción con texto para revendedores» y «Descripción vacía o pobre». |
 | Envíos (ficha, carrito, checkout, pedido, Stripe, correos) | Se llaman «Envío», o «Envío (paquete N)» si el pedido sale de almacenes distintos (`etiquetaEnvio()`). La API pública no devuelve el nombre del proveedor. |
 | Estado de los paquetes | Los estados internos («enviado al proveedor», «confirmado») se enseñan como «En preparación». |
 | Seguimiento | Solo se enseña el enlace de la transportista; si apunta a un proveedor se quita (`urlSeguimientoPublica()`), en la app y en el correo. |
