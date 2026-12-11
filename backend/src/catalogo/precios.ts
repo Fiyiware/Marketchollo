@@ -23,9 +23,12 @@ export function redondearPrecio(cent: number, terminacion: number): number {
   return base >= cent ? base : base + 100;
 }
 
-/** PVP con IVA para un coste del proveedor sin IVA. */
-export function calcularPvp(costeCent: number, regla: ReglaPrecio): number {
-  const costeConIva = conIva(costeCent);
+/**
+ * PVP con IVA para un coste del proveedor sin IVA. `ivaProveedorPct`: el IVA
+ * con el que factura su proveedor (sin dato, el 21 %).
+ */
+export function calcularPvp(costeCent: number, regla: ReglaPrecio, ivaProveedorPct?: number | null): number {
+  const costeConIva = costeConIvaProveedor(costeCent, ivaProveedorPct);
   const conMargen = Math.ceil(costeConIva * (1 + regla.margenPct));
   const minimo = costeConIva + regla.margenMinCent;
   return redondearPrecio(Math.max(conMargen, minimo), regla.terminacionCent);
@@ -72,10 +75,67 @@ export function beneficioUnidad(
  * Coste con el IVA que de verdad factura el proveedor del producto. Sin dato
  * (null), el 21 % general. El proveedor 38 de Dropea factura con 0 %
  * (proveedores/dropea/iva-proveedor.ts). Para el beneficio y los márgenes;
- * el PVP se sigue calculando sobre el coste con el 21 % (ver `calcularPvp`).
+ * el PVP lo usa solo si no somos autónomos (ver `precioDeProducto`).
  */
 export function costeConIvaProveedor(costeCent: number, ivaProveedorPct?: number | null): number {
   return conIva(costeCent, ivaProveedorPct ?? IVA_GENERAL);
+}
+
+/** Los mínimos del filtro de rentabilidad (Ajustes, /admin → Umbrales). */
+export interface MinimosRentabilidad {
+  pvpMinimoCent: number;
+  beneficioMinimoCent: number;
+  margenNetoMinimoPct: number; // 0.15 = 15 %
+}
+
+/** IVA real del proveedor, para bajar el precio cuando factura con menos del 21 %. */
+export interface IvaParaPrecio {
+  ivaProveedorPct: number | null | undefined;
+  ivaDeducible: boolean;
+  minimos: MinimosRentabilidad;
+}
+
+/**
+ * El PVP más bajo (con la terminación de la casa) que cumple los mínimos sin
+ * ser autónomo: PVP mínimo, beneficio por unidad y margen neto.
+ */
+export function pvpMinimoRentable(
+  costeCent: number,
+  ivaProveedorPct: number | null | undefined,
+  minimos: MinimosRentabilidad,
+  terminacionCent: number,
+): number {
+  const coste = costeConIvaProveedor(costeCent, ivaProveedorPct);
+  // beneficio = PVP − coste − (1,5 % PVP + 0,25 €)
+  const porBeneficio = (coste + 25 + minimos.beneficioMinimoCent) / 0.985;
+  const porMargen = minimos.margenNetoMinimoPct < 0.985 ? (coste + 25) / (0.985 - minimos.margenNetoMinimoPct) : Infinity;
+  let pvp = redondearPrecio(Math.ceil(Math.max(minimos.pvpMinimoCent, porBeneficio, porMargen)), terminacionCent);
+  const cumple = (x: number) => {
+    const b = beneficioUnidad(x, costeCent, false, ivaProveedorPct);
+    return x >= minimos.pvpMinimoCent && b >= minimos.beneficioMinimoCent && b / x >= minimos.margenNetoMinimoPct;
+  };
+  while (!cumple(pvp)) pvp += 100; // por los redondeos de Stripe
+  return pvp;
+}
+
+/**
+ * PVP que toca a un producto.
+ *
+ * Por defecto, coste × 1,21 × (1 + margen), como siempre. Si el proveedor
+ * factura con MENOS del 21 % (el 38 de Dropea, con 0 %) y no somos
+ * autónomos, ese IVA no lo pagamos: el precio baja (coste con su IVA real ×
+ * (1 + margen)), pero nunca por debajo de lo que cumple los mínimos del filtro
+ * de rentabilidad (9,90 €, 2 €/ud y 15 % de margen neto) ni por encima del
+ * precio de siempre. Siendo autónomos se cobra el 21 % al cliente: precio de
+ * siempre.
+ */
+export function precioParaVender(costeCent: number, regla: ReglaPrecio, iva?: IvaParaPrecio): number {
+  const normal = calcularPvp(costeCent, regla);
+  const pct = iva?.ivaProveedorPct;
+  if (!iva || iva.ivaDeducible || pct === null || pct === undefined || pct >= IVA_GENERAL) return normal;
+  const rebajado = calcularPvp(costeCent, regla, pct);
+  const suelo = pvpMinimoRentable(costeCent, pct, iva.minimos, regla.terminacionCent);
+  return Math.min(normal, Math.max(rebajado, suelo));
 }
 
 /** PVP y descuento listos para guardar en el producto. */
@@ -83,8 +143,37 @@ export function precioDeProducto(
   costeCent: number,
   pvrCent: number | null | undefined,
   regla: ReglaPrecio,
+  iva?: IvaParaPrecio,
 ): { pvpCent: number; descuentoPct: number } {
-  const pvpCent = calcularPvp(costeCent, regla);
+  const pvpCent = precioParaVender(costeCent, regla, iva);
   const antes = precioAntes(pvpCent, pvrCent);
   return { pvpCent, descuentoPct: antes ? Math.round((1 - pvpCent / antes) * 100) : 0 };
+}
+
+/**
+ * Resumen de la bajada por IVA real (para el panel): de los productos dados,
+ * cuántos bajan y cuánto de media, frente al precio de siempre (coste × 1,21).
+ */
+export function resumenBajadaIva(
+  productos: { costeCent: number; ivaProveedorPct: number | null; regla: ReglaPrecio }[],
+  ivaDeducible: boolean,
+  minimos: MinimosRentabilidad,
+) {
+  let bajan = 0;
+  let sumaCent = 0;
+  let sumaPct = 0;
+  for (const p of productos) {
+    const antes = precioParaVender(p.costeCent, p.regla);
+    const despues = precioParaVender(p.costeCent, p.regla, { ivaProveedorPct: p.ivaProveedorPct, ivaDeducible, minimos });
+    if (despues >= antes) continue;
+    bajan++;
+    sumaCent += antes - despues;
+    sumaPct += (antes - despues) / antes;
+  }
+  return {
+    productos: productos.length,
+    bajan,
+    bajadaMediaCent: bajan ? Math.round(sumaCent / bajan) : 0,
+    bajadaMediaPct: bajan ? Math.round((sumaPct / bajan) * 1000) / 10 : 0,
+  };
 }

@@ -292,6 +292,7 @@ export class CuracionService implements OnApplicationBootstrap {
           },
           ivaDeducible: ajustes.ivaDeducible,
           ahora,
+          minimos: ajustes,
         }),
       ];
       const pospuesto = !!p.revisionPospuestaHasta && p.revisionPospuestaHasta > ahora;

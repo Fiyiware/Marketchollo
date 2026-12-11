@@ -1,4 +1,4 @@
-import { beneficioUnidad, calcularPvp, precioAntes, precioDeProducto, redondearPrecio } from './precios';
+import { beneficioUnidad, calcularPvp, precioAntes, precioDeProducto, precioParaVender, pvpMinimoRentable, redondearPrecio, resumenBajadaIva } from './precios';
 
 const regla = { margenPct: 0.35, margenMinCent: 150, terminacionCent: 90 };
 
@@ -54,5 +54,74 @@ describe('precioDeProducto', () => {
     // auriculares: coste 4,15 → 6,90 €; PVR 24,99 → -72 %
     expect(precioDeProducto(415, 2499, regla)).toEqual({ pvpCent: 690, descuentoPct: 72 });
     expect(precioDeProducto(415, null, regla)).toEqual({ pvpCent: 690, descuentoPct: 0 });
+  });
+});
+
+describe('proveedor con IVA 0 % (el 38 de Dropea): precio más bajo sin romper los mínimos', () => {
+  const regla = { margenPct: 0.35, margenMinCent: 150, terminacionCent: 90 };
+  const minimos = { pvpMinimoCent: 990, beneficioMinimoCent: 200, margenNetoMinimoPct: 0.15 };
+  const iva0 = { ivaProveedorPct: 0, ivaDeducible: false, minimos };
+  const cumple = (pvp: number, coste: number) => {
+    const b = beneficioUnidad(pvp, coste, false, 0);
+    return pvp >= 990 && b >= 200 && b / pvp >= 0.15;
+  };
+
+  it('baja el precio: coste 10 € → 13,90 € en vez de 16,90 €', () => {
+    expect(precioParaVender(1000, regla)).toBe(1690);
+    expect(precioParaVender(1000, regla, iva0)).toBe(1390);
+    expect(cumple(1390, 1000)).toBe(true);
+  });
+
+  it('nunca por debajo de 9,90 €', () => {
+    // Coste 5,50 €: con el 0 % saldría a 7,90 €; con el 21 % a 9,90 €
+    expect(precioParaVender(550, regla)).toBe(990);
+    expect(precioParaVender(550, regla, iva0)).toBe(990);
+  });
+
+  it('nunca por encima del precio de siempre', () => {
+    for (const coste of [300, 500, 700, 900, 1500, 3000, 8000]) {
+      expect(precioParaVender(coste, regla, iva0)).toBeLessThanOrEqual(precioParaVender(coste, regla));
+    }
+  });
+
+  it('si el precio rebajado no cumpliera beneficio ≥ 2 € y margen ≥ 15 %, se sube lo justo', () => {
+    // Margen muy bajo del producto (10 %): sin el suelo quedaría por debajo del 15 %
+    const flojo = { ...regla, margenPct: 0.1, margenMinCent: 0 };
+    for (const coste of [700, 1000, 2000, 5000]) {
+      const pvp = precioParaVender(coste, flojo, iva0);
+      if (pvp < precioParaVender(coste, flojo)) expect(cumple(pvp, coste)).toBe(true);
+    }
+    // Coste 10 € al 0 %: hace falta 12,44 € para 2 € de beneficio → 12,90 €
+    expect(pvpMinimoRentable(1000, 0, minimos, 90)).toBe(1290);
+    expect(cumple(1290, 1000)).toBe(true);
+    expect(cumple(1190, 1000)).toBe(false);
+  });
+
+  it('con IVA del 21 %, sin dato o siendo autónomo: el precio de siempre', () => {
+    expect(precioParaVender(1000, regla, { ...iva0, ivaProveedorPct: 0.21 })).toBe(1690);
+    expect(precioParaVender(1000, regla, { ...iva0, ivaProveedorPct: null })).toBe(1690);
+    expect(precioParaVender(1000, regla, { ...iva0, ivaDeducible: true })).toBe(1690);
+  });
+
+  it('precioDeProducto guarda el precio rebajado', () => {
+    expect(precioDeProducto(1000, null, regla, iva0).pvpCent).toBe(1390);
+  });
+});
+
+describe('resumenBajadaIva', () => {
+  const regla = { margenPct: 0.35, margenMinCent: 150, terminacionCent: 90 };
+  const minimos = { pvpMinimoCent: 990, beneficioMinimoCent: 200, margenNetoMinimoPct: 0.15 };
+  it('cuenta los que bajan y la bajada media', () => {
+    const r = resumenBajadaIva(
+      [
+        { costeCent: 1000, ivaProveedorPct: 0, regla }, // 16,90 → 13,90
+        { costeCent: 2000, ivaProveedorPct: 0, regla }, // 32,90 → 27,90
+        { costeCent: 400, ivaProveedorPct: 0, regla }, // 6,90 → 6,90 (no baja)
+      ],
+      false,
+      minimos,
+    );
+    expect(r).toMatchObject({ productos: 3, bajan: 2, bajadaMediaCent: 400 });
+    expect(resumenBajadaIva([{ costeCent: 1000, ivaProveedorPct: 0, regla }], true, minimos).bajan).toBe(0);
   });
 });

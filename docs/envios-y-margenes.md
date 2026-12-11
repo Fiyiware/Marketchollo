@@ -47,8 +47,13 @@ Pase lo que pase, el beneficio de un paquete nunca queda negativo
   **proveedor 38** factura con **0 %**; sin dato, 21 %. Tabla en
   `proveedores/dropea/iva-proveedor.ts`; se puede ampliar con
   `DROPEA_IVA_PROVEEDORES=38:0,541:21`.
-- El PVP se sigue calculando sobre coste × 1,21 (no cambia ningún precio). El
-  IVA real solo cambia beneficio, margen, filtro de rentabilidad y envío gratis.
+- PVP (desde la PR de precios del proveedor 38): si el proveedor factura con
+  menos del 21 % y no somos autónomos, el PVP sale de su coste con su IVA real
+  × (1 + margen), nunca por debajo de lo que cumple los mínimos (9,90 €, 2 €/ud,
+  15 % de margen neto) ni por encima del precio de siempre (coste × 1,21).
+  Siendo autónomos, precio de siempre (hay que cobrar el 21 % al cliente).
+  Se aplica en la sincronización (cada 4 h) o con «Recalcular precios».
+  `GET /api/admin/precios/bajada-iva` dice cuántos bajan y cuánto de media.
 
 ## Medidas y peso
 
