@@ -141,10 +141,10 @@ type Regla = [categoria: string, sub: string | null, re: RegExp, soloSiProveedor
  * Productos para adultos. Van a Salud › Masaje y relajación y, además, el
  * panel los marca para revisar (curacion/calidad.ts usa esta misma lista).
  * «Para adultos» suelto no basta (puzzles, juegos de mesa...): tiene que
- * venir con una palabra del ámbito íntimo.
+ * venir con una palabra del ámbito íntimo o ser «juguete para adultos».
  */
 export const RE_ADULTOS =
-  /\b(sensual(es)?|erotic\w*|sexual(es)?|sexo|vibrador(es|a|as)?|succionador(es|a|as)? (de clitoris|clitorial|para mujer)|succionador(es)? sexual(es)?|consolador(es)?|masturbador(es)?|plug anal|bolas chinas|lubricantes? (intimos?|sexual(es)?|anal(es)?)|juguetes? (sexual(es)?|eroticos?)|satisfyer|lenceria erotica|estimulador(es)? (de clitoris|clitorial|del punto g)|punto g)\b|(?=.*\b(intim[oa]s?|parejas?|placer|estimulacion|clitoris|lenceria)\b).*\bpara adultos\b/;
+  /\b(sensual(es)?|erotic\w*|sexual(es)?|sexo|vibrador(es|a|as)?|succionador(es|a|as)? (de clitoris|clitorial|para mujer)|succionador(es)? sexual(es)?|consolador(es)?|masturbador(es)?|plug anal|bolas chinas|lubricantes? (intimos?|sexual(es)?|anal(es)?)|juguetes? (sexual(es)?|eroticos?|para adultos)|satisfyer|lenceria erotica|estimulador(es)? (de clitoris|clitorial|del punto g)|punto g)\b|(?=.*\b(intim[oa]s?|parejas?|placer|estimulacion|clitoris|lenceria)\b).*\bpara adultos\b/;
 
 // Reglas por nombre del producto, EN ORDEN: la primera que coincide manda.
 // Texto ya normalizado (sin tildes). Siempre con \b: nada de trozos de palabra.
@@ -164,6 +164,8 @@ const REGLAS_NOMBRE: Regla[] = [
   ['salud', 'salud-masaje', /\bcorrector(es)? (de )?postur\w*|\bpostural(es)?\b/],
   // Higiene bucal: Belleza (no Hogar › Baño)
   ['belleza', 'belleza-bucal', /\b(cepillos? (de )?dientes|cepillos? dental(es)?|irrigador(es)? dental(es)?|limpiador(es)? dental(es)?|blanqueamiento dental|blanqueador(es)? dental(es)?|hilo dental|higiene (bucal|dental))\b/],
+  // Secador iónico/supersónico: Cabello solo si Dropea lo tiene en Belleza o Salud y cuidado personal
+  ['belleza', 'belleza-cabello', /\bsecador(es)? (ionicos?|supersonicos?)\b/, 'belleza'],
   // Brochas y rodillos de pintar: Bricolaje (las de maquillaje, más abajo)
   ['bricolaje', null, /\b(brochas?|rodillos?|pincel(es)?) (de |para )?(pintar|pintura|pared(es)?|barniz|esmalte de pared)\b|\bpintura (de|para) (pared(es)?|exterior(es)?|interior(es)?)\b|\bpintura plastica\b/],
   ['belleza', 'belleza-piel', /\b(masajead\w*|masaje|limpiador|cepillo) (facial|de cara|de ojos|para (la )?cara|para (los )?ojos)\b|\blimpieza facial\b/],
@@ -180,7 +182,7 @@ const REGLAS_NOMBRE: Regla[] = [
   ['belleza', 'belleza-perfumes', /\b(perfumes?|eau de (parfum|toilette|cologne)|fragancias?|colonias?|pour (femme|homme))\b/],
   ['belleza', 'belleza-maquillaje', /\b(maquillaje|maquillar|pintalabios|labial(es)?|sombras? de ojos|paletas? de (sombras|maquillaje)|brochas? (de |para )?(maquillaje|maquillar|base|polvos|colorete|sombras?|ojos|cara|cejas|kabuki)|kabuki|(set|kit|juego) de (\d+ )?brochas|limpia ?brochas|pestanas?|rimel|mascara de pestanas|corrector|colorete|delineador|esmalte)\b/],
   ['belleza', 'belleza-depilacion', /\b(depilad\w*|depilacion|afeitad\w*|\bipl\b|cera (caliente|depilatoria)|calentador(es)? de cera|barbas?|maquinillas? de afeitar|recortador(a|as|es)?)\b/],
-  ['belleza', 'belleza-cabello', /\b(rizador(a|es)?|alisador(a|es)?|planchas? (para|de) (el )?(cabello|pelo)|secador(es)? (de|para) (el )?(pelo|cabello)|secador(es)? (ionicos?|supersonicos?)|cepillos? (alisador|secador|moldeador|de pelo|para el pelo)|moldeador(es)? (de |para )?(el )?(pelo|cabello|rizos)|estilismo|estilizador|cortapelos?|maquinillas? (de )?cortapelos?|maquinas? (de )?cortar (el )?pelo|maquina cortapelos?|corte de pelo|champu|tinte|cabello|pelo)\b/],
+  ['belleza', 'belleza-cabello', /\b(rizador(a|es)?|alisador(a|es)?|planchas? (para|de) (el )?(cabello|pelo)|secador(es)? (de|para) (el )?(pelo|cabello)|cepillos? (alisador|secador|moldeador|de pelo|para el pelo)|moldeador(es)? (de |para )?(el )?(pelo|cabello|rizos)|estilismo|estilizador|cortapelos?|maquinillas? (de )?cortapelos?|maquinas? (de )?cortar (el )?pelo|maquina cortapelos?|corte de pelo|champu|tinte|cabello|pelo)\b/],
   ['belleza', 'belleza-piel', /\b(cosmetic\w*|serum|cremas? (facial|solar|hidratante|antiarrugas|corporal|de manos|de ojos|antiedad)|protector(es)? solar(es)?|spf ?\d+|mascarillas? (facial|de cara)|facial(es)?|unas|manicura|pedicura|lima de unas|exfoliante|antiarrugas|antimanchas)\b/],
 
   // Salud y bienestar
@@ -312,10 +314,10 @@ export function clasificar(nombre: string, categoriaProveedor?: string | null): 
   if (!sub) sub = SUB_POR_DEFECTO[categoriaId] ?? null;
 
   // Cualquier desacuerdo con la categoría del proveedor (category_id de Dropea) queda para revisar
-  // y también si la decide solo el proveedor y su categoría vale para varias nuestras
-  // ("Salud y cuidado personal": ¿Salud o Belleza?)
-  const dudosa =
-    categoriaId === 'otros' || (!!prov && !prov[1].includes(categoriaId)) || (origen === 'proveedor' && !!prov && prov[1].length > 1);
+  // y también si la decide solo "Salud y cuidado personal" (¿Salud o Belleza?). Iluminación
+  // también vale para dos nuestras, pero ahí Hogar › Iluminación es la buena: no se marca.
+  const saludOBelleza = !!prov && prov[1].includes('salud') && prov[1].includes('belleza');
+  const dudosa = categoriaId === 'otros' || (!!prov && !prov[1].includes(categoriaId)) || (origen === 'proveedor' && saludOBelleza);
   return { categoriaId, subcategoriaId: sub, dudosa, origen };
 }
 

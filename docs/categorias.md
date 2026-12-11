@@ -13,8 +13,8 @@ Las filas de `Categoria` (las subcategorías llevan `padreId`) las crea `asegura
 2. Si ninguna regla coincide, la **categoría del proveedor**. Dropea manda `category_id` y el nombre sale de `/dropshipper/products/categories` (con una tabla fija de respaldo, `CATEGORIAS_DROPEA`).
 3. Si tampoco hay nada, «Otros chollos».
 
-Es **dudosa** (para revisar en /admin) si la categoría que sale **no es la que corresponde al `category_id` de Dropea** (cualquier desacuerdo), o si acaba en «Otros». También si la decide solo la categoría del proveedor y esta vale para varias nuestras («Salud y cuidado personal»: ¿Salud o Belleza?). Así todo lo incierto queda para revisar.
-Con el CSV de la auditoría coincide en el 93 % de las categorías (1.512 de 1.622, 235 dudosas); las diferencias son casos discutibles: consolas en Juguetes, farolillos de camping en Deporte…
+Es **dudosa** (para revisar en /admin) si la categoría que sale **no es la que corresponde al `category_id` de Dropea** (cualquier desacuerdo), o si acaba en «Otros». También si la decide solo «Salud y cuidado personal» (¿Salud o Belleza?); «Iluminación» sin más pistas va a Hogar › Iluminación sin marcarse. Así todo lo incierto queda para revisar.
+Con el CSV de la auditoría coincide en el 93 % de las categorías (1.513 de 1.622, 212 dudosas); las diferencias son casos discutibles: consolas en Juguetes, farolillos de camping en Deporte…
 
 La que se aplica es esta **automática**. Para aplicarla sin sincronizar: /admin → «Recalcular categorías». El `category_id` de Dropea se rellena en la siguiente sincronización (la programada cada 4 h).
 
