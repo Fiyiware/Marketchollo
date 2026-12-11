@@ -52,8 +52,8 @@ describe('beneficioUnidad', () => {
 describe('precioDeProducto', () => {
   it('calcula el descuento frente al PVR', () => {
     // auriculares: coste 4,15 → 6,90 €; PVR 24,99 → -72 %
-    expect(precioDeProducto(415, 2499, regla)).toEqual({ pvpCent: 690, descuentoPct: 72 });
-    expect(precioDeProducto(415, null, regla)).toEqual({ pvpCent: 690, descuentoPct: 0 });
+    expect(precioDeProducto(415, 2499, regla)).toEqual({ pvpCent: 690, descuentoPct: 72, pvrCent: 2499 });
+    expect(precioDeProducto(415, null, regla)).toEqual({ pvpCent: 690, descuentoPct: 0, pvrCent: null });
   });
 });
 
@@ -123,5 +123,32 @@ describe('resumenBajadaIva', () => {
     );
     expect(r).toMatchObject({ productos: 3, bajan: 2, bajadaMediaCent: 400 });
     expect(resumenBajadaIva([{ costeCent: 1000, ivaProveedorPct: 0, regla }], true, minimos).bajan).toBe(0);
+  });
+});
+
+describe('precio mínimo propio (productos incorporados a mano)', () => {
+  const minimos = { pvpMinimoCent: 990, beneficioMinimoCent: 200, margenNetoMinimoPct: 0.15 };
+  const iva0 = { ivaProveedorPct: 0, ivaDeducible: false, minimos };
+  const iva21 = { ivaProveedorPct: 0.21, ivaDeducible: false, minimos };
+
+  it('leggins térmicos: 5,20 € de coste con IVA 0 % → 9,90 € con suelo; 8,90 € sin él', () => {
+    expect(precioDeProducto(520, 2999, regla, iva0, 990).pvpCent).toBe(990);
+    expect(precioDeProducto(520, 2999, regla, iva0).pvpCent).toBe(890);
+    expect(precioDeProducto(520, 2999, regla, iva0, null).pvpCent).toBe(890);
+  });
+
+  it('bata-manta: 4,15 € de coste con IVA 21 % → 9,90 €', () => {
+    expect(precioDeProducto(415, 3499, regla, iva21, 990).pvpCent).toBe(990);
+  });
+
+  it('es un suelo: si la fórmula da más, manda la fórmula', () => {
+    expect(precioDeProducto(1000, null, regla, undefined, 990).pvpCent).toBe(1690);
+  });
+
+  it('sin tachado: no guarda el PVR del proveedor y el descuento queda a 0', () => {
+    expect(precioDeProducto(520, 2999, regla, iva0, 990)).toEqual({ pvpCent: 990, descuentoPct: 0, pvrCent: null });
+    expect(precioAntes(990, precioDeProducto(520, 2999, regla, iva0, 990).pvrCent)).toBeNull();
+    // Sin suelo, el tachado de siempre
+    expect(precioDeProducto(520, 2999, regla, iva0).pvrCent).toBe(2999);
   });
 });

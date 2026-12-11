@@ -84,3 +84,44 @@ El formato del cuerpo del webhook está por **VERIFICAR** con un aviso real
 
 Tú decides en cada producto: «Está bien, avisar en 30 días», «Retirar de la
 tienda» (la sincronización ya no lo vuelve a poner) o «Volver a la tienda».
+
+## 5. Incorporar a mano productos que solo fallan por el precio mínimo
+
+Hay productos buenos (leggins y medias térmicas, mantas con mangas, zapatillas
+de casa…) que el filtro deja fuera **solo** porque la fórmula les da menos de
+9,90 € (p. ej. unos leggins de 5,20 € salen a 8,90 €). **No se baja el mínimo
+global**: dejaría pasar casi 2.000 productos baratos que el filtro quita a
+propósito. Se sacan uno a uno con un **precio mínimo propio**
+(`Producto.pvpMinimoCent`):
+
+```bash
+curl -X PUT "$URL/api/admin/productos/incorporar" \
+  -H "x-admin-token: $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{ "grupos": ["dropea-13638", "dropea-13257"], "pvpMinimoCent": 990,
+        "categoriaManualId": "moda", "subcategoriaManualId": "moda-ropa",
+        "coleccion": { "id": "navidad", "seccion": "frio" } }'
+```
+
+- Se aplica a **todas las variantes** de cada grupo (`grupo` = `dropea-<id del producto>`).
+- `pvpMinimoCent` (céntimos, con IVA) es un **suelo**: el PVP es el mayor entre
+  la fórmula y este. `null` lo quita.
+- Con el precio nuevo se vuelve a pasar el filtro (9,90 € / 2 € / 15 %). **Si
+  no llega, sigue sin publicarse**: no es un «publicar siempre».
+- **Sin tachado**: con precio mínimo propio se guarda `pvrCent = null`, así que
+  no sale «antes 29,99 €» (un precio que nunca hemos cobrado; Directiva Omnibus).
+  Si se quita el suelo, el PVR vuelve en la siguiente sincronización.
+- `categoriaManualId` / `subcategoriaManualId` (opcionales): categoría manual,
+  que la sincronización no pisa. `coleccion` (opcional): lo añade al final de esa
+  sección de la colección de temporada (docs/colecciones.md).
+- Todo se valida antes de tocar nada. La sincronización de cada 4 h respeta el
+  suelo y la categoría.
+
+Respuesta, por grupo, para revisarlo antes de darlo por bueno:
+`{ grupo, nombre, variantes, publicable, pvpCent, beneficioCent, margenNetoPct, motivoNoPublicable, enColeccion }`,
+más `noEncontrados`.
+
+Otros cambios que van con esto: el clasificador reconoce «leggins» (con una g),
+«medias», «panty», «bata» y «manta con mangas / con capucha / sudadera-manta»
+(Moda › Ropa), y la ficha oculta del selector «Opción» una variante sin opción
+cuando las demás la tienen (p. ej. una suelta de 1 unidad que saldría como
+«Única» junto a las tallas).

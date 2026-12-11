@@ -1,4 +1,4 @@
-import { calcularPvp } from '../catalogo/precios';
+import { calcularPvp, precioDeProducto } from '../catalogo/precios';
 import { evaluarRentabilidad, ReglasRentabilidad } from './rentabilidad';
 
 // Umbrales propuestos (docs/curacion-catalogo.md)
@@ -66,5 +66,36 @@ describe('filtro de rentabilidad', () => {
   it('se puede apagar el filtro, o publicar un producto concreto a mano', () => {
     expect(evaluarRentabilidad({ pvpCent: 290, costeCent: 100 }, { ...reglas, filtroRentabilidad: false }).publicable).toBe(true);
     expect(evaluarRentabilidad({ pvpCent: 290, costeCent: 100, publicarSiempre: true }, reglas).publicable).toBe(true);
+  });
+});
+
+describe('con precio mínimo propio', () => {
+  const minimos = { pvpMinimoCent: 990, beneficioMinimoCent: 200, margenNetoMinimoPct: 0.15 };
+
+  it('los leggins a 9,90 € pasan el filtro con ≥ 2 € y ≥ 15 %', () => {
+    const { pvpCent } = precioDeProducto(520, 2999, regla, { ivaProveedorPct: 0, ivaDeducible: false, minimos }, 990);
+    const r = evaluarRentabilidad({ pvpCent, costeCent: 520, ivaProveedorPct: 0 }, reglas);
+    expect(r.publicable).toBe(true);
+    // 9,90 − 5,20 − (0,15 + 0,25 de Stripe)
+    expect(r.beneficioCent).toBe(430);
+    expect(r.margenNetoPct).toBeGreaterThanOrEqual(0.15);
+  });
+
+  it('sin el suelo, 8,90 €: no se publica por el precio mínimo', () => {
+    const { pvpCent } = precioDeProducto(520, 2999, regla, { ivaProveedorPct: 0, ivaDeducible: false, minimos });
+    const r = evaluarRentabilidad({ pvpCent, costeCent: 520, ivaProveedorPct: 0 }, reglas);
+    expect(r.publicable).toBe(false);
+    expect(r.motivo).toMatch(/Precio 8,90\s€ por debajo del mínimo de 9,90\s€/);
+  });
+
+  it('un suelo que no llega a los mínimos no salta el filtro', () => {
+    // Suelo de 8,90 €: sigue por debajo del precio mínimo
+    const bajo = precioDeProducto(520, 2999, regla, { ivaProveedorPct: 0, ivaDeducible: false, minimos }, 890);
+    expect(evaluarRentabilidad({ pvpCent: bajo.pvpCent, costeCent: 520, ivaProveedorPct: 0 }, reglas).publicable).toBe(false);
+    // Suelo de 9,90 € con un coste de 8 € (21 %) = 9,68 €: la fórmula da más y manda ella
+    const caro = precioDeProducto(800, null, regla, undefined, 990);
+    expect(caro.pvpCent).toBe(1390);
+    // Y un PVP de 9,90 € con ese coste no pasaría: beneficio por debajo de 2 €
+    expect(evaluarRentabilidad({ pvpCent: 990, costeCent: 800 }, reglas).motivo).toMatch(/Beneficio/);
   });
 });

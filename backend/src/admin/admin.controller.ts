@@ -11,6 +11,7 @@ import { IdProveedor } from '../proveedores/adaptador';
 import { ProveedoresService } from '../proveedores/proveedores.service';
 import { SincronizacionService } from '../sincronizacion/sincronizacion.service';
 import { AjustesDto, MargenDto, ProveedorDto } from './dto/ajustes.dto';
+import { IncorporarDto, IncorporarService } from './incorporar';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -21,6 +22,7 @@ export class AdminController {
     private readonly sincronizacion: SincronizacionService,
     private readonly pedidos: PedidosService,
     private readonly proveedores: ProveedoresService,
+    private readonly incorporarSvc: IncorporarService,
   ) {}
 
   @Get('resumen')
@@ -172,6 +174,16 @@ export class AdminController {
       ...p,
       beneficioUnidadCent: beneficioUnidad(p.pvpCent, p.costeCent, ajustes.ivaDeducible, p.ivaProveedorPct),
     }));
+  }
+
+  /**
+   * Incorporar productos que el filtro deja fuera solo por el precio mínimo:
+   * precio mínimo propio, categoría manual y colección (admin/incorporar.ts).
+   * Va antes de productos/:id para que "incorporar" no se tome por un id.
+   */
+  @Put('productos/incorporar')
+  incorporar(@Body() dto: IncorporarDto) {
+    return this.incorporarSvc.incorporar(dto);
   }
 
   @Put('productos/:id')

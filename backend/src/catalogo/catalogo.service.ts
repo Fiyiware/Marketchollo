@@ -41,6 +41,17 @@ export const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> =
  */
 export const EN_TIENDA = { activo: true, publicable: true, retirado: false } as const;
 
+/**
+ * Las variantes que se enseñan en el selector «Opción». Si el grupo tiene
+ * variantes con opción (color-talla), las que vienen sin opción se ocultan:
+ * saldrían como «Única» junto a «AZUL - S», «AZUL - M»... (p. ej. una suelta
+ * con 1 unidad). La que se está viendo se queda siempre.
+ */
+export function opcionesVisibles<T extends { id: string; opcion: string | null }>(hermanas: T[], actual: string): T[] {
+  const conOpcion = hermanas.some((h) => h.opcion?.trim());
+  return conOpcion ? hermanas.filter((h) => h.opcion?.trim() || h.id === actual) : hermanas;
+}
+
 @Injectable()
 export class CatalogoService {
   constructor(
@@ -213,7 +224,7 @@ export class CatalogoService {
         envioCent: p.proveedor.envioCent,
         envioGratisDesdeCent: p.proveedor.envioGratisDesdeCent,
       },
-      opciones: hermanas
+      opciones: opcionesVisibles(hermanas, p.id)
         .map((h) => ({
           id: h.id,
           slug: slugPublico(h),
