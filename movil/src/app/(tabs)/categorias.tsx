@@ -7,6 +7,7 @@ import { ICONO_CATEGORIA } from '../../ui/iconos';
 import { Pantalla } from '../../ui/pantalla';
 import { Aviso, Cargando, Envoltorio, Titulo } from '../../ui/primitivos';
 import { useTema } from '../../lib/tema';
+import { titulos } from '../../lib/seo';
 
 export default function Categorias() {
   useTema(); // se repinta al cambiar de modo
@@ -18,7 +19,7 @@ export default function Categorias() {
   }, []);
 
   return (
-    <Pantalla>
+    <Pantalla titulo={titulos.categorias}>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 16 }}>
         <Titulo>Categorías</Titulo>
         {error ? <Aviso tipo="error">{error}</Aviso> : null}

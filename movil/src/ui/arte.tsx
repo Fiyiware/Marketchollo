@@ -24,9 +24,11 @@ interface Props {
   placeholder?: 'marca' | 'icono';
   // Avisa cuando no queda ninguna imagen que cargue (la galería la quita)
   onSinImagen?: () => void;
+  // Se pide ya, sin carga diferida (la foto grande de la ficha)
+  prioritaria?: boolean;
 }
 
-export function Arte({ imagen, alternativas, color, categoriaId, descuentoPct, nombre, estilo, radio = 0, placeholder = 'marca', onSinImagen }: Props) {
+export function Arte({ imagen, alternativas, color, categoriaId, descuentoPct, nombre, estilo, radio = 0, placeholder = 'marca', onSinImagen, prioritaria }: Props) {
   const candidatas = [imagen, ...(alternativas ?? [])].filter((u): u is string => !!u);
   const clave = candidatas.join('|');
   // Cuántas han fallado ya: se pinta la siguiente
@@ -34,7 +36,7 @@ export function Arte({ imagen, alternativas, color, categoriaId, descuentoPct, n
   useEffect(() => setFallos(0), [clave]);
   const actual = candidatas[fallos] ?? null;
   const caja = useRef<View>(null);
-  const cerca = useCerca(caja);
+  const cerca = useCerca(caja, prioritaria);
   useEffect(() => {
     if (!actual && candidatas.length && onSinImagen) onSinImagen();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,8 +113,8 @@ function SinFoto({ categoriaId, nombre }: { categoriaId?: string; nombre: string
  * caja está a menos de ~400 px de verse, también en los carruseles. En el
  * móvil nativo devuelve true siempre.
  */
-function useCerca(ref: RefObject<View | null>): boolean {
-  const web = Platform.OS === 'web' && typeof IntersectionObserver !== 'undefined';
+function useCerca(ref: RefObject<View | null>, ya = false): boolean {
+  const web = !ya && Platform.OS === 'web' && typeof IntersectionObserver !== 'undefined';
   const [cerca, setCerca] = useState(!web);
   useEffect(() => {
     if (!web || cerca) return;

@@ -9,7 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MAX_UNIDADES_POR_LINEA } from '../carrito/calculo';
 import { descripcionParaMostrar, descripcionPlana } from './descripcion';
 import { precioAntes } from './precios';
-import { FichaPublica, productoPublico, ProductoPublico } from './vista';
+import { esUuid, id8DeSlug } from './slug';
+import { FichaPublica, productoPublico, ProductoPublico, slugPublico } from './vista';
 
 export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion' | 'ventas';
 
@@ -161,7 +162,31 @@ export class CatalogoService {
     };
   }
 
-  async ficha(id: string): Promise<FichaPublica> {
+  /**
+   * El id de un producto a partir de lo que llega en la URL: su UUID (enlaces
+   * antiguos) o su slug. Un slug con el nombre cambiado o en mayúsculas también
+   * vale mientras lleve los 8 primeros caracteres del id. null si no existe.
+   */
+  async resolverId(idOSlug: string): Promise<string | null> {
+    const valor = (idOSlug ?? '').trim();
+    if (!valor || valor.length > 200) return null;
+    if (esUuid(valor)) {
+      const p = await this.prisma.producto.findUnique({ where: { id: valor.toLowerCase() }, select: { id: true } });
+      return p?.id ?? null;
+    }
+    const slug = valor.toLowerCase();
+    const exacto = await this.prisma.producto.findUnique({ where: { slug }, select: { id: true } });
+    if (exacto) return exacto.id;
+    const id8 = id8DeSlug(slug);
+    if (!id8) return null;
+    const candidatos = await this.prisma.producto.findMany({ where: { id: { startsWith: id8 } }, select: { id: true }, take: 2 });
+    // Dos productos con los mismos 8 primeros: no se adivina
+    return candidatos.length === 1 ? candidatos[0].id : null;
+  }
+
+  async ficha(idOSlug: string): Promise<FichaPublica> {
+    const id = await this.resolverId(idOSlug);
+    if (!id) throw new NotFoundException('Este producto ya no está disponible.');
     const p = await this.prisma.producto.findUnique({ where: { id }, include: { categoria: true, subcategoria: true, proveedor: true } });
     if (!p || !p.publicable || p.retirado) throw new NotFoundException('Este producto ya no está disponible.');
     const hermanas = p.grupo
@@ -191,6 +216,7 @@ export class CatalogoService {
       opciones: hermanas
         .map((h) => ({
           id: h.id,
+          slug: slugPublico(h),
           opcion: h.opcion && sinProveedor(h.opcion),
           precioCent: h.pvpCent,
           antesCent: precioAntes(h.pvpCent, h.pvrCent),

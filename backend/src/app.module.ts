@@ -15,6 +15,7 @@ import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { PagosModule } from './pagos/pagos.module';
 import { PedidosModule } from './pedidos/pedidos.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { SeoModule } from './seo/seo.module';
 import { ProveedoresModule } from './proveedores/proveedores.module';
 import { SincronizacionModule } from './sincronizacion/sincronizacion.module';
 
@@ -38,6 +39,7 @@ import { SincronizacionModule } from './sincronizacion/sincronizacion.module';
     PagosModule,
     AdminModule,
     CuracionModule,
+    SeoModule,
   ],
   controllers: [VersionController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

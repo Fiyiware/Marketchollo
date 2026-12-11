@@ -41,6 +41,22 @@ const SCRIPT = `(function(){
   ajustar();
 })();`;
 
+// Las categorías principales (backend/src/proveedores/categorias.ts → ARBOL)
+const CATEGORIAS: [string, string][] = [
+  ['hogar', 'Hogar y cocina'],
+  ['electronica', 'Electrónica'],
+  ['belleza', 'Belleza y cuidado personal'],
+  ['moda', 'Moda y complementos'],
+  ['juguetes', 'Juguetes y bebés'],
+  ['salud', 'Salud y bienestar'],
+  ['deporte', 'Deporte y aire libre'],
+  ['bricolaje', 'Bricolaje y herramientas'],
+  ['jardin', 'Jardín y exterior'],
+  ['coche', 'Coche y moto'],
+  ['mascotas', 'Mascotas'],
+  ['papeleria', 'Papelería y manualidades'],
+];
+
 export default function Html({ children }: PropsWithChildren) {
   return (
     <html lang="es">
@@ -49,12 +65,31 @@ export default function Html({ children }: PropsWithChildren) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
         <meta name="theme-color" content="#141414" />
-        <meta name="description" content="Marketchollo: chollos de electrónica, hogar, moda, belleza y más, con envío a la península en 24–72 horas." />
-        <title>Marketchollo · Chollos del día</title>
+        {/* De reserva (expo start): en producción el servidor (backend/src/seo) quita
+            estos dos y pone el título, la descripción, canonical, Open Graph y
+            JSON-LD de cada página. También quita el <title data-rh> vacío de expo-router. */}
+        <meta name="description" content="Chollos de electrónica, hogar, moda y belleza con envío a la península en 24-72 h y devolución en 14 días." />
+        <title>Marketchollo | Chollos online con envío en 24-72 h</title>
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
       </head>
       <body>
+        {/* Sin JavaScript: enlaces reales para llegar a las categorías */}
+        <noscript>
+          <p>
+            Marketchollo: chollos online con envío a la península. <a href="/categorias">Todas las categorías</a>
+          </p>
+          <ul>
+            {CATEGORIAS.map(([id, nombre]) => (
+              <li key={id}>
+                <a href={`/categoria/${id}`}>{nombre}</a>
+              </li>
+            ))}
+            <li>
+              <a href="/devoluciones">Devoluciones</a>
+            </li>
+          </ul>
+        </noscript>
         {children}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />
       </body>

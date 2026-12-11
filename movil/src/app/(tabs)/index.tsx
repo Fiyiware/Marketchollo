@@ -26,6 +26,7 @@ import { Esqueleto, Pulsable } from '../../ui/movimiento';
 import { Pantalla } from '../../ui/pantalla';
 import { Aviso, Envoltorio, Titulo } from '../../ui/primitivos';
 import { useTema } from '../../lib/tema';
+import { titulos } from '../../lib/seo';
 
 export default function Inicio() {
   useTema(); // se repinta al cambiar de modo
@@ -68,8 +69,10 @@ export default function Inicio() {
   ];
 
   return (
-    <Pantalla alRefrescar={refrescar} refrescando={refrescando}>
+    <Pantalla titulo={titulos.portada} alRefrescar={refrescar} refrescando={refrescando}>
       <Envoltorio estilo={{ paddingTop: 16, gap: 12 }}>
+        {/* El único h1 de la portada (para buscadores y lectores de pantalla) */}
+        <Titulo estilo={{ fontSize: 20, lineHeight: 24, letterSpacing: -0.3 }}>Chollos online con envío en 24-72 h</Titulo>
         <Bento ancha={ancha} maxDescuento={datos ? maxDescuento : error ? 0 : null} foto={fotoChollo} hayBaratos={!!datos?.baratos?.length} />
       </Envoltorio>
 

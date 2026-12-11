@@ -9,7 +9,7 @@ export function Logo({ tamano = 22, claro = true }: { tamano?: number; claro?: b
   const punta = Math.round(alto / 2.2);
   const ancho = punta + Math.round(tamano * 0.45);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }} accessibilityRole="header" accessibilityLabel="Marketchollo">
+    <View style={{ flexDirection: 'row', alignItems: 'center' }} role="img" accessibilityLabel="Marketchollo">
       <Text style={{ fontFamily: font.titulo, fontSize: tamano, color: claro ? colors.blancoFijo : colors.tinta, letterSpacing: -0.6 }}>
         Market
       </Text>

@@ -34,6 +34,7 @@ import {
   Titulo,
 } from "../../ui/primitivos";
 import { useTema } from '../../lib/tema';
+import { titulos } from '../../lib/seo';
 
 export default function Carrito() {
   useTema(); // se repinta al cambiar de modo
@@ -70,7 +71,7 @@ export default function Carrito() {
 
   if (!lineas.length) {
     return (
-      <Pantalla>
+      <Pantalla titulo={titulos.carrito} noIndexar>
         <Envoltorio
           estilo={{ paddingVertical: 48, alignItems: "center", gap: 16 }}
         >
@@ -83,7 +84,7 @@ export default function Carrito() {
   }
 
   return (
-    <Pantalla>
+    <Pantalla titulo={titulos.carrito} noIndexar>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20 }}>
         <Titulo>Tu carrito</Titulo>
         {pago === "cancelado" ? (

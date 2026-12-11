@@ -1,6 +1,7 @@
 // "He olvidado mi contraseña": se pide el email y se manda un enlace (30 min)
 // para elegir una nueva. La respuesta es la misma exista o no la cuenta.
-import Head from 'expo-router/head';
+import { titulos } from '../lib/seo';
+import { TituloPagina } from '../ui/titulo-pagina';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -36,10 +37,7 @@ export default function Recuperar() {
 
   return (
     <Pantalla atras>
-      <Head>
-        <title>Recuperar contraseña · Marketchollo</title>
-        <meta name="robots" content="noindex" />
-      </Head>
+      <TituloPagina titulo={titulos.recuperar} noIndexar />
       <Envoltorio estilo={{ paddingVertical: 24, gap: 16 }}>
         <Titulo>¿Has olvidado tu contraseña?</Titulo>
         {hecho ? (

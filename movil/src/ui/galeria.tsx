@@ -15,9 +15,11 @@ interface Props {
   categoriaId: string;
   descuentoPct?: number;
   nombre: string;
+  // La primera foto se pide ya, sin esperar a que esté cerca (es la imagen grande de la ficha: LCP)
+  prioritaria?: boolean;
 }
 
-export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nombre }: Props) {
+export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nombre, prioritaria }: Props) {
   const [ancho, setAncho] = useState(0);
   const [actual, setActual] = useState(0);
   const [rotas, setRotas] = useState<Set<string>>(new Set());
@@ -38,7 +40,7 @@ export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nom
   }, [imagenes.length, actual]);
 
   if (imagenes.length <= 1) {
-    return <Arte imagen={imagenes[0] ?? null} color={color} categoriaId={categoriaId} descuentoPct={descuentoPct} nombre={nombre} radio={radius.xl} />;
+    return <Arte prioritaria={prioritaria} imagen={imagenes[0] ?? null} color={color} categoriaId={categoriaId} descuentoPct={descuentoPct} nombre={nombre} radio={radius.xl} />;
   }
 
   const ir = (i: number) => {
@@ -70,7 +72,7 @@ export function Galeria({ imagenes: todas, color, categoriaId, descuentoPct, nom
             getItemLayout={(_, i) => ({ length: ancho, offset: ancho * i, index: i })}
             renderItem={({ item, index }) => (
               <View style={{ width: ancho, height: ancho }}>
-                <Arte imagen={item} onSinImagen={() => quitar(item)} color={color} categoriaId={categoriaId} nombre={`${nombre}, imagen ${index + 1} de ${imagenes.length}`} descuentoPct={index === 0 ? descuentoPct : undefined} estilo={{ width: ancho }} />
+                <Arte prioritaria={prioritaria && index === 0} imagen={item} onSinImagen={() => quitar(item)} color={color} categoriaId={categoriaId} nombre={`${nombre}, imagen ${index + 1} de ${imagenes.length}`} descuentoPct={index === 0 ? descuentoPct : undefined} estilo={{ width: ancho }} />
               </View>
             )}
           />

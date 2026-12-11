@@ -18,16 +18,18 @@ import { Estrellas, MasVendido, Precio } from './primitivos';
 
 export function TarjetaProducto({ p, ancho }: { p: Producto; ancho?: number }) {
   const foto = useRef<View>(null);
+  // URL limpia (/producto/{slug}); con un servidor antiguo, el id
+  const ruta = p.slug ?? p.id;
   const alTocar = () => {
     if (!p.imagen) return;
-    void medir(foto).then((c) => c && prepararTransicion(p.id, c, urlImagen(p.imagen!)));
+    void medir(foto).then((c) => c && prepararTransicion(ruta, c, urlImagen(p.imagen!)));
   };
   return (
     // El ancho va en una caja aparte: Link con asChild no respeta los estilos
     // que son funciones, y las tarjetas salían cada una de un tamaño.
     // El "+" va fuera del enlace: dentro, en la web, abriría la ficha.
     <View style={{ width: ancho }}>
-      <Link href={`/producto/${p.id}`} asChild>
+      <Link href={`/producto/${ruta}`} asChild>
         <Pulsable
           accessibilityRole="link"
           onPressIn={alTocar}

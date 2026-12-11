@@ -13,7 +13,7 @@ export function Descripcion({ bloques }: { bloques: BloqueDescripcion[] }) {
       {bloques.map((b, i) => {
         if (b.tipo === 'titulo') {
           return (
-            <Text key={i} accessibilityRole="header" style={{ fontFamily: font.tituloBold, fontSize: 17, color: colors.tinta, marginTop: i ? 8 : 0 }}>
+            <Text key={i} role="heading" aria-level={3} style={{ fontFamily: font.tituloBold, fontSize: 17, color: colors.tinta, marginTop: i ? 8 : 0 }}>
               {b.texto}
             </Text>
           );

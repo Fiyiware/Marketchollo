@@ -6,9 +6,17 @@ import type { Categoria, Producto } from '@prisma/client';
 import type { Bloque } from './descripcion';
 import { nombreParaCliente } from '../common/marca';
 import { precioAntes } from './precios';
+import { slugDeProducto } from './slug';
+
+/** El slug guardado; si aún no lo tiene (producto anterior al relleno), el que tendrá. */
+export function slugPublico(p: { id: string; nombre: string; slug?: string | null }): string {
+  return p.slug || slugDeProducto(nombreParaCliente(p.nombre), p.id);
+}
 
 export interface ProductoPublico {
   id: string;
+  // URL limpia: /producto/{slug} (catalogo/slug.ts)
+  slug: string;
   nombre: string;
   categoria: { id: string; nombre: string; color: string };
   subcategoria: { id: string; nombre: string } | null;
@@ -40,6 +48,7 @@ export interface FichaPublica extends ProductoPublico {
   // Las otras variantes del mismo producto (color, talla...)
   opciones: {
     id: string;
+    slug: string;
     opcion: string | null;
     precioCent: number;
     antesCent: number | null;
@@ -53,9 +62,11 @@ export interface FichaPublica extends ProductoPublico {
 export function productoPublico(p: Producto & { categoria: Categoria; subcategoria?: Categoria | null }): ProductoPublico {
   const antes = precioAntes(p.pvpCent, p.pvrCent);
   const visibles = imagenesVisibles(p);
+  const nombre = nombreParaCliente(p.nombre);
   return {
     id: p.id,
-    nombre: nombreParaCliente(p.nombre),
+    slug: slugPublico(p),
+    nombre,
     categoria: { id: p.categoria.id, nombre: p.categoria.nombre, color: p.categoria.color },
     subcategoria: p.subcategoria ? { id: p.subcategoria.id, nombre: p.subcategoria.nombre } : null,
     imagen: imagenParaCliente(visibles[0], true),

@@ -96,6 +96,8 @@ export interface Portada {
 
 export interface Producto {
   id: string;
+  // URL limpia: /producto/{slug} (puede faltar si el servidor es anterior)
+  slug?: string;
   nombre: string;
   categoria: { id: string; nombre: string; color: string };
   subcategoria?: { id: string; nombre: string } | null;
@@ -125,7 +127,7 @@ export interface Ficha extends Producto {
   imagenes: string[];
   opcion: string | null;
   maxCantidad: number;
-  opciones: { id: string; opcion: string | null; precioCent: number; antesCent: number | null; disponible: boolean; imagen: string | null }[];
+  opciones: { id: string; slug?: string; opcion: string | null; precioCent: number; antesCent: number | null; disponible: boolean; imagen: string | null }[];
   envio: EnvioProveedor;
   // Se puede pagar al recibir (contra reembolso)
   pagoAlRecibir: boolean;

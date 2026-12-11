@@ -5,7 +5,8 @@
 //  - /pedido/<uuid>: desde "Mis pedidos" o al volver de pagar (con sesión).
 //  - /pedido/MC-000123?t=<token>: el enlace de los correos, sin iniciar
 //    sesión (token firmado; ver backend/src/pedidos/token-pedido.ts).
-import Head from 'expo-router/head';
+import { titulos } from '../../lib/seo';
+import { TituloPagina } from '../../ui/titulo-pagina';
 import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
@@ -72,11 +73,7 @@ export default function PantallaPedido() {
 
   return (
     <Pantalla atras>
-      <Head>
-        <title>{p ? `Pedido ${p.numero} · Marketchollo` : 'Tu pedido · Marketchollo'}</title>
-        <meta name="robots" content="noindex" />
-        <meta name="referrer" content="no-referrer" />
-      </Head>
+      <TituloPagina titulo={p ? `Pedido ${p.numero} | Marketchollo` : titulos.pedido} noIndexar sinReferrer />
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20 }}>
         {pago === 'ok' || pago === 'recibir' ? (
           <View style={{ backgroundColor: colors.amarillo, borderRadius: radius.md, padding: 20, gap: 6 }}>
