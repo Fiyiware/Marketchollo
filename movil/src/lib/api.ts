@@ -318,6 +318,10 @@ export interface FilaRendimiento {
   motivoNoPublicable: string | null;
   publicarSiempre: boolean;
   retirado: boolean;
+  oculto: boolean;
+  motivoOculto: string | null;
+  precioMercadoCent: number | null;
+  precioMercadoFuente: string | null;
   masVendido: boolean;
   ventas30d: number;
   ventas90d: number;
@@ -403,7 +407,7 @@ export const admin = {
   fijarFotoCategoria: (t: string, id: string, productoId: string | null, indice?: number) =>
     pedir<{ id: string; manual: string | null }>(`/admin/categorias/${id}/foto`, { method: 'PUT', admin: t, body: { productoId, indice } }),
   reclasificar: (t: string) => pedir<{ revisados: number; cambiados: number }>('/admin/categorias/reclasificar', { method: 'POST', admin: t }),
-  decidir: (t: string, id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) =>
+  decidir: (t: string, id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean; precioMercadoCent?: number | null; precioMercadoFuente?: string | null }) =>
     pedir<{ ok: true }>(`/admin/productos/${id}/decision`, { method: 'PUT', admin: t, body: d }),
   resenas: (t: string, estado: string) => pedir<{ total: number; resenas: ResenaAdmin[] }>(`/admin/resenas?estado=${estado}`, { admin: t }),
   moderar: (t: string, id: string, estado: 'aprobada' | 'rechazada', motivo?: string) =>

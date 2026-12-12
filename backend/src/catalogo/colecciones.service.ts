@@ -220,7 +220,7 @@ export class ColeccionesService {
     const filas = await this.prisma.coleccionProducto.findMany({
       where: { coleccion: id },
       orderBy: [{ seccion: 'asc' }, { orden: 'asc' }],
-      include: { producto: { select: { id: true, slug: true, nombre: true, pvpCent: true, stock: true, activo: true, publicable: true, retirado: true, motivoNoPublicable: true } } },
+      include: { producto: { select: { id: true, slug: true, nombre: true, pvpCent: true, stock: true, activo: true, publicable: true, retirado: true, oculto: true, motivoNoPublicable: true } } },
     });
     return {
       id,
@@ -233,7 +233,7 @@ export class ColeccionesService {
           id: s.id,
           nombre: s.nombre,
           asignados: deEsta.length,
-          aLaVenta: deEsta.filter((f) => f.producto.activo && f.producto.publicable && !f.producto.retirado && f.producto.stock > 0).length,
+          aLaVenta: deEsta.filter((f) => f.producto.activo && f.producto.publicable && !f.producto.retirado && !f.producto.oculto && f.producto.stock > 0).length,
           productos: deEsta.map((f) => ({
             orden: f.orden,
             id: f.producto.id,
@@ -241,7 +241,7 @@ export class ColeccionesService {
             nombre: f.producto.nombre,
             pvpCent: f.producto.pvpCent,
             stock: f.producto.stock,
-            aLaVenta: f.producto.activo && f.producto.publicable && !f.producto.retirado && f.producto.stock > 0,
+            aLaVenta: f.producto.activo && f.producto.publicable && !f.producto.retirado && !f.producto.oculto && f.producto.stock > 0,
             motivoNoPublicable: f.producto.motivoNoPublicable,
             retirado: f.producto.retirado,
           })),

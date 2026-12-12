@@ -15,6 +15,9 @@ export class DecisionProductoDto {
   @IsOptional() @IsInt() @Min(0) @Max(365) posponerDias?: number;
   @IsOptional() @IsBoolean() publicarSiempre?: boolean;
   @IsOptional() @IsBoolean() retirado?: boolean;
+  // Precio de referencia del mercado, con IVA (0 o null = quitarlo) y dónde se vio
+  @IsOptional() @IsInt() @Min(0) @Max(10000000) precioMercadoCent?: number | null;
+  @IsOptional() @IsString() @MaxLength(120) precioMercadoFuente?: string | null;
 }
 
 export class IncidenciaManualDto {

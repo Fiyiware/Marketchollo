@@ -43,7 +43,11 @@ export const ORDENES: Record<Orden, Prisma.ProductoOrderByWithRelationInput[]> =
  * Lo que se puede enseñar en la tienda: lo tiene el proveedor, pasa el filtro
  * de rentabilidad y el admin no lo ha retirado.
  */
-export const EN_TIENDA = { activo: true, publicable: true, retirado: false } as const;
+export const EN_TIENDA = { activo: true, publicable: true, retirado: false, oculto: false } as const;
+
+/** Lo mismo para una fila ya leída. */
+export const estaEnTienda = (p: { activo: boolean; publicable: boolean; retirado: boolean; oculto: boolean }) =>
+  p.activo && p.publicable && !p.retirado && !p.oculto;
 
 /**
  * Las variantes que se enseñan en el selector «Opción». Si el grupo tiene
@@ -253,7 +257,7 @@ export class CatalogoService {
     const id = await this.resolverId(idOSlug);
     if (!id) throw new NotFoundException('Este producto ya no está disponible.');
     const p = await this.prisma.producto.findUnique({ where: { id }, include: { categoria: true, subcategoria: true, proveedor: true } });
-    if (!p || !p.publicable || p.retirado) throw new NotFoundException('Este producto ya no está disponible.');
+    if (!p || !p.publicable || p.retirado || p.oculto) throw new NotFoundException('Este producto ya no está disponible.');
     const hermanas = p.grupo
       ? await this.prisma.producto.findMany({
           where: { grupo: p.grupo, ...EN_TIENDA },

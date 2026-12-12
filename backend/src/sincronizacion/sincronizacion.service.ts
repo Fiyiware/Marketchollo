@@ -19,6 +19,7 @@ import { AjustesService } from '../common/ajustes.service';
 import { descripcionParaGuardar } from '../catalogo/descripcion';
 import { margenAplicable, precioDeProducto } from '../catalogo/precios';
 import { evaluarRentabilidad, ReglasRentabilidad } from '../curacion/rentabilidad';
+import { motivoOcultar } from '../curacion/ocultar';
 import { ImagenesService } from '../imagenes/imagenes.service';
 import { imagenesVisibles } from '../imagenes/elegir';
 import { PrismaService } from '../prisma/prisma.service';
@@ -56,6 +57,9 @@ export class SincronizacionService implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     if (process.env.SINCRONIZAR_AL_ARRANCAR === 'false') return;
     await this.asegurarBase();
+    await this.desactivarEjemploEnProduccion();
+    // Casos graves (ejemplo, vapeo...): fuera de la tienda desde el arranque
+    await this.revisarOcultos().catch((e) => this.logger.error(`No se pudieron revisar los ocultos: ${(e as Error).message}`));
     const hay = await this.prisma.producto.count();
     if (hay === 0) {
       this.logger.log('Catálogo vacío: primera sincronización');
@@ -85,6 +89,20 @@ export class SincronizacionService implements OnApplicationBootstrap {
         update: {},
         create: { id: a.id, nombre: a.nombre, ...a.envioPorDefecto },
       });
+    }
+  }
+
+  /**
+   * Un proveedor sin clave (modo ejemplo) se desactiva en producción: no
+   * sincroniza ni sale en los envíos de la tienda. Cuando tenga clave, se
+   * vuelve a activar desde /admin (PUT /api/admin/proveedores/:id {"activo": true}).
+   */
+  async desactivarEjemploEnProduccion() {
+    if (!esProduccion()) return;
+    for (const a of this.proveedores.todos()) {
+      if (a.modo !== 'ejemplo') continue;
+      const r = await this.prisma.proveedor.updateMany({ where: { id: a.id, activo: true }, data: { activo: false } });
+      if (r.count) this.logger.warn(`${a.id} está en modo ejemplo (sin clave): desactivado en producción`);
     }
   }
 
@@ -120,6 +138,11 @@ export class SincronizacionService implements OnApplicationBootstrap {
     }
     const proveedor = await this.prisma.proveedor.findUnique({ where: { id } });
     if (proveedor && !proveedor.activo) return { ...resumen, error: 'Proveedor desactivado.' };
+    // Sin clave, el adaptador da su catálogo de ejemplo: en producción no se
+    // guarda (no se puede enviar y sus valoraciones son inventadas)
+    if (adaptador.modo === 'ejemplo' && esProduccion()) {
+      return { ...resumen, error: 'Proveedor sin clave (modo ejemplo): en producción no se sincroniza.' };
+    }
 
     this.enCurso.add(id);
     const registro = await this.prisma.sincronizacion.create({ data: { proveedorId: id, modo: adaptador.modo } });
@@ -135,6 +158,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
       const diag = (adaptador as { diagnostico?: string }).diagnostico;
       if (resumen.vistos === 0 && diag) resumen.diagnostico = diag;
       await this.prisma.proveedor.update({ where: { id }, data: { ultimaSincronizacion: new Date() } });
+      await this.revisarOcultos({ proveedorId: id });
     } catch (e) {
       resumen.error = (e as Error).message;
       this.logger.error(`Sincronización de ${id} fallida: ${resumen.error}`);
@@ -306,7 +330,38 @@ export class SincronizacionService implements OnApplicationBootstrap {
         },
       });
     }
+    // El precio o "publicar aunque no pase" pueden cambiar si está fuera de mercado
+    await this.revisarOcultos(where);
     return productos.length;
+  }
+
+  /**
+   * Oculta los casos graves (curacion/ocultar.ts) y devuelve a la tienda los
+   * que ya no lo son. Solo toca `oculto` y `motivoOculto`: nunca borra ni
+   * retira. Se llama al arrancar, tras cada sincronización y cuando el admin
+   * cambia algo que influye (publicar aunque no pase, precio de mercado).
+   */
+  async revisarOcultos(where?: Prisma.ProductoWhereInput): Promise<{ ocultos: number; cambiados: number }> {
+    const enEjemplo = new Set<string>(this.proveedores.todos().filter((a) => a.modo === 'ejemplo').map((a) => a.id));
+    const ctxBase = { produccion: esProduccion() };
+    const filas = await this.prisma.producto.findMany({
+      ...(where ? { where } : {}),
+      select: {
+        id: true, proveedorId: true, refProveedor: true, nombre: true, nombreProveedor: true, publicarSiempre: true,
+        pvpCent: true, precioMercadoCent: true, precioMercadoFuente: true, oculto: true, motivoOculto: true,
+      },
+    });
+    let ocultos = 0;
+    let cambiados = 0;
+    for (const p of filas) {
+      const motivo = motivoOcultar(p, { ...ctxBase, adaptadorEnEjemplo: enEjemplo.has(p.proveedorId) });
+      if (motivo) ocultos++;
+      if (!!motivo === !!p.oculto && (motivo ?? null) === (p.motivoOculto ?? null)) continue;
+      await this.prisma.producto.update({ where: { id: p.id }, data: { oculto: !!motivo, motivoOculto: motivo } });
+      cambiados++;
+    }
+    if (cambiados) this.logger.log(`Casos graves: ${ocultos} ocultos (${cambiados} cambios)`);
+    return { ocultos, cambiados };
   }
 }
 
@@ -351,3 +406,5 @@ export function categoriaFinal(
   }
   return { ...base, categoriaId: auto, subcategoriaId: autoSub, categoriaDudosa: !!p.categoriaDudosa };
 }
+
+const esProduccion = () => process.env.NODE_ENV === 'production';

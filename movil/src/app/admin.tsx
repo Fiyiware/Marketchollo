@@ -376,7 +376,7 @@ function Rendimiento({ token, alFallar }: { token: string; alFallar: () => void 
     void cargar(1);
   }, [cargar, setError]);
 
-  const decidir = async (id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) => {
+  const decidir = async (id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean; precioMercadoCent?: number | null; precioMercadoFuente?: string | null }) => {
     try {
       await admin.decidir(token, id, d);
       await cargar(1);
@@ -469,7 +469,7 @@ function FilaProducto({
   cambiarCategoria,
 }: {
   p: FilaRendimiento;
-  decidir: (id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) => Promise<void>;
+  decidir: (id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean; precioMercadoCent?: number | null; precioMercadoFuente?: string | null }) => Promise<void>;
   arbol: CategoriaArbol[];
   cambiarCategoria: (id: string, categoriaId: string | null, subcategoriaId?: string | null) => Promise<void>;
 }) {
@@ -482,7 +482,13 @@ function FilaProducto({
     await decidir(p.id, d);
     setOcupado(false);
   };
-  const enTienda = p.publicable && !p.retirado;
+  const enTienda = p.publicable && !p.retirado && !p.oculto;
+  const [mercado, setMercado] = useState(p.precioMercadoCent ? String(p.precioMercadoCent / 100).replace('.', ',') : '');
+  const [fuente, setFuente] = useState(p.precioMercadoFuente ?? '');
+  const guardarMercado = () => {
+    const cent = Math.round(Number(mercado.replace(',', '.')) * 100);
+    void accion({ precioMercadoCent: Number.isFinite(cent) && cent > 0 ? cent : null, precioMercadoFuente: fuente.trim() || null });
+  };
   return (
     <View
       style={{
@@ -498,7 +504,7 @@ function FilaProducto({
         {p.masVendido ? <MasVendido pequeno /> : null}
         <Text style={{ fontFamily: font.semi, fontSize: 16, color: colors.tinta, flexShrink: 1 }}>{p.nombre}</Text>
         <Text style={{ fontFamily: font.texto, fontSize: 13, color: colors.apagado }}>
-          {p.proveedorId} · {enTienda ? 'en la tienda' : p.retirado ? 'retirado por ti' : 'no publicado'}
+          {p.proveedorId} · {enTienda ? 'en la tienda' : p.retirado ? 'retirado por ti' : p.oculto ? 'oculto automáticamente' : 'no publicado'}
         </Text>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -537,6 +543,11 @@ function FilaProducto({
           Aviso pospuesto hasta el {new Date(p.revisionPospuestaHasta).toLocaleDateString('es-ES')}.
         </Texto>
       ) : null}
+      {p.oculto && p.motivoOculto ? (
+        <Text style={{ fontFamily: font.medio, fontSize: 14, color: colors.rojo }}>
+          Oculto automáticamente (caso grave): {p.motivoOculto}. El cliente no lo ve; vuelve solo si deja de cumplirse.
+        </Text>
+      ) : null}
       {!p.publicable && p.motivoNoPublicable ? (
         <Texto apagado estilo={{ fontSize: 13 }}>
           No pasa el filtro de rentabilidad: {p.motivoNoPublicable}.
@@ -563,6 +574,20 @@ function FilaProducto({
         <Dato etiqueta="Devoluciones 90 d" valor={String(p.devoluciones90d)} malo={p.devoluciones90d > 0} />
         <Dato etiqueta="Días sin vender" valor={String(p.diasSinVender)} />
       </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+        <View style={{ width: 150 }}>
+          <Campo etiqueta="Precio de mercado (€)" value={mercado} onChangeText={setMercado} keyboardType="decimal-pad" placeholder="7,11" />
+        </View>
+        <View style={{ flexGrow: 1, minWidth: 200 }}>
+          <Campo etiqueta="Dónde (tienda y fecha)" value={fuente} onChangeText={setFuente} placeholder="PcComponentes, 12/12/2026" />
+        </View>
+        <Boton variante="fantasma" cargando={ocupado} onPress={guardarMercado}>
+          Guardar precio de mercado
+        </Boton>
+      </View>
+      <Texto apagado estilo={{ fontSize: 12 }}>
+        Si nuestro precio lo supera en un 10 % sale «para revisar»; en un 50 % o más, se oculta solo hasta que lo corrijas.
+      </Texto>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {p.revisar ? (
           <Boton variante="fantasma" cargando={ocupado} onPress={() => accion({ posponerDias: 30 })}>
@@ -573,7 +598,7 @@ function FilaProducto({
             Quitar aplazamiento
           </Boton>
         ) : null}
-        {!p.publicable || p.publicarSiempre ? (
+        {!p.publicable || p.oculto || p.publicarSiempre ? (
           <Boton variante="fantasma" cargando={ocupado} onPress={() => accion({ publicarSiempre: !p.publicarSiempre })}>
             {p.publicarSiempre ? 'Volver a aplicar el filtro' : 'Publicar aunque no pase el filtro'}
           </Boton>

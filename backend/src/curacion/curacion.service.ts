@@ -1,6 +1,7 @@
 // Curación del catálogo: "Más vendido", incidencias y panel de rendimiento.
 // (El filtro de rentabilidad va en la sincronización; las reseñas en
 // resenas.service.ts.) Ver docs/curacion-catalogo.md.
+import { comparaMercado } from './ocultar';
 import { imagenParaCliente } from '../imagenes/rutas';
 import { imagenPrincipal } from '../imagenes/elegir';
 import { Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
@@ -44,6 +45,11 @@ export interface FilaRendimiento {
   motivoNoPublicable: string | null;
   publicarSiempre: boolean;
   retirado: boolean;
+  // Caso grave oculto sin pasar por el panel (curacion/ocultar.ts)
+  oculto: boolean;
+  motivoOculto: string | null;
+  precioMercadoCent: number | null;
+  precioMercadoFuente: string | null;
   masVendido: boolean;
   ventas30d: number;
   ventas90d: number;
@@ -208,6 +214,7 @@ export class CuracionService implements OnApplicationBootstrap {
           imagenesRotas: true, conImagen: true, refProveedor: true, nombreProveedor: true, subcategoriaId: true,
           categoriaManualId: true, categoriaProveedor: true, categoriaDudosa: true, descripcion: true,
           pvpCent: true, costeCent: true, activo: true, publicable: true, motivoNoPublicable: true, publicarSiempre: true, retirado: true,
+          oculto: true, motivoOculto: true, precioMercadoCent: true, precioMercadoFuente: true,
           masVendido: true, ventas30d: true, ventas: true, ultimaVentaEn: true, createdAt: true, revisionPospuestaHasta: true,
           pesoGramos: true, pesoSinDato: true, ivaProveedorPct: true, vistoEn: true, margenPct: true,
         },
@@ -253,7 +260,7 @@ export class CuracionService implements OnApplicationBootstrap {
     // Fichas distintas con el mismo nombre (posibles duplicados): una por grupo
     const porNombre = new Map<string, Set<string>>();
     for (const p of productos) {
-      if (!p.publicable || p.retirado) continue;
+      if (!p.publicable || p.retirado || p.oculto) continue;
       const k = claveDuplicado(p.nombre);
       porNombre.set(k, (porNombre.get(k) ?? new Set()).add(claveGrupo(p)));
     }
@@ -283,6 +290,8 @@ export class CuracionService implements OnApplicationBootstrap {
       const motivos = [
         ...motivosRevision(metricas, ajustes),
         ...motivosCalidad({ ...p, mismoNombre: porNombre.get(claveDuplicado(p.nombre))?.size ?? 1 }),
+        // Por encima del precio de referencia del mercado que apuntó el admin
+        ...(comparaMercado(p) ? [comparaMercado(p)!.texto] : []),
         // Envío y margen: sin peso, precio desactualizado, pierde dinero
         ...motivosEnvioMargen(p, {
           regla: {
@@ -313,6 +322,10 @@ export class CuracionService implements OnApplicationBootstrap {
         motivoNoPublicable: p.motivoNoPublicable,
         publicarSiempre: p.publicarSiempre,
         retirado: p.retirado,
+        oculto: p.oculto,
+        motivoOculto: p.motivoOculto,
+        precioMercadoCent: p.precioMercadoCent,
+        precioMercadoFuente: p.precioMercadoFuente,
         masVendido: p.masVendido,
         ventas30d: p.ventas30d,
         ventas90d: metricas.unidades90d,
@@ -360,7 +373,7 @@ export class CuracionService implements OnApplicationBootstrap {
    */
   async escanearDescripciones() {
     const productos = await this.prisma.producto.findMany({
-      where: { activo: true, publicable: true, retirado: false },
+      where: { activo: true, publicable: true, retirado: false, oculto: false },
       select: { id: true, nombre: true, descripcion: true },
       orderBy: { nombre: 'asc' },
     });
@@ -370,7 +383,10 @@ export class CuracionService implements OnApplicationBootstrap {
     return { revisados: productos.length, conPistas: conPistas.length, productos: conPistas };
   }
 
-  async decidir(id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) {
+  async decidir(
+    id: string,
+    d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean; precioMercadoCent?: number | null; precioMercadoFuente?: string | null },
+  ) {
     const p = await this.prisma.producto.findUnique({ where: { id }, select: { id: true, grupo: true } });
     if (!p) throw new NotFoundException('Producto no encontrado.');
     const data: Prisma.ProductoUpdateManyMutationInput = {};
@@ -379,6 +395,10 @@ export class CuracionService implements OnApplicationBootstrap {
     }
     if (d.publicarSiempre !== undefined) data.publicarSiempre = d.publicarSiempre;
     if (d.retirado !== undefined) data.retirado = d.retirado;
+    if (d.precioMercadoCent !== undefined) {
+      data.precioMercadoCent = d.precioMercadoCent || null;
+      data.precioMercadoFuente = d.precioMercadoCent ? d.precioMercadoFuente?.trim() || null : null;
+    }
     // A todo el grupo: las variantes de un producto van juntas
     await this.prisma.producto.updateMany({ where: p.grupo ? { grupo: p.grupo } : { id }, data });
   }

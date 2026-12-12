@@ -80,7 +80,7 @@ function variante(id: string, grupo: string, extra: Fila = {}): Fila {
 function montar(filas: Fila[]) {
   const prisma = baseEnMemoria(filas);
   const ajustes = { leer: jest.fn(async () => AJUSTES) };
-  const sincronizacion = new SincronizacionService(prisma as never, {} as never, ajustes as never, { registrar: jest.fn() } as never);
+  const sincronizacion = new SincronizacionService(prisma as never, { todos: () => [] } as never, ajustes as never, { registrar: jest.fn() } as never);
   const colecciones = { anadir: jest.fn(async () => 1) };
   const svc = new IncorporarService(prisma as never, ajustes as never, sincronizacion, colecciones as never);
   return { svc, prisma, colecciones, sincronizacion };

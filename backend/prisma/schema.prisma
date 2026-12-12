@@ -163,6 +163,15 @@ model Producto {
   motivoNoPublicable     String?
   // El admin lo ha quitado de la tienda (la sincronización no lo vuelve a poner)
   retirado               Boolean   @default(false)
+  // Caso grave (curacion/ocultar.ts): ejemplo, vapeo, para adultos, imitación
+  // de marca o precio muy por encima del mercado. No llega al cliente aunque
+  // nadie revise el panel; no se borra y vuelve solo si deja de cumplirse.
+  oculto                 Boolean   @default(false)
+  motivoOculto           String?
+  // Precio de referencia del mercado (con IVA, lo apunta el admin) y dónde:
+  // "PcComponentes, 12/12/2026". Por encima avisa; un 50 % por encima, oculta.
+  precioMercadoCent      Int?
+  precioMercadoFuente    String?
   // El admin lo publica aunque no pase el filtro
   publicarSiempre        Boolean   @default(false)
   // "Para revisar" pospuesto por el admin hasta esta fecha

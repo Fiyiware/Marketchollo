@@ -125,3 +125,34 @@ Otros cambios que van con esto: el clasificador reconoce «leggins» (con una g)
 (Moda › Ropa), y la ficha oculta del selector «Opción» una variante sin opción
 cuando las demás la tienen (p. ej. una suelta de 1 unidad que saldría como
 «Única» junto a las tallas).
+
+## Casos graves: se ocultan solos (12/12/2026)
+
+Luiggi cambió la regla «nunca borrar, solo marcar» por **«marcar y, en los
+casos graves, ocultar»**. Sigue sin borrarse nada de la base de datos.
+
+`curacion/ocultar.ts` decide qué es grave; `SincronizacionService.revisarOcultos()`
+pone `oculto = true` y `motivoOculto` al arrancar, tras cada sincronización y
+cuando el admin cambia algo que influye. Un producto oculto no sale en ningún
+listado, ficha, carrito, colección ni sitemap (`EN_TIENDA` y `estaEnTienda`).
+Vuelve solo en cuanto deja de cumplir la regla.
+
+| Caso | ¿El admin lo puede publicar? |
+| --- | --- |
+| Producto de ejemplo (proveedor sin clave) en producción | No |
+| Vapeo, nicotina, CBD (sin control de edad; Ley 28/2005, RD 1044/2026) | No |
+| Para adultos (`RE_ADULTOS`) | Sí: «Publicar aunque no pase el filtro» |
+| Imitación de marca («tipo iPhone», «mini iPhone») | Sí, igual |
+| Precio ≥ 50 % por encima del precio de mercado apuntado | Sí, igual |
+
+Además, en producción un proveedor sin clave (hoy BigBuy) no se sincroniza y se
+desactiva al arrancar: no sale en los envíos de la tienda. Cuando tenga clave,
+se reactiva con `PUT /api/admin/proveedores/bigbuy {"activo": true}`.
+
+### Precio de referencia del mercado
+
+En /admin → Rendimiento, cada producto tiene «Precio de mercado (€)» y «Dónde».
+Se apunta a mano el precio del mismo producto en PcComponentes, MediaMarkt o
+Amazon.es. Si nuestro precio lo supera en un 10 % sale «para revisar»; si lo
+supera en un 50 % o más, se oculta solo. No se rellena automáticamente:
+ninguna de esas tiendas tiene una API pública de precios que podamos usar.
