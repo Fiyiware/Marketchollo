@@ -55,6 +55,9 @@ export function Pie() {
           <Link href="/devoluciones" style={estiloLinea}>
             Devoluciones en {plazoDevolucionDias} días
           </Link>
+          <Link href="/devoluciones" style={estiloLinea}>
+            Garantía legal de 3 años
+          </Link>
           {pagos.contraReembolso ? <Text style={estiloLinea}>Paga cuando lo recibas</Text> : null}
           {pagos.tarjeta ? <Text style={estiloLinea}>Pago seguro con tarjeta</Text> : null}
         </View>

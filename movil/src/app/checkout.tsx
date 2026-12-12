@@ -8,7 +8,7 @@
 // móvil se abre en el navegador seguro del sistema y Stripe vuelve a la app
 // por marketchollo://. El pedido solo se da por pagado cuando Stripe avisa al
 // servidor (webhook), no por haber vuelto.
-import { router } from 'expo-router';
+import { Link, router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
@@ -40,7 +40,7 @@ export default function Checkout() {
   const [r, setR] = useState<ResumenCarrito | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pagando, setPagando] = useState(false);
-  const { pagos } = useTienda();
+  const { pagos, plazoDevolucionDias } = useTienda();
   // Por defecto: tarjeta si la hay; si no, pago al recibir
   const [metodo, setMetodo] = useState<MetodoPago>(pagos.tarjeta ? 'tarjeta' : 'contra_reembolso');
 
@@ -216,6 +216,12 @@ export default function Checkout() {
                 {metodo === 'contra_reembolso' && r
                   ? `Pagarás ${euros(r.totalCent)} al repartidor. IVA incluido.`
                   : 'Pago seguro con Stripe. IVA incluido.'}
+              </Texto>
+              <Texto apagado estilo={{ fontSize: 13 }}>
+                {`Tienes ${plazoDevolucionDias} días para devolverlo sin dar explicaciones y 3 años de garantía legal si sale defectuoso. `}
+                <Link href="/devoluciones" style={{ textDecorationLine: 'underline' }}>
+                  Devoluciones y garantía
+                </Link>
               </Texto>
             </View>
           </View>

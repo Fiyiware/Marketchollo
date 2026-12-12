@@ -306,6 +306,7 @@ export default function PantallaProducto() {
                   {[
                     ...(p.pagoAlRecibir ? ['💶 Paga cuando lo recibas: en el checkout, elige «Paga al recibir».'] : []),
                     `↩️ Devolución durante ${plazoDevolucionDias} días.`,
+                    '🧾 Garantía legal de 3 años si sale defectuoso.',
                     '🛡️ Te devolvemos el dinero si no llega.',
                     '📍 Seguimiento del envío desde que sale del almacén.',
                   ].map((t) => (
@@ -314,7 +315,7 @@ export default function PantallaProducto() {
                     </Texto>
                   ))}
                   <Link href="/devoluciones" style={{ color: colors.apagado, textDecorationLine: 'underline', fontSize: 14, marginTop: 2 }}>
-                    Cómo funcionan las devoluciones
+                    Devoluciones y garantía
                   </Link>
                 </View>
               </View>

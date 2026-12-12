@@ -70,6 +70,7 @@ export default function Inicio() {
     '📦 Envío gratis según pedido',
     `↩️ Devolución en ${tienda.plazoDevolucionDias} días`,
     '🛡️ Te devolvemos el dinero si no llega',
+    '🧾 Garantía legal de 3 años',
   ];
 
   return (

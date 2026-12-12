@@ -42,7 +42,7 @@ export const titulos = {
   recuperar: `Recuperar contraseña | ${MARCA}`,
   restablecer: `Nueva contraseña | ${MARCA}`,
   noEncontrada: `Página no encontrada | ${MARCA}`,
-  devoluciones: (dias: number) => `Devoluciones en ${dias} días | ${MARCA}`,
+  devoluciones: (dias: number) => `Devoluciones en ${dias} días y garantía de 3 años | ${MARCA}`,
   categoria(nombre: string, padre?: string | null) {
     if (!padre) return conSufijo(nombre, `: chollos online | ${MARCA}`);
     const largo = `${nombre} baratos y chollos | ${MARCA}`;
