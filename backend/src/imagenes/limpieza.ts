@@ -71,3 +71,41 @@ export function aspecto(texto: number | null | undefined, max = textoMaximo()): 
   if (texto == null) return 'sin_medir';
   return texto <= max ? 'limpia' : 'infografia';
 }
+
+/**
+ * Huella de la imagen (dHash): se reduce a 9×8 en grises y cada bit dice si un
+ * píxel es más claro que el de su derecha. La misma foto, aunque cambie de
+ * tamaño, de compresión o de nombre, da la misma huella o casi (≤ 4 bits).
+ */
+export async function huellaImagen(imagen: Buffer): Promise<string> {
+  const { data } = await sharp(imagen, { animated: false, limitInputPixels: 100_000_000 })
+    .flatten({ background: '#ffffff' })
+    .resize(9, 8, { fit: 'fill' })
+    .greyscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return huellaDeGris(data);
+}
+
+/** dHash sobre 9×8 píxeles grises ya leídos: 16 caracteres hexadecimales. */
+export function huellaDeGris(p: Uint8Array): string {
+  let bits = 0n;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) bits = (bits << 1n) | (p[y * 9 + x] > p[y * 9 + x + 1] ? 1n : 0n);
+  }
+  return bits.toString(16).padStart(16, '0');
+}
+
+/** Bits distintos entre dos huellas (0 = idénticas; 64 = opuestas). */
+export function distanciaHuellas(a: string, b: string): number {
+  let x = BigInt(`0x${a}`) ^ BigInt(`0x${b}`);
+  let n = 0;
+  while (x) {
+    n += Number(x & 1n);
+    x >>= 1n;
+  }
+  return n;
+}
+
+/** Hasta aquí, dos fotos se consideran la misma. */
+export const HUELLA_MISMA_FOTO = 4;

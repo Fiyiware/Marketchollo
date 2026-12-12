@@ -157,3 +157,34 @@ Se apunta a mano el precio del mismo producto en PcComponentes, MediaMarkt o
 Amazon.es. Si nuestro precio lo supera en un 10 % sale «para revisar»; si lo
 supera en un 50 % o más, se oculta solo. No se rellena automáticamente:
 ninguna de esas tiendas tiene una API pública de precios que podamos usar.
+
+## El catálogo que se limpia solo (12/12/2026)
+
+`curacion/catalogo-limpio.ts`, funciones puras que usan la sincronización y el
+panel.
+
+**Se ocultan solos** (caso grave, `oculto = true`; el admin los puede volver a
+publicar con «Publicar aunque no pase el filtro»):
+
+- Sin descripción que el cliente pueda ver.
+- Una sola foto, o ninguna. Se desactiva con `OCULTAR_CON_UNA_FOTO=false`
+  (entonces solo se marca). En la copia de producción del 12/12 eran 508 de
+  1.889 fichas: es la regla que más quita.
+- Duplicado evidente: misma foto (huella a ≤ 4 bits) y nombre parecido (≥ 50 %
+  de palabras en común). Se queda a la vista el más barato.
+
+**Solo se marcan** («para revisar» en /admin → Rendimiento):
+
+- Pocas fotos (menos de 3).
+- Foto principal con mucho texto (`Imagen.texto` > 0,15: letras en chino,
+  fichas técnicas). En la copia de producción, 122 fotos principales.
+- Misma foto que otra ficha con un nombre distinto.
+- Nombre casi igual (≥ 75 % de palabras en común) con otro precio.
+- Posibles faltas de ortografía: una lista corta de faltas frecuentes en las
+  fichas de los proveedores, palabras repetidas y letras estiradas. Es un
+  corrector básico: no corrige nada.
+
+**Huella de la imagen** (`Imagen.huella`, dHash de 64 bits): se calcula al copiar
+cada foto al bucket. Las que ya estaban copiadas se miden poco a poco (60 por
+minuto, `IMAGENES_MEDIR_POR_MINUTO`), así que los duplicados por foto aparecen
+en las horas siguientes al despliegue.
