@@ -31,3 +31,6 @@ El cliente solo ve `/api/img/<token>` (grande, 1600 px) y `/api/img/<token>?v=m`
 
 Variables nuevas (opcionales): `IMAGENES_MAX_MB` (60), `IMAGENES_REVISAR_CRON`,
 `IMAGENES_ROTAS_CRON`, `IMAGENES_REHACER_POR_MINUTO`, `IMAGENES_SHARP_A_LA_VEZ` (2).
+
+## Texto (infografías)
+Cada imagen copiada guarda `Imagen.texto` (0..1, `imagenes/limpieza.ts`): cuánto parece una infografía o ficha con letras. Solo se usa para elegir la foto de las categorías (ver docs/categorias.md); la ficha y las tarjetas no cambian.

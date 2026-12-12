@@ -42,6 +42,10 @@ model Categoria {
   // Color de fondo de la tarjeta de la categoría (del prototipo)
   color   String      @default("#f4f3ee")
   orden   Int         @default(0)
+  // Foto fijada a mano desde /admin para la pantalla Categorías (una imagen
+  // de un producto, tal como se guarda en Producto.imagenes). Gana sobre la
+  // automática (catalogo/fotos-categoria.ts). null: la automática.
+  fotoManual String?
   // Subcategoría: su categoría principal (null en las principales). Árbol en
   // proveedores/categorias.ts (ARBOL); las filas las crea asegurarBase().
   padreId String?
@@ -447,6 +451,9 @@ model Imagen {
   error        String?
   tipo         String?
   bytes        Int?
+  // Parte de la imagen con aspecto de texto (0..1, imagenes/limpieza.ts): para
+  // no usar infografías como foto de categoría. null: aún sin medir.
+  texto        Float?
   // Cuándo se vuelve a probar una 'rota' (1 h, 6 h, 1 día, 3 días, luego semanal)
   reintentarEn DateTime?
   createdAt    DateTime  @default(now())

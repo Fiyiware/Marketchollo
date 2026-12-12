@@ -79,6 +79,23 @@ export interface Categoria {
   subcategorias?: { id: string; nombre: string; productos: number }[];
 }
 
+/** Fotos de categoría en el panel: la que sale, la fijada a mano y las posibles. */
+export interface FotosCategoriaAdmin {
+  id: string;
+  nombre: string;
+  color: string;
+  imagen: string | null;
+  manual: string | null;
+  candidatas: {
+    productoId: string;
+    nombre: string;
+    indice: number;
+    imagen: string | null;
+    texto: number | null;
+    aspecto: 'limpia' | 'infografia' | 'sin_medir';
+  }[];
+}
+
 /** Árbol completo de categorías (panel). */
 export interface CategoriaArbol {
   id: string;
@@ -381,6 +398,10 @@ export const admin = {
       admin: t,
       body: { filas },
     }),
+  fotosCategorias: (t: string) => pedir<FotosCategoriaAdmin[]>('/admin/categorias/fotos', { admin: t }),
+  // productoId null = volver a la foto automática
+  fijarFotoCategoria: (t: string, id: string, productoId: string | null, indice?: number) =>
+    pedir<{ id: string; manual: string | null }>(`/admin/categorias/${id}/foto`, { method: 'PUT', admin: t, body: { productoId, indice } }),
   reclasificar: (t: string) => pedir<{ revisados: number; cambiados: number }>('/admin/categorias/reclasificar', { method: 'POST', admin: t }),
   decidir: (t: string, id: string, d: { posponerDias?: number; publicarSiempre?: boolean; retirado?: boolean }) =>
     pedir<{ ok: true }>(`/admin/productos/${id}/decision`, { method: 'PUT', admin: t, body: d }),

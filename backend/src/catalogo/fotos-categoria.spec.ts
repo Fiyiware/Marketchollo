@@ -1,29 +1,63 @@
-import { CacheUnica, fotoDeProducto, minutosCache, SIN_FOTO } from './fotos-categoria';
+import { CacheUnica, candidatas, elegirCandidata, fotoDeCategoria, minutosCache, SIN_FOTO } from './fotos-categoria';
 
-describe('fotoDeProducto', () => {
-  const a = 'https://cdn.ejemplo.com/a.jpg';
-  const b = 'https://cdn.ejemplo.com/b.jpg';
-  const c = 'https://cdn.ejemplo.com/c.jpg';
-  const d = 'https://cdn.ejemplo.com/d.jpg';
+const img = (n: string) => `https://cdn.ejemplo.com/${n}.jpg`;
+const prod = (id: string, imagenes: string[], imagenesRotas: string[] = []) => ({ id, nombre: id, imagenes, imagenesRotas });
 
-  it('sin producto: sin foto (la app pinta el icono)', () => {
-    expect(fotoDeProducto(null)).toEqual(SIN_FOTO);
+describe('candidatas y elegirCandidata', () => {
+  it('se salta las infografías: imágenes siguientes y siguientes más vendidos', () => {
+    const productos = [prod('top', [img('a1'), img('a2')]), prod('segundo', [img('b1'), img('b2')])];
+    // El más vendido solo tiene infografías; del segundo, la 1.ª también lo es
+    const texto = new Map([[img('a1'), 0.3], [img('a2'), 0.2], [img('b1'), 0.15], [img('b2'), 0.02]]);
+    const lista = candidatas(productos, texto, 0.07);
+    expect(lista.map((c) => c.aspecto)).toEqual(['infografia', 'infografia', 'infografia', 'limpia']);
+    expect(elegirCandidata(lista)).toMatchObject({ productoId: 'segundo', indice: 1 });
   });
 
-  it('miniatura opaca de la primera que se ve, y dos alternativas', () => {
-    const f = fotoDeProducto({ imagenes: [a, b, c, d], imagenesRotas: [a] });
+  it('una limpia de un producto peor gana a una sin medir del más vendido', () => {
+    const lista = candidatas([prod('top', [img('a1')]), prod('otro', [img('b1')])], new Map([[img('b1'), 0.01]]), 0.07);
+    expect(elegirCandidata(lista)?.productoId).toBe('otro');
+  });
+
+  it('sin nada medido: la principal del más vendido (como antes)', () => {
+    const lista = candidatas([prod('top', [img('a1'), img('a2')]), prod('otro', [img('b1')])], new Map(), 0.07);
+    expect(elegirCandidata(lista)).toMatchObject({ productoId: 'top', indice: 0, aspecto: 'sin_medir' });
+  });
+
+  it('todas infografías: ninguna (la app pinta el icono)', () => {
+    const lista = candidatas([prod('top', [img('a1')])], new Map([[img('a1'), 0.4]]), 0.07);
+    expect(elegirCandidata(lista)).toBeNull();
+    expect(fotoDeCategoria(null, lista)).toEqual(SIN_FOTO);
+  });
+
+  it('respeta las rotas y como mucho 4 imágenes por producto, con su índice real', () => {
+    const lista = candidatas([prod('top', [img('r'), img('1'), img('2'), img('3'), img('4'), img('5')], [img('r')])], new Map(), 0.07);
+    expect(lista.map((c) => c.indice)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe('fotoDeCategoria', () => {
+  const lista = candidatas([prod('top', [img('a1'), img('a2'), img('a3')])], new Map([[img('a1'), 0.3]]), 0.07);
+
+  it('URL opaca en miniatura, con alternativas válidas y nunca el origen', () => {
+    const f = fotoDeCategoria(null, lista);
     expect(f.imagen).toMatch(/^\/api\/img\/[A-Za-z0-9_-]+\?v=m$/);
-    expect(f.alternativas).toHaveLength(2);
-    // Nunca la URL de origen (regla de marca)
+    expect(f.alternativas).toHaveLength(1); // a3 (a1 es infografía)
     expect(JSON.stringify(f)).not.toContain('ejemplo.com');
   });
 
-  it('estable: el mismo producto da siempre la misma URL (caché del navegador)', () => {
-    expect(fotoDeProducto({ imagenes: [b] })).toEqual(fotoDeProducto({ imagenes: [b] }));
+  it('estable: lo mismo da siempre la misma URL', () => {
+    expect(fotoDeCategoria(null, lista)).toEqual(fotoDeCategoria(null, lista));
   });
 
-  it('todas rotas: sin foto', () => {
-    expect(fotoDeProducto({ imagenes: [a], imagenesRotas: [a] })).toEqual(SIN_FOTO);
+  it('la fijada a mano gana, y la automática queda de alternativa', () => {
+    const auto = fotoDeCategoria(null, lista);
+    const f = fotoDeCategoria(img('manual'), lista);
+    expect(f.imagen).not.toBe(auto.imagen);
+    expect(f.alternativas[0]).toBe(auto.imagen);
+  });
+
+  it('una fijada a mano que no es una imagen válida se ignora', () => {
+    expect(fotoDeCategoria('javascript:alert(1)', lista)).toEqual(fotoDeCategoria(null, lista));
   });
 });
 

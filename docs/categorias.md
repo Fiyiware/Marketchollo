@@ -32,7 +32,14 @@ Motivos nuevos en `curacion/calidad.ts`: producto de ejemplo, raros o de prueba 
 `nombreParaCliente()` (`common/marca.ts`): sin proveedor, sin marca de vendedor ni su código (GL…), sin «(ID: …, SKU: …)», sin emojis y, si viene TODO EN MAYÚSCULAS, en minúsculas respetando siglas (LED, USB…). El original queda en `Producto.nombreProveedor`, solo para el panel.
 
 ## Foto de cada categoría (pantalla Categorías y fila de la portada)
-- La elige el servidor (`catalogo/fotos-categoria.ts`): la imagen principal (la primera que se ve) del **producto más vendido** de la categoría que esté en la tienda, con stock y con foto. Mismo orden que «Lo más vendido» (ventas 30 días, de siempre) y empate por id: siempre la misma.
-- Llega en `GET /api/categorias` y en la portada como `imagen` (miniatura `?v=m`, token fijo: la cachean navegador y CDN) y `alternativas` (las dos siguientes, por si la primera no carga).
-- Se guarda en memoria **6 h** (`FOTOS_CATEGORIA_MIN` para cambiarlo): estable entre cargas y sin una consulta por categoría en cada visita. Un cambio de categoría a mano se nota como mucho a las 6 h (o al reiniciar).
-- En la app (`ui/foto-categoria.tsx`): cuadrado con recorte *cover*, fondo suave del tema mientras carga y borde fino (se ve bien en claro y oscuro); en la web se pide al acercarse a la pantalla. Sin foto, o si no carga ninguna, el **icono de siempre** sobre el color de la categoría.
+- **Fijada a mano** en /admin → «Fotos de categorías» (`Categoria.fotoManual`): gana sobre la automática hasta que se pulse «Volver a la automática». API: `GET /api/admin/categorias/fotos` y `PUT /api/admin/categorias/:id/foto` `{productoId, indice}` (`productoId: null` = automática).
+- **Automática** (`catalogo/fotos-categoria.ts`): recorre los 12 más vendidos de la categoría (en tienda, con stock y con foto; mismo orden que «Lo más vendido», empate por id) y de cada uno sus 4 primeras imágenes que se ven, y elige la **primera limpia**. Se salta las que parecen infografía o llevan mucho texto (`Imagen.texto`, ver abajo). Si aún no hay ninguna medida, la primera sin medir (la principal del más vendido, como antes). Si todas parecen infografía: el icono.
+- Llega en `GET /api/categorias` y en la portada como `imagen` (miniatura `?v=m`, token fijo: la cachean navegador y CDN) y `alternativas` (las siguientes válidas, por si la primera no carga; con una fijada a mano, la automática queda de alternativa).
+- Se guarda en memoria **6 h** (`FOTOS_CATEGORIA_MIN`): estable entre cargas. Fijar una a mano se ve al momento.
+- En la app (`ui/foto-categoria.tsx`): cuadrado con recorte *cover*, fondo suave del tema mientras carga y borde fino (claro y oscuro); en la web se pide al acercarse a la pantalla. Sin foto, o si no carga ninguna, el **icono de siempre**.
+
+### Detectar infografías (`imagenes/limpieza.ts`)
+- Heurística sobre la miniatura en grises a 320 px, en celdas de 16×16: una celda «parece texto» si casi toda es de un tono, tiene algo de un tono muy distinto y eso son trazos finos (letras). `texto` = parte de celdas así (0..1).
+- Con fotos de prueba: fotos limpias ≤ 0,04; fichas técnicas, textos en chino y banners ≥ 0,10; producto con cotas ≈ 0,065. Por encima de **0,07** cuenta como infografía (`IMAGENES_TEXTO_MAX` para ajustarlo).
+- Se mide al copiar cada imagen al bucket; las ya copiadas se miden poco a poco desde su miniatura del bucket (`IMAGENES_MEDIR_POR_MINUTO`, 60 por minuto, primero las principales). Sin bucket (modo ejemplo) no se mide: todas cuentan como «sin medir».
+- Es una heurística: si falla en algún caso, se fija la foto a mano.
