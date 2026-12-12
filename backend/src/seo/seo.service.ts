@@ -278,8 +278,8 @@ export class SeoService implements OnApplicationBootstrap {
   private async producto(valor: string, base: string): Promise<Respuesta> {
     const id = await this.catalogo.resolverId(valor);
     if (!id) return this.noEncontrada();
-    const fila = await this.prisma.producto.findUnique({ where: { id }, select: { id: true, slug: true, nombre: true, publicable: true, retirado: true } });
-    if (!fila || !fila.publicable || fila.retirado) return this.noEncontrada();
+    const fila = await this.prisma.producto.findUnique({ where: { id }, select: { id: true, slug: true, nombre: true, publicable: true, retirado: true, oculto: true } });
+    if (!fila || !fila.publicable || fila.retirado || fila.oculto) return this.noEncontrada();
     const slug = slugPublico(fila);
     // UUID antiguo, nombre cambiado o mayúsculas: 301 a la URL limpia
     if (valor !== slug) return { tipo: 'redirigir', destino: `/producto/${slug}` };

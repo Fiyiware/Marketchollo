@@ -73,7 +73,7 @@ export class CarritoService {
           ivaProveedorPct: p.ivaProveedorPct,
           stock: p.stock,
           // Lo que no pasa el filtro de rentabilidad no se vende, aunque siga en un carrito viejo
-          activo: p.activo && p.publicable && !p.retirado,
+          activo: p.activo && p.publicable && !p.retirado && !p.oculto,
           plazoMinDias: p.plazoMinDias,
           plazoMaxDias: p.plazoMaxDias,
         },

@@ -49,6 +49,7 @@ export class AdminCuracionController {
     await this.curacion.decidir(id, dto);
     // Publicar aunque no pase el filtro cambia lo que se ve: se recalcula
     if (dto.publicarSiempre !== undefined) await this.sincronizacion.recalcularPrecios();
+    else if (dto.precioMercadoCent !== undefined) await this.sincronizacion.revisarOcultos();
     return { ok: true };
   }
 

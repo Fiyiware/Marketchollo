@@ -1,6 +1,7 @@
 // Calidad del catálogo (auditoría del 10/12/2026, sección 3.4): avisos "para
-// revisar" en el panel. Igual que el resto de la curación, NUNCA borra, oculta
-// ni retira nada: solo marca y explica por qué. Decide el admin.
+// revisar" en el panel. Aquí solo se marca y se explica por qué; nunca se
+// borra ni se retira nada. Los casos graves, además, se ocultan solos
+// (curacion/ocultar.ts, regla de Luiggi del 12/12/2026).
 import { conTextoDeVendedor, descripcionParaMostrar, descripcionPobre } from '../catalogo/descripcion';
 import { llevaMarcaVendedor } from '../common/marca';
 import { normalizar, RE_ADULTOS } from '../proveedores/categorias';

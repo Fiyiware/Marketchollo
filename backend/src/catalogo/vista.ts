@@ -79,7 +79,7 @@ export function productoPublico(p: Producto & { categoria: Categoria; subcategor
     valoracion: p.valoracion,
     opiniones: p.opiniones,
     masVendido: p.masVendido,
-    disponible: p.activo && p.publicable && !p.retirado && p.stock > 0,
+    disponible: p.activo && p.publicable && !p.retirado && !p.oculto && p.stock > 0,
     plazo: { min: p.plazoMinDias, max: p.plazoMaxDias },
   };
 }
