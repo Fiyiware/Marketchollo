@@ -45,6 +45,7 @@ function baseEnMemoria(filas: Fila[]) {
       create: jest.fn(async ({ data }: { data: Fila }) => filas.push({ ...data })),
     },
     proveedor: { findMany: jest.fn(async () => [{ id: 'dropea', margenPct: null }]) },
+    imagen: { findMany: jest.fn(async () => []) },
   };
   return prisma;
 }

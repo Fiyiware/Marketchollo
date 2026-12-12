@@ -2,8 +2,9 @@
 // (El filtro de rentabilidad va en la sincronización; las reseñas en
 // resenas.service.ts.) Ver docs/curacion-catalogo.md.
 import { comparaMercado } from './ocultar';
-import { imagenParaCliente } from '../imagenes/rutas';
-import { imagenPrincipal } from '../imagenes/elegir';
+import { imagenParaCliente, origenDeGuardada } from '../imagenes/rutas';
+import { imagenesVisibles, imagenPrincipal } from '../imagenes/elegir';
+import { analizarDuplicados, faltasDeOrtografia, motivosFotos } from './catalogo-limpio';
 import { Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
@@ -265,6 +266,25 @@ export class CuracionService implements OnApplicationBootstrap {
       porNombre.set(k, (porNombre.get(k) ?? new Set()).add(claveGrupo(p)));
     }
 
+    // Fotos (huella y texto de la principal) para duplicados por foto y fotos con mucho texto
+    const origenDe = (p: (typeof productos)[number]) => origenDeGuardada(imagenPrincipal(p) ?? '') ?? '';
+    const medidas = new Map(
+      (
+        await this.prisma.imagen.findMany({
+          where: { clave: { in: productos.filter((p) => p.principal).map(origenDe).filter(Boolean) } },
+          select: { clave: true, texto: true, huella: true },
+        })
+      ).map((i) => [i.clave, i]),
+    );
+    const enVenta = new Map<string, (typeof productos)[number]>();
+    for (const p of productos) {
+      if (!p.publicable || p.retirado || p.oculto) continue;
+      if (p.principal || !enVenta.has(claveGrupo(p))) enVenta.set(claveGrupo(p), p);
+    }
+    const { marcas: marcasDuplicado } = analizarDuplicados(
+      [...enVenta.entries()].map(([clave, p]) => ({ clave, nombre: p.nombre, pvpCent: p.pvpCent, huella: medidas.get(origenDe(p))?.huella ?? null })),
+    );
+
     const margenProveedor = new Map(
       (await this.prisma.proveedor.findMany({ select: { id: true, margenPct: true } })).map((x) => [x.id, x.margenPct]),
     );
@@ -292,6 +312,10 @@ export class CuracionService implements OnApplicationBootstrap {
         ...motivosCalidad({ ...p, mismoNombre: porNombre.get(claveDuplicado(p.nombre))?.size ?? 1 }),
         // Por encima del precio de referencia del mercado que apuntó el admin
         ...(comparaMercado(p) ? [comparaMercado(p)!.texto] : []),
+        // Catálogo que se limpia solo: fotos, duplicados por foto o nombre, ortografía
+        ...motivosFotos(imagenesVisibles(p).length, medidas.get(origenDe(p))?.texto),
+        ...(marcasDuplicado.get(k) ?? []),
+        ...faltasDeOrtografia(p.nombre).map((f) => `Posible falta de ortografía: ${f}`),
         // Envío y margen: sin peso, precio desactualizado, pierde dinero
         ...motivosEnvioMargen(p, {
           regla: {

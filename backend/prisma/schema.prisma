@@ -463,6 +463,10 @@ model Imagen {
   // Parte de la imagen con aspecto de texto (0..1, imagenes/limpieza.ts): para
   // no usar infografías como foto de categoría. null: aún sin medir.
   texto        Float?
+  // Huella de la imagen (dHash de 64 bits en hexadecimal, imagenes/limpieza.ts):
+  // dos fotos iguales o casi iguales dan huellas a muy poca distancia. Sirve
+  // para encontrar fichas duplicadas aunque el nombre cambie. null: sin medir.
+  huella       String?
   // Cuándo se vuelve a probar una 'rota' (1 h, 6 h, 1 día, 3 días, luego semanal)
   reintentarEn DateTime?
   createdAt    DateTime  @default(now())

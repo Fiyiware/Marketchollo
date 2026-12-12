@@ -16,6 +16,10 @@
 //     admin decida; "Publicar aunque no pase el filtro" lo vuelve a poner.
 //  4. Precio evidentemente fuera de mercado (≥ 50 % por encima del precio de
 //     referencia que ha apuntado el admin). También se puede forzar.
+//  5. Ficha que no se puede enseñar: sin descripción, con una foto o ninguna
+//     (se puede desactivar con OCULTAR_CON_UNA_FOTO=false), o duplicado
+//     evidente de otra más barata (misma foto y nombre parecido;
+//     catalogo-limpio.ts). También se pueden forzar.
 import { normalizar, RE_ADULTOS } from '../proveedores/categorias';
 
 // Refs del catálogo de ejemplo: 'bigbuy-manguera-1', 'dropea-mochila-1'
@@ -31,6 +35,9 @@ export const RE_IMITACION =
 // Fichas de prueba o añadidos de venta ("upsell") que no son un producto
 export const RE_PRUEBA = /^\s*(prueba|test)(\s+producto)?\s*$|\bproducto de prueba\b|\bprueba producto\b|\bupsell\b|\bextra unit\b/;
 
+/** OCULTAR_CON_UNA_FOTO=false deja a la venta las fichas con una sola foto (solo se marcan). */
+export const ocultarConUnaFoto = (env: NodeJS.ProcessEnv = process.env) => env.OCULTAR_CON_UNA_FOTO?.trim() !== 'false';
+
 /** Cuánto puede pasar nuestro precio al de referencia antes de ocultarse solo. */
 export const MERCADO_OCULTAR = 1.5;
 /** A partir de aquí solo se marca "para revisar". */
@@ -44,6 +51,12 @@ export interface DatosOcultar {
   pvpCent: number;
   precioMercadoCent?: number | null;
   precioMercadoFuente?: string | null;
+  /** Fotos que se ven (sin las rotas). Sin dato: no se mira. */
+  fotosVisibles?: number;
+  /** El cliente no vería ninguna descripción. */
+  descripcionVacia?: boolean;
+  /** Es el mismo producto que otra ficha más barata (motivo ya redactado). */
+  duplicadoDe?: string | null;
 }
 
 export interface ContextoOcultar {
@@ -71,6 +84,11 @@ export function motivosOcultar(p: DatosOcultar, ctx: ContextoOcultar): Ocultacio
   if (RE_IMITACION.test(n)) salida.push({ motivo: 'Imitación de una marca: oculto hasta que lo decidas', forzable: true });
   const mercado = comparaMercado(p);
   if (mercado && mercado.ratio >= MERCADO_OCULTAR) salida.push({ motivo: mercado.texto, forzable: true });
+  if (p.descripcionVacia) salida.push({ motivo: 'Sin descripción: el cliente no ve qué compra', forzable: true });
+  if (p.fotosVisibles !== undefined && p.fotosVisibles <= 1 && ocultarConUnaFoto()) {
+    salida.push({ motivo: p.fotosVisibles === 0 ? 'Sin ninguna foto que se vea' : 'Una sola foto: hacen falta al menos 2', forzable: true });
+  }
+  if (p.duplicadoDe) salida.push({ motivo: p.duplicadoDe, forzable: true });
   return salida;
 }
 

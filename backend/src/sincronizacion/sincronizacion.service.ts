@@ -16,12 +16,14 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { AjustesService } from '../common/ajustes.service';
-import { descripcionParaGuardar } from '../catalogo/descripcion';
+import { descripcionParaGuardar, descripcionParaMostrar, descripcionPobre } from '../catalogo/descripcion';
 import { margenAplicable, precioDeProducto } from '../catalogo/precios';
 import { evaluarRentabilidad, ReglasRentabilidad } from '../curacion/rentabilidad';
 import { motivoOcultar } from '../curacion/ocultar';
 import { ImagenesService } from '../imagenes/imagenes.service';
-import { imagenesVisibles } from '../imagenes/elegir';
+import { imagenesVisibles, imagenPrincipal } from '../imagenes/elegir';
+import { origenDeGuardada } from '../imagenes/rutas';
+import { analizarDuplicados } from '../curacion/catalogo-limpio';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdaptadorProveedor, IdProveedor } from '../proveedores/adaptador';
 import { ARBOL, categoriaDeSub, clasificar, esCategoria } from '../proveedores/categorias';
@@ -344,18 +346,56 @@ export class SincronizacionService implements OnApplicationBootstrap {
   async revisarOcultos(where?: Prisma.ProductoWhereInput): Promise<{ ocultos: number; cambiados: number }> {
     const enEjemplo = new Set<string>(this.proveedores.todos().filter((a) => a.modo === 'ejemplo').map((a) => a.id));
     const ctxBase = { produccion: esProduccion() };
+    // Siempre todo el catálogo activo: los duplicados se miran entre fichas.
+    // `where` solo limita qué filas se actualizan.
     const filas = await this.prisma.producto.findMany({
-      ...(where ? { where } : {}),
+      where: { activo: true },
       select: {
-        id: true, proveedorId: true, refProveedor: true, nombre: true, nombreProveedor: true, publicarSiempre: true,
-        pvpCent: true, precioMercadoCent: true, precioMercadoFuente: true, oculto: true, motivoOculto: true,
+        id: true, grupo: true, principal: true, proveedorId: true, refProveedor: true, nombre: true, nombreProveedor: true,
+        publicarSiempre: true, pvpCent: true, precioMercadoCent: true, precioMercadoFuente: true, oculto: true, motivoOculto: true,
+        imagenes: true, imagenesRotas: true, descripcion: true, publicable: true, retirado: true,
       },
     });
+    const tocar = where ? new Set((await this.prisma.producto.findMany({ where, select: { id: true } })).map((p) => p.id)) : null;
+    const claveDe = (p: { grupo: string | null; id: string }) => p.grupo ?? p.id;
+
+    // Por producto (la variante principal manda): fotos, descripción y huella
+    const principales = new Map<string, (typeof filas)[number]>();
+    for (const p of filas) if (p.principal || !principales.has(claveDe(p))) principales.set(claveDe(p), p);
+    const origenes = [...principales.values()].map((p) => origenDeGuardada(imagenPrincipal(p) ?? '')).filter((o): o is string => !!o);
+    const huellas = new Map(
+      (await this.prisma.imagen.findMany({ where: { clave: { in: origenes }, huella: { not: null } }, select: { clave: true, huella: true } })).map(
+        (i) => [i.clave, i.huella],
+      ),
+    );
+    // Duplicados evidentes solo entre lo que de verdad estaría a la venta
+    const { ocultar: duplicados } = analizarDuplicados(
+      [...principales.entries()]
+        .filter(([, p]) => p.publicable && !p.retirado && !p.publicarSiempre)
+        .map(([clave, p]) => ({ clave, nombre: p.nombre, pvpCent: p.pvpCent, huella: huellas.get(origenDeGuardada(imagenPrincipal(p) ?? '') ?? '') ?? null })),
+    );
+    const porProducto = new Map(
+      [...principales.entries()].map(([clave, p]) => [
+        clave,
+        {
+          fotosVisibles: imagenesVisibles(p).length,
+          descripcionVacia: descripcionPobre(descripcionParaMostrar(p.descripcion ?? '', p.nombre), p.nombre) === 'vacia',
+          duplicadoDe: duplicados.get(clave) ?? null,
+          publicarSiempre: p.publicarSiempre,
+        },
+      ]),
+    );
+
     let ocultos = 0;
     let cambiados = 0;
     for (const p of filas) {
-      const motivo = motivoOcultar(p, { ...ctxBase, adaptadorEnEjemplo: enEjemplo.has(p.proveedorId) });
+      const ficha = porProducto.get(claveDe(p));
+      const motivo = motivoOcultar(
+        { ...p, ...ficha, publicarSiempre: p.publicarSiempre || !!ficha?.publicarSiempre },
+        { ...ctxBase, adaptadorEnEjemplo: enEjemplo.has(p.proveedorId) },
+      );
       if (motivo) ocultos++;
+      if (tocar && !tocar.has(p.id)) continue;
       if (!!motivo === !!p.oculto && (motivo ?? null) === (p.motivoOculto ?? null)) continue;
       await this.prisma.producto.update({ where: { id: p.id }, data: { oculto: !!motivo, motivoOculto: motivo } });
       cambiados++;
@@ -363,6 +403,7 @@ export class SincronizacionService implements OnApplicationBootstrap {
     if (cambiados) this.logger.log(`Casos graves: ${ocultos} ocultos (${cambiados} cambios)`);
     return { ocultos, cambiados };
   }
+
 }
 
 export function reglasRentabilidad(a: {

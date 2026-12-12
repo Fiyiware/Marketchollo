@@ -28,7 +28,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Almacen, configAlmacen, esNoEncontrado } from './almacen';
 import { CacheBytes, Limitador } from './limitador';
 import { Procesada, procesarAmbas, turnoSharp, Variante } from './procesar';
-import { medirTexto } from './limpieza';
+import { huellaImagen, medirTexto } from './limpieza';
 import { claveBucket, origenDeGuardada, rutaValida } from './rutas';
 import { abrir } from './token';
 import { rotasDeProducto } from './elegir';
@@ -256,9 +256,11 @@ export class ImagenesService {
     }
     // Cuánto texto lleva (para no usar infografías como foto de categoría)
     const texto = await turnoSharp.con(() => medirTexto(ambas.mini.cuerpo)).catch(() => null);
+    // Y su huella, para encontrar fichas duplicadas por la foto
+    const huella = await turnoSharp.con(() => huellaImagen(ambas.mini.cuerpo)).catch(() => null);
     const data = {
       estado: 'copiada', formato: FORMATO_ACTUAL, tipo: ambas.grande.tipo, bytes: ambas.grande.cuerpo.length,
-      error: null, intentos: 0, reintentarEn: null, texto,
+      error: null, intentos: 0, reintentarEn: null, texto, huella,
     };
     await this.prisma.imagen.upsert({ where: { clave }, update: data, create: { clave, ...data } });
   }
@@ -377,13 +379,13 @@ export class ImagenesService {
   }
 
   /**
-   * Las copiadas antes de medir el texto (Imagen.texto null) se miden poco a
+   * Las copiadas antes de medir el texto o la huella (null) se miden poco a
    * poco leyendo su miniatura del bucket, sin cupo del proveedor. Primero las
    * principales de productos publicados (las que pueden ser foto de categoría).
    */
   private async medirCopiadas(max = Number(process.env.IMAGENES_MEDIR_POR_MINUTO) || 60): Promise<number> {
     const filas = await this.prisma.imagen.findMany({
-      where: { estado: 'copiada', formato: { gte: FORMATO_ACTUAL }, texto: null },
+      where: { estado: 'copiada', formato: { gte: FORMATO_ACTUAL }, OR: [{ texto: null }, { huella: null }] },
       orderBy: [{ prioridad: 'asc' }, { createdAt: 'asc' }],
       select: { clave: true },
       take: max,
@@ -393,7 +395,8 @@ export class ImagenesService {
       try {
         const mini = await this.almacen!.leer(claveVariante(f.clave, 'mini'));
         const texto = await turnoSharp.con(() => medirTexto(mini));
-        await this.prisma.imagen.update({ where: { clave: f.clave }, data: { texto } });
+        const huella = await turnoSharp.con(() => huellaImagen(mini));
+        await this.prisma.imagen.update({ where: { clave: f.clave }, data: { texto, huella } });
         n++;
       } catch (e) {
         // Sin miniatura en el bucket: la revisión del bucket la vuelve a pedir
