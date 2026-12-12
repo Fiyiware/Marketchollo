@@ -46,11 +46,12 @@ export default function Checkout() {
   const [r, setR] = useState<ResumenCarrito | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pagando, setPagando] = useState(false);
-  const [correo, setCorreo] = useState('');
-  const [verAcceso, setVerAcceso] = useState(false);
   const { pagos } = useTienda();
   // Por defecto: tarjeta si la hay; si no, pago al recibir
   const [metodo, setMetodo] = useState<MetodoPago>(pagos.tarjeta ? 'tarjeta' : 'contra_reembolso');
+  // Sin cuenta: el correo para el resumen y el enlace al pedido
+  const [correo, setCorreo] = useState('');
+  const [verAcceso, setVerAcceso] = useState(false);
 
   // Paso del embudo: carrito → checkout (con o sin cuenta)
   useEffect(() => {
