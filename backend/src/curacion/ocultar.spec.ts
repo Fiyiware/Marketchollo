@@ -15,6 +15,12 @@ describe('casos graves que se ocultan solos', () => {
     expect(motivoOcultar({ ...base, refProveedor: 'bigbuy-manguera-1' }, { produccion: false, adaptadorEnEjemplo: true })).toBeNull();
   });
 
+  it('fichas de prueba y añadidos de venta', () => {
+    expect(motivoOcultar({ ...base, nombre: 'Prueba producto' }, prod)).toMatch(/prueba/);
+    expect(motivoOcultar({ ...base, nombre: 'Power Burn extra unit upsell' }, prod)).toMatch(/prueba/);
+    expect(motivoOcultar({ ...base, nombre: 'Organizador a prueba de polvo' }, prod)).toBeNull();
+  });
+
   it('vapeo: fuera siempre', () => {
     const vape = { ...base, nombre: 'Pods desechables Fizzy Pandora 12000 caladas vape', publicarSiempre: true };
     expect(motivoOcultar(vape, prod)).toMatch(/Vapeo/);

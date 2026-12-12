@@ -28,6 +28,9 @@ export const RE_VAPEO =
 export const RE_IMITACION =
   /\b(tipo|estilo|replica|imitacion|clon|similar a)\s+(iphone|apple|airpods?|samsung|galaxy|nike|adidas|rolex|dyson|thermomix|ps5|playstation|nintendo)\b|\bmini\s*iphone\b/;
 
+// Fichas de prueba o añadidos de venta ("upsell") que no son un producto
+export const RE_PRUEBA = /^\s*(prueba|test)(\s+producto)?\s*$|\bproducto de prueba\b|\bprueba producto\b|\bupsell\b|\bextra unit\b/;
+
 /** Cuánto puede pasar nuestro precio al de referencia antes de ocultarse solo. */
 export const MERCADO_OCULTAR = 1.5;
 /** A partir de aquí solo se marca "para revisar". */
@@ -62,6 +65,7 @@ export function motivosOcultar(p: DatosOcultar, ctx: ContextoOcultar): Ocultacio
     salida.push({ motivo: 'Producto de ejemplo: no se puede enviar', forzable: false });
   }
   const n = normalizar(`${p.nombreProveedor || ''} ${p.nombre}`);
+  if (RE_PRUEBA.test(n)) salida.push({ motivo: 'Ficha de prueba o añadido de venta: no es un producto', forzable: true });
   if (RE_VAPEO.test(n)) salida.push({ motivo: 'Vapeo o tabaco: no se vende sin control de edad', forzable: false });
   if (RE_ADULTOS.test(n)) salida.push({ motivo: 'Para adultos: oculto hasta que lo decidas', forzable: true });
   if (RE_IMITACION.test(n)) salida.push({ motivo: 'Imitación de una marca: oculto hasta que lo decidas', forzable: true });

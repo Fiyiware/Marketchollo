@@ -143,6 +143,7 @@ Vuelve solo en cuanto deja de cumplir la regla.
 | Vapeo, nicotina, CBD (sin control de edad; Ley 28/2005, RD 1044/2026) | No |
 | Para adultos (`RE_ADULTOS`) | Sí: «Publicar aunque no pase el filtro» |
 | Imitación de marca («tipo iPhone», «mini iPhone») | Sí, igual |
+| Ficha de prueba o añadido de venta («upsell») | Sí, igual |
 | Precio ≥ 50 % por encima del precio de mercado apuntado | Sí, igual |
 
 Además, en producción un proveedor sin clave (hoy BigBuy) no se sincroniza y se
