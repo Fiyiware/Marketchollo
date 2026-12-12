@@ -414,7 +414,8 @@ function BarraCompra({ etiqueta, alAnadir, alComprar }: { etiqueta: string; alAn
 /**
  * Lo que se dice del envío en la ficha. Sale del mismo cálculo que el carrito
  * (`envio`): solo dice "gratis" si el carrito lo va a dar gratis. Mientras
- * llega, la tarifa base sin prometer nada.
+ * llega, la tarifa base sin prometer nada. Nunca "gratis a partir de 49 €":
+ * ese mínimo casi nunca se cumple con el margen (envío gratis honesto, 12/12).
  */
 function textoEnvio(
   envio: ResumenCarrito['envios'][number] | null,
@@ -423,6 +424,5 @@ function textoEnvio(
   if (!envio) return `Envío a la península desde ${euros(base.envioCent)}, según peso.`;
   if (envio.envioCent === 0) return 'Envío gratis a la península.';
   const precio = `Envío a la península: ${euros(envio.envioCent)}.`;
-  if (envio.faltaParaEnvioGratisCent > 0) return `${precio} Gratis a partir de ${euros(envio.envioGratisDesdeCent)} por paquete.`;
   return envio.nota ? `${precio} ${envio.nota}` : precio;
 }

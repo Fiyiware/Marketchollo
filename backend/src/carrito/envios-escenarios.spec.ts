@@ -111,20 +111,23 @@ describe('escenarios con 1 y 2 productos (no autónomo)', () => {
     const r = carrito([producto('muestra')], [1]);
     expect(r.envioCent).toBe(599);
     expect(r.totalCent).toBe(1690 + 599);
-    expect(r.envios[0].faltaParaEnvioGratisCent).toBe(4900 - 1690);
+    // Con este margen, a 49 € no llegaría a 2 € y 15 %: el umbral real es 54 €
+    expect(r.envios[0].envioGratisDesdeCent).toBe(5400);
+    expect(r.envios[0].faltaParaEnvioGratisCent).toBe(5400 - 1690);
     expect(beneficioCarrito(r, false)).toBe(447);
   });
 
   it('E2b: 1 ud de 29,90 € ya no tiene envío gratis (antes sí, con 1,81 €)', () => {
     const r = carrito([producto('secador', { pvpCent: 2990, costeCent: 2000, pesoGramos: 1000 })], [1]);
     expect(r.envioCent).toBe(599);
-    expect(r.envios[0].faltaParaEnvioGratisCent).toBe(1910);
+    // Con un margen tan justo no llega nunca: no se promete envío gratis
+    expect(r.envios[0]).toMatchObject({ faltaParaEnvioGratisCent: 0, envioGratisPosible: false });
   });
 
   it('E3: 2 uds de 16,90 € (33,80 €) pagan envío: no llegan a 49 €', () => {
     const r = carrito([producto('muestra')], [2]);
     expect(r.envioCent).toBe(599);
-    expect(r.envios[0].faltaParaEnvioGratisCent).toBe(4900 - 3380);
+    expect(r.envios[0].faltaParaEnvioGratisCent).toBe(5400 - 3380);
   });
 
   it('E4: proveedor 38 (producto con IVA 0 %) gana más que con el 21 % que se suponía', () => {
@@ -142,8 +145,9 @@ describe('escenarios con 1 y 2 productos (no autónomo)', () => {
     expect(r.envios).toHaveLength(2);
     expect(r.envios.map((e) => e.envioCent)).toEqual([599, 599]);
     // E5b: no se suman los dos paquetes para el gratis
-    expect(r.envios[0].faltaParaEnvioGratisCent).toBe(4900 - 1690);
-    expect(r.envios[1].faltaParaEnvioGratisCent).toBe(4900 - 1490);
+    expect(r.envios[0].faltaParaEnvioGratisCent).toBe(5400 - 1690);
+    expect(r.envios[1].faltaParaEnvioGratisCent).toBe(r.envios[1].envioGratisDesdeCent - 1490);
+    expect(r.envios[1].envioGratisDesdeCent).toBeGreaterThanOrEqual(4900);
     const pub = carritoPublico(r);
     expect(pub.envios.map((e) => e.nombre)).toEqual(['Envío (paquete 1)', 'Envío (paquete 2)']);
   });
@@ -245,5 +249,28 @@ describe('IVA de lo que nos cobra Dropea', () => {
   it('el carrito usa el 18 % en los paquetes de Dropea', () => {
     const r = carrito([producto('muestra')], [1]);
     expect(r.paquetes[0].ivaEnvioPct).toBe(0.18);
+  });
+});
+
+describe('envío gratis honesto: nunca se anuncia un umbral que no se concede', () => {
+  it('el umbral que se enseña se cumple al añadir más de lo mismo', () => {
+    for (const [pvpCent, costeCent] of [[1690, 900], [990, 450], [2450, 1000], [3990, 2100], [1290, 600]]) {
+      const p = producto(`p${pvpCent}`, { pvpCent, costeCent });
+      const uno = carrito([p], [1]).envios[0];
+      if (!uno.envioGratisPosible) continue;
+      expect(uno.envioGratisDesdeCent).toBeGreaterThanOrEqual(4900);
+      const n = Math.ceil(uno.envioGratisDesdeCent / pvpCent);
+      const lleno = carrito([p], [n]).envios[0];
+      expect(lleno.gratis).toBe(true);
+      expect(lleno.envioCent).toBe(0);
+    }
+  });
+
+  it('si con esos productos no puede ser gratis, no se promete nada', () => {
+    // Margen justo y 1 kg: antes de llegar al umbral pasaría de 5 kg
+    const justo = producto('justo', { pvpCent: 2990, costeCent: 2000, pesoGramos: 1000 });
+    const e = carrito([justo], [1]).envios[0];
+    expect(e.envioGratisPosible).toBe(false);
+    expect(e.faltaParaEnvioGratisCent).toBe(0);
   });
 });

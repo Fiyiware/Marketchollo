@@ -258,11 +258,11 @@ function EnvioDelPaquete({ e }: { e: ResumenCarrito["envios"][number] }) {
       {e.faltaParaEnvioGratisCent > 0 ? (
         <>
           <Texto estilo={{ fontSize: 14 }}>
-            Te faltan{" "}
+            Con estos productos, este paquete va gratis desde{" "}
+            {euros(e.envioGratisDesdeCent)}: te faltan{" "}
             <Text style={{ fontFamily: font.semi }}>
               {euros(e.faltaParaEnvioGratisCent)}
-            </Text>{" "}
-            para envío gratis en este paquete
+            </Text>
           </Texto>
           <View
             style={{

@@ -22,6 +22,12 @@
 // al menos 2 € de beneficio y un 15 % de margen neto, y todos sus productos
 // llegan al PVP mínimo (9,90 €). Son los mismos umbrales del filtro de
 // rentabilidad (Ajustes, /admin → Umbrales).
+//
+// ENVÍO GRATIS HONESTO (12/12/2026): con el margen general, a 49 € casi
+// ningún paquete cumple esas condiciones (hace falta unos 63–67 €). Así que
+// al cliente nunca se le dice "gratis desde 49 €": se le dice desde cuánto lo
+// es DE VERDAD para lo que lleva en ese paquete (umbralGratisReal), y si con
+// esos productos no puede serlo, no se le promete nada.
 import { etiquetaEnvio, sinProveedor } from '../common/marca';
 import { sinIva } from '../common/dinero';
 import { costeConIvaProveedor } from '../catalogo/precios';
@@ -198,18 +204,22 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
     const minimoCliente = Math.ceil((paquete.costeEnvioEstimadoCent * (ctx.ivaDeducible ? 1 : 1 + paquete.ivaEnvioPct)) / 0.985);
     const tarifa = Math.max(regla.envioCent, tarifaCliente(paquete.pesoGramos), minimoCliente);
     const llegaAlMinimo = subtotalCent >= regla.envioGratisDesdeCent;
-    // Los paquetes pesados nunca van gratis: no merece la pena "añadir más"
-    const envioGratisPosible = paquete.pesoGramos <= reglasGratis.pesoMaxGramos;
-    const gratis = llegaAlMinimo && envioGratisPosible && cubreEnvioGratis(subtotalCent, paquete, reglasGratis, ctx.ivaDeducible);
+    const pesado = paquete.pesoGramos > reglasGratis.pesoMaxGramos;
+    const gratis = llegaAlMinimo && !pesado && cubreEnvioGratis(subtotalCent, paquete, reglasGratis, ctx.ivaDeducible);
+    // Desde cuánto sería gratis DE VERDAD con estos productos (null: no puede)
+    const umbral = gratis
+      ? subtotalCent
+      : pesado
+        ? null
+        : umbralGratisReal(paquete, subtotalCent, regla.envioGratisDesdeCent, reglasGratis, ctx);
+    const envioGratisPosible = umbral !== null;
     let nota: string | null = null;
-    if (llegaAlMinimo && !gratis) {
-      // Sin urgencia ni márgenes: solo qué pasa con este paquete
-      nota = envioGratisPosible
-        ? 'Con estos productos, el envío de este paquete no es gratis.'
-        : `Los paquetes de más de ${reglasGratis.pesoMaxGramos / 1000} kg no tienen envío gratis.`;
-      avisos.push(paquetes.length > 1 ? `${etiquetaEnvio(indice, paquetes.length)}: ${nota}` : nota);
-    } else if (!envioGratisPosible) {
+    if (pesado) {
       nota = `Los paquetes de más de ${reglasGratis.pesoMaxGramos / 1000} kg no tienen envío gratis.`;
+    } else if (!envioGratisPosible && llegaAlMinimo) {
+      // Sin urgencia ni márgenes: solo qué pasa con este paquete
+      nota = 'Con estos productos, el envío de este paquete no es gratis.';
+      avisos.push(paquetes.length > 1 ? `${etiquetaEnvio(indice, paquetes.length)}: ${nota}` : nota);
     }
     const base = gratis ? 0 : tarifa;
     const ajusteMargenCent = ajusteParaMargen(subtotalCent + base, suyos, ctx.ivaDeducible);
@@ -223,8 +233,9 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
       ajusteMargenCent,
       gratis,
       envioGratisPosible,
-      faltaParaEnvioGratisCent: llegaAlMinimo || !envioGratisPosible ? 0 : regla.envioGratisDesdeCent - subtotalCent,
-      envioGratisDesdeCent: regla.envioGratisDesdeCent,
+      faltaParaEnvioGratisCent: gratis || umbral === null ? 0 : Math.max(0, umbral - subtotalCent),
+      // El umbral real para estos productos (nunca el mínimo teórico de 49 €)
+      envioGratisDesdeCent: umbral ?? regla.envioGratisDesdeCent,
       nota,
       // Más de 10 kg: no hay tarifa fija; el pedido se mira a mano en /admin
       revisarPeso: paquete.pesoGramos > PESO_REVISAR_GRAMOS,
@@ -281,6 +292,45 @@ export function cubreEnvioGratis(
   if (paquete.lineas.some((l) => l.precioUnidadCent < reglas.pvpMinimoCent)) return false;
   const { beneficioCent, margenNetoPct } = margenPaquete(subtotalCent, paquete, ivaDeducible);
   return beneficioCent >= reglas.beneficioMinimoCent && margenNetoPct >= reglas.margenNetoMinimoPct;
+}
+
+/** Hasta dónde se busca el umbral real: más allá no se promete envío gratis. */
+export const UMBRAL_GRATIS_MAX_CENT = 30000;
+
+/**
+ * Desde qué importe saldría gratis el envío de este paquete si se añade más
+ * de lo mismo (misma mezcla de productos, a escala): en pasos de 1 €, desde el
+ * mínimo de la tienda (49 €) o lo que ya lleva. null si no llega antes de
+ * UMBRAL_GRATIS_MAX_CENT o si, al crecer, pasaría del peso máximo.
+ */
+export function umbralGratisReal(
+  paquete: Omit<PaqueteParaMargen, 'lineas'> & {
+    proveedorId: string;
+    pesoGramos: number;
+    lineas: { precioUnidadCent: number; pesoGramos: number; cantidad: number; refProveedor: string }[];
+  },
+  subtotalCent: number,
+  minimoCent: number,
+  reglas: ReglasEnvioGratis,
+  ctx: { ivaDeducible: boolean; costeEnvioPaquete: ContextoCarrito['costeEnvioPaquete'] },
+): number | null {
+  if (subtotalCent <= 0) return null;
+  if (paquete.lineas.some((l) => l.precioUnidadCent < reglas.pvpMinimoCent)) return null;
+  const desde = Math.max(minimoCent, Math.floor(subtotalCent / 100) * 100 + 100);
+  for (let s = desde; s <= UMBRAL_GRATIS_MAX_CENT; s += 100) {
+    const k = s / subtotalCent;
+    if (paquete.pesoGramos * k > reglas.pesoMaxGramos) return null;
+    const lineas = paquete.lineas.map((l) => ({ ...l, cantidad: l.cantidad * k }));
+    const escalado = {
+      ...paquete,
+      costeProductosCent: Math.round(paquete.costeProductosCent * k),
+      costeProductosConIvaCent:
+        paquete.costeProductosConIvaCent !== undefined ? Math.round(paquete.costeProductosConIvaCent * k) : undefined,
+      costeEnvioEstimadoCent: ctx.costeEnvioPaquete(paquete.proveedorId, lineas),
+    };
+    if (cubreEnvioGratis(s, escalado, reglas, ctx.ivaDeducible)) return s;
+  }
+  return null;
 }
 
 /** Beneficio estimado del carrito entero (para la comprobación final). */
