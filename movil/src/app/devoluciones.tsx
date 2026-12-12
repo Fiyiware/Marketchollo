@@ -1,5 +1,8 @@
-// Política de devoluciones. El plazo viene del servidor (configurable en el
-// panel; 14 días es el mínimo legal). PENDIENTE: revisión legal del texto.
+// Política de devoluciones y garantía. El plazo de desistimiento viene del
+// servidor (configurable en el panel; 14 días es el mínimo legal). La garantía
+// legal de 3 años es otra cosa y no se puede acortar (Real Decreto-ley 7/2021,
+// arts. 114 a 124 de la Ley General para la Defensa de los Consumidores).
+// PENDIENTE: revisión legal del texto.
 import { View } from 'react-native';
 import { useTienda } from '../lib/tienda';
 import { Pantalla } from '../ui/pantalla';
@@ -12,7 +15,14 @@ export default function Devoluciones() {
   const { plazoDevolucionDias: dias } = useTienda();
   const apartados: [string, string[]][] = [
     [
-      'Plazo',
+      'Dos cosas distintas: devolución y garantía',
+      [
+        `Devolución (desistimiento): durante ${dias} días puedes devolver cualquier producto aunque esté bien, sin dar explicaciones.`,
+        'Garantía legal: durante 3 años desde la entrega, si el producto sale defectuoso o no es como se describía, respondemos nosotros. No caduca a los 14 días y no tienes que pagar nada por usarla.',
+      ],
+    ],
+    [
+      'Plazo para devolver',
       [
         `Tienes ${dias} días naturales desde que recibes el pedido para devolverlo, sin tener que darnos explicaciones.`,
         'Si el pedido llegó en varios paquetes, el plazo de cada producto cuenta desde que recibes su paquete.',
@@ -41,14 +51,24 @@ export default function Devoluciones() {
       ],
     ],
     [
-      'Excepciones',
+      'Garantía legal de 3 años',
+      [
+        'Todos nuestros productos nuevos tienen 3 años de garantía legal desde que los recibes. Cubre cualquier defecto o falta de conformidad: que no funcione, que se estropee con un uso normal o que no sea como se describía en la ficha.',
+        'Si el defecto aparece en los 2 primeros años, se da por hecho que ya venía de origen: no tienes que demostrarlo.',
+        'Escríbenos a hola@marketchollo.com con tu número de pedido, una foto o un vídeo del problema. Te lo reparamos o te lo cambiamos sin coste; si no es posible, te rebajamos el precio o te devolvemos el dinero.',
+        'Los gastos de envío para la garantía corren de nuestra cuenta.',
+        'La garantía no cubre el desgaste normal por el uso ni los daños por un mal uso o un golpe.',
+      ],
+    ],
+    [
+      'Excepciones a la devolución',
       ['Por higiene, no se pueden devolver productos de cuidado personal o de belleza que se hayan desprecintado.'],
     ],
   ];
   return (
     <Pantalla atras titulo={titulos.devoluciones(dias)}>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20, maxWidth: 760 }}>
-        <Titulo>Devoluciones</Titulo>
+        <Titulo>Devoluciones y garantía</Titulo>
         {apartados.map(([titulo, parrafos]) => (
           <View key={titulo} style={{ gap: 8 }}>
             <Titulo nivel={3}>{titulo}</Titulo>

@@ -204,8 +204,8 @@ export function primeraFrase(texto?: string): string | null {
 
 export function textosDevoluciones(t: DatosTienda): Textos {
   return {
-    titulo: `Devoluciones en ${t.plazoDevolucionDias} días | ${MARCA}`,
-    descripcion: `Tienes ${t.plazoDevolucionDias} días para devolver tu pedido de ${MARCA} sin dar explicaciones. Te explicamos cómo devolver un producto y cuándo recibes el reembolso.`,
+    titulo: `Devoluciones en ${t.plazoDevolucionDias} días y garantía de 3 años | ${MARCA}`,
+    descripcion: `Tienes ${t.plazoDevolucionDias} días para devolver tu pedido sin dar explicaciones y 3 años de garantía legal si sale defectuoso. Cómo devolverlo y cuándo cobras.`,
   };
 }
 

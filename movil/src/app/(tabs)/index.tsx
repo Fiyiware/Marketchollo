@@ -69,6 +69,7 @@ export default function Inicio() {
     // Sin "envío gratis": solo se dice en el carrito, cuando de verdad lo es
     `↩️ Devolución en ${tienda.plazoDevolucionDias} días`,
     '🛡️ Te devolvemos el dinero si no llega',
+    '🧾 Garantía legal de 3 años',
   ];
 
   return (
