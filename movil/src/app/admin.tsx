@@ -4,20 +4,22 @@
 //    los "para revisar". Nada se desactiva solo: tú decides.
 //  - Reseñas: aprobar o rechazar.
 //  - Umbrales: filtro de rentabilidad, "Más vendido" y "para revisar".
+//  - Fotos: la foto de cada categoría (automática o fijada a mano).
 import { titulos } from '../lib/seo';
 import { TituloPagina } from '../ui/titulo-pagina';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { admin, ApiError, CategoriaArbol, FilaRendimiento, OrdenRendimiento, PedidoAdmin, ResenaAdmin, Umbrales } from '../lib/api';
+import { admin, ApiError, CategoriaArbol, FotosCategoriaAdmin, FilaRendimiento, OrdenRendimiento, PedidoAdmin, ResenaAdmin, Umbrales } from '../lib/api';
 import { guardar, leer } from '../lib/almacen';
 import { euros } from '../lib/dinero';
 import { colors, font, radius } from '../theme/tokens';
 import { Campo } from '../ui/campo';
+import { FotoCategoria } from '../ui/foto-categoria';
 import { Pantalla } from '../ui/pantalla';
 import { Aviso, Boton, Cargando, Chip, Envoltorio, Estrellas, MasVendido, Texto, Titulo } from '../ui/primitivos';
 
 const CLAVE = 'mc-admin-token';
-type Seccion = 'rendimiento' | 'pedidos' | 'resenas' | 'umbrales' | 'pagos';
+type Seccion = 'rendimiento' | 'pedidos' | 'resenas' | 'umbrales' | 'pagos' | 'fotos';
 
 export default function PantallaAdmin() {
   const [token, setToken] = useState<string | null>(null);
@@ -68,6 +70,9 @@ export default function PantallaAdmin() {
               <Chip activo={seccion === 'pedidos'} onPress={() => setSeccion('pedidos')}>
                 Pedidos
               </Chip>
+              <Chip activo={seccion === 'fotos'} onPress={() => setSeccion('fotos')}>
+                Fotos de categorías
+              </Chip>
               <Pressable onPress={salir} accessibilityRole="button" style={{ marginLeft: 'auto', padding: 8 }}>
                 <Text style={{ color: colors.apagado, textDecorationLine: 'underline' }}>Salir</Text>
               </Pressable>
@@ -76,6 +81,7 @@ export default function PantallaAdmin() {
             {seccion === 'resenas' ? <ModerarResenas token={token} alFallar={salir} /> : null}
             {seccion === 'umbrales' ? <EditarUmbrales token={token} alFallar={salir} /> : null}
             {seccion === 'pedidos' ? <ListaPedidos token={token} alFallar={salir} /> : null}
+            {seccion === 'fotos' ? <FotosCategorias token={token} alFallar={salir} /> : null}
             {seccion === 'pagos' ? (
               <EditarUmbrales
                 token={token}
@@ -138,6 +144,92 @@ function useFallo(alFallar: () => void) {
 const PAGO: Record<string, string> = { tarjeta: 'Tarjeta', contra_reembolso: 'Al recibir' };
 
 /** Últimos pedidos. Los de prueba (Stripe en modo test) llevan la etiqueta PRUEBA y no van a proveedores. */
+const ASPECTO: Record<FotosCategoriaAdmin['candidatas'][number]['aspecto'], { texto: string; color: string }> = {
+  limpia: { texto: 'Limpia', color: colors.verde },
+  infografia: { texto: 'Infografía', color: colors.rojo },
+  sin_medir: { texto: 'Sin medir', color: colors.apagado },
+};
+
+/**
+ * Foto de cada categoría: la que sale ahora y las posibles (de sus más
+ * vendidos), marcadas como limpia, infografía (mucho texto) o sin medir.
+ * Tocar una la fija a mano; gana sobre la automática hasta que se quite.
+ */
+function FotosCategorias({ token, alFallar }: { token: string; alFallar: () => void }) {
+  const [filas, setFilas] = useState<FotosCategoriaAdmin[] | null>(null);
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const { error, manejar } = useFallo(alFallar);
+  const cargar = useCallback(() => admin.fotosCategorias(token).then(setFilas, manejar), [token, manejar]);
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const fijar = async (id: string, productoId: string | null, indice?: number) => {
+    setOcupado(id);
+    try {
+      await admin.fijarFotoCategoria(token, id, productoId, indice);
+      await cargar();
+    } catch (e) {
+      manejar(e as Error);
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  if (!filas) return error ? <Aviso tipo="error">{error}</Aviso> : <Cargando />;
+  return (
+    <View style={{ gap: 14 }}>
+      <Texto apagado>
+        Sale sola la primera foto limpia de los más vendidos de cada categoría (se saltan las que parecen infografía o llevan mucho texto). Toca una para fijarla a mano.
+      </Texto>
+      {error ? <Aviso tipo="error">{error}</Aviso> : null}
+      {filas.map((c) => (
+        <View key={c.id} style={{ borderWidth: 1, borderColor: colors.linea, borderRadius: radius.sm, padding: 12, gap: 10, backgroundColor: colors.blanco }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <FotoCategoria id={c.id} color={c.color} imagen={c.imagen} tamano={56} radio={radius.sm} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: font.semi, fontSize: 16, color: colors.tinta }}>{c.nombre}</Text>
+              <Text style={{ fontSize: 13, color: colors.apagado }}>{c.manual ? 'Fijada a mano' : c.imagen ? 'Automática' : 'Sin foto: sale el icono'}</Text>
+            </View>
+            {c.manual ? (
+              <Boton variante="fantasma" onPress={() => void fijar(c.id, null)} desactivado={ocupado === c.id}>
+                Volver a la automática
+              </Boton>
+            ) : null}
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {c.candidatas.map((x) => {
+              const elegida = !!x.imagen && (x.imagen === c.manual || (!c.manual && x.imagen === c.imagen));
+              return (
+                <Pressable
+                  key={`${x.productoId}-${x.indice}`}
+                  onPress={() => void fijar(c.id, x.productoId, x.indice)}
+                  disabled={ocupado === c.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Usar esta foto de ${x.nombre}`}
+                  style={{ width: 92, gap: 4, opacity: ocupado === c.id ? 0.5 : 1 }}
+                >
+                  <View style={{ borderRadius: radius.sm, borderWidth: 3, borderColor: elegida ? colors.amarillo : 'transparent' }}>
+                    <FotoCategoria id={c.id} color={c.color} imagen={x.imagen} tamano={86} radio={6} />
+                  </View>
+                  <Text style={{ fontSize: 11, color: ASPECTO[x.aspecto].color, fontFamily: font.semi }}>
+                    {ASPECTO[x.aspecto].texto}
+                    {x.texto != null ? ` · ${Math.round(x.texto * 100)}` : ''}
+                  </Text>
+                  <Text numberOfLines={2} style={{ fontSize: 11, color: colors.apagado }}>
+                    {x.nombre}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            {!c.candidatas.length ? <Texto apagado>No hay productos con foto en esta categoría.</Texto> : null}
+          </ScrollView>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function ListaPedidos({ token, alFallar }: { token: string; alFallar: () => void }) {
   const [pedidos, setPedidos] = useState<PedidoAdmin[] | null>(null);
   const { error, manejar } = useFallo(alFallar);

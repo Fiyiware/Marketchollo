@@ -107,7 +107,7 @@ function SinFoto({ categoriaId, nombre }: { categoriaId?: string; nombre: string
  * caja está a menos de ~400 px de verse, también en los carruseles. En el
  * móvil nativo devuelve true siempre.
  */
-function useCerca(ref: RefObject<View | null>, ya = false): boolean {
+export function useCerca(ref: RefObject<View | null>, ya = false): boolean {
   const web = !ya && Platform.OS === 'web' && typeof IntersectionObserver !== 'undefined';
   const [cerca, setCerca] = useState(!web);
   useEffect(() => {
