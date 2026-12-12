@@ -13,7 +13,8 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { IsIn, IsOptional } from 'class-validator';
+import { Throttle } from '@nestjs/throttler';
+import { IsIn, IsOptional, IsString, Length } from 'class-validator';
 import type { Request } from 'express';
 import { JwtPayload } from '../identidad/auth.service';
 import { JwtAuthGuard } from '../identidad/jwt-auth.guard';
@@ -24,6 +25,11 @@ class PagarDto {
   @IsOptional()
   @IsIn(['web', 'app'])
   origen?: Origen;
+}
+
+/** Pagar un pedido sin cuenta: el token del enlace hace de llave. */
+class PagarInvitadoDto extends PagarDto {
+  @IsString() @Length(32, 32) t!: string;
 }
 
 @Controller('pagos')
@@ -37,6 +43,14 @@ export class PagosController {
     return this.pagos.crearCheckout(u.sub, id, dto.origen ?? 'web');
   }
 
+  @Post('pedido-invitado/:numero')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async pagarInvitado(@Param('numero') numero: string, @Body() dto: PagarInvitadoDto) {
+    const id = await this.pagos.idConToken(numero, dto.t);
+    return this.pagos.crearCheckout(null, id, dto.origen ?? 'web');
+  }
+
   @Post('webhook')
   @HttpCode(200)
   webhook(@Req() req: RawBodyRequest<Request>, @Headers('stripe-signature') firma?: string) {
@@ -47,10 +61,11 @@ export class PagosController {
   // esquema (marketchollo://), que cierra el navegador del móvil.
   @Get('vuelta')
   @Header('content-type', 'text/html; charset=utf-8')
-  vuelta(@Query('estado') estado?: string, @Query('pedido') pedido?: string, @Query('origen') origen?: string) {
+  async vuelta(@Query('estado') estado?: string, @Query('pedido') pedido?: string, @Query('origen') origen?: string) {
     const ok = estado === 'ok';
-    const id = /^[0-9a-f-]{36}$/i.test(pedido ?? '') ? pedido : '';
-    const ruta = ok ? `pedido/${id}?pago=ok` : `carrito?pago=cancelado`;
+    const id = /^[0-9a-f-]{36}$/i.test(pedido ?? '') ? pedido! : '';
+    // Sin cuenta, al enlace firmado del pedido (con cuenta, a /pedido/<id>)
+    const ruta = ok ? `${await this.pagos.rutaPedido(id)}pago=ok` : `carrito?pago=cancelado`;
     const destino = origen === 'app' ? `marketchollo://${ruta}` : `/${ruta}`;
     const titulo = ok ? 'Pago recibido' : 'Pago cancelado';
     return `<!doctype html><html lang="es"><head><meta charset="utf-8">

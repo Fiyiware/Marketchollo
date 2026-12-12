@@ -191,8 +191,16 @@ describe('pedido por enlace firmado (sin sesión)', () => {
     await expect(servicio.publico('MC-000018', token())).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('un pedido sin pagar no se enseña', async () => {
+  it('sin pagar se ve con el token (quien compra sin cuenta vuelve de Stripe antes del aviso), y sin él no', async () => {
     const { servicio } = montar({ pedido: { estado: 'pendiente_pago' } });
-    await expect(servicio.publico('MC-000018', token())).rejects.toEqual(new NotFoundException('No encontramos ese pedido.'));
+    await expect(servicio.publico('MC-000018', token())).resolves.toMatchObject({ numero: 'MC-000018', estado: 'pendiente_pago' });
+    await expect(servicio.publico('MC-000018', 'x'.repeat(32))).rejects.toEqual(new NotFoundException('No encontramos ese pedido.'));
+  });
+
+  it('pagar sin cuenta: el id solo sale con el token bueno', async () => {
+    const { servicio } = montar();
+    await expect(servicio.idConToken('MC-000018', token())).resolves.toBe('ped-1');
+    await expect(servicio.idConToken('MC-000018', 'x'.repeat(32))).rejects.toBeInstanceOf(NotFoundException);
+    await expect(servicio.idConToken('MC-000019', token())).rejects.toBeInstanceOf(NotFoundException);
   });
 });
