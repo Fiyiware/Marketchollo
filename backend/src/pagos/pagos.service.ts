@@ -19,6 +19,7 @@ import Stripe = require('stripe');
 import { etiquetaEnvio, sinProveedor } from '../common/marca';
 import { enviosDe, PedidosService, numeroPedido } from '../pedidos/pedidos.service';
 import { urlPublica } from '../common/url-publica';
+import { urlPedido } from '../pedidos/token-pedido';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type Origen = 'web' | 'app';
@@ -61,9 +62,26 @@ export class PagosService {
     return urlPublica();
   }
 
-  async crearCheckout(usuarioId: string, pedidoId: string, origen: Origen) {
+  idConToken(numero: string, token: string) {
+    return this.pedidos.idConToken(numero, token);
+  }
+
+  /**
+   * Adónde volver tras pagar, ya con "?" o "&" al final para añadir pago=ok:
+   * con cuenta, pedido/<id>?; sin cuenta, el enlace firmado pedido/MC-…?t=…&.
+   */
+  async rutaPedido(id: string): Promise<string> {
+    if (!id) return 'pedido/?';
+    const p = await this.prisma.pedido.findUnique({ where: { id }, select: { id: true, numero: true, usuarioId: true, tokenVersion: true } });
+    if (!p || p.usuarioId) return `pedido/${id}?`;
+    const url = new URL(urlPedido({ id: p.id, numero: numeroPedido(p.numero), tokenVersion: p.tokenVersion }));
+    return `${url.pathname.slice(1)}${url.search}&`;
+  }
+
+  /** `usuarioId` null: pedido sin cuenta (el controlador ya comprobó el token del enlace). */
+  async crearCheckout(usuarioId: string | null, pedidoId: string, origen: Origen) {
     const pedido = await this.prisma.pedido.findFirst({
-      where: { id: pedidoId, usuarioId },
+      where: usuarioId ? { id: pedidoId, usuarioId } : { id: pedidoId, usuarioId: null },
       include: { subpedidos: { include: { lineas: true } } },
     });
     if (!pedido) throw new NotFoundException('Pedido no encontrado.');

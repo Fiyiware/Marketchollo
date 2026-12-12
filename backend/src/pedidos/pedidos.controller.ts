@@ -1,11 +1,30 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { JwtPayload } from '../identidad/auth.service';
 import { JwtAuthGuard } from '../identidad/jwt-auth.guard';
 import { UsuarioActual } from '../identidad/usuario-actual.decorator';
-import { CrearPedidoDto } from './dto/crear-pedido.dto';
+import { CrearPedidoDto, CrearPedidoInvitadoDto } from './dto/crear-pedido.dto';
 import { PedidosService } from './pedidos.service';
 
-// Para pedir hace falta cuenta (para poder seguir el pedido y devolverlo).
+/**
+ * Compra sin cuenta (12/12/2026): correo y teléfono bastan. El pedido se sigue
+ * y se devuelve con el enlace firmado que va en los correos (token-pedido.ts).
+ * Va antes que el controlador con sesión para que "invitado" no se tome por un id.
+ */
+@Controller('pedidos/invitado')
+export class PedidosInvitadoController {
+  constructor(private readonly pedidos: PedidosService) {}
+
+  @Post()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  crear(@Body() dto: CrearPedidoInvitadoDto) {
+    const { email, ...resto } = dto;
+    return this.pedidos.crear(null, resto as CrearPedidoDto, email);
+  }
+}
+
+// Con cuenta (opcional): los pedidos quedan en "Mis pedidos".
 @Controller('pedidos')
 @UseGuards(JwtAuthGuard)
 export class PedidosController {

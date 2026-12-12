@@ -450,6 +450,17 @@ export const api = {
       token,
       body: { lineas, envio, metodoPago },
     }),
+  // Sin cuenta: correo y teléfono bastan; devuelve el token del enlace al pedido
+  crearPedidoInvitado: (email: string, lineas: LineaCarrito[], envio: Direccion, metodoPago: MetodoPago) =>
+    pedir<{ id: string; numero: string; token: string; totalCent: number; metodoPago: MetodoPago; avisos: string[] }>('/pedidos/invitado', {
+      method: 'POST',
+      body: { email, lineas, envio, metodoPago },
+    }),
+  pagarInvitado: (numero: string, t: string, origen: 'web' | 'app') =>
+    pedir<{ url: string } | { pagado: true; simulado?: boolean }>(`/pagos/pedido-invitado/${encodeURIComponent(numero)}`, {
+      method: 'POST',
+      body: { t, origen },
+    }),
   pagar: (token: string, pedidoId: string, origen: 'web' | 'app') =>
     pedir<{ url: string } | { pagado: true; simulado?: boolean }>(`/pagos/pedido/${pedidoId}`, {
       method: 'POST',

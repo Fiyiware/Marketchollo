@@ -3,13 +3,13 @@ import { CarritoModule } from '../carrito/carrito.module';
 import { CuracionModule } from '../curacion/curacion.module';
 import { DropeaWebhookController } from './dropea-webhook.controller';
 import { PedidoPublicoController } from './pedido-publico.controller';
-import { PedidosController } from './pedidos.controller';
+import { PedidosController, PedidosInvitadoController } from './pedidos.controller';
 import { PedidosService } from './pedidos.service';
 
 @Module({
   imports: [CarritoModule, CuracionModule],
   // El público antes que el de sesión: /pedidos/publico/:numero no es /pedidos/:id
-  controllers: [PedidoPublicoController, PedidosController, DropeaWebhookController],
+  controllers: [PedidoPublicoController, PedidosInvitadoController, PedidosController, DropeaWebhookController],
   providers: [PedidosService],
   exports: [PedidosService],
 })

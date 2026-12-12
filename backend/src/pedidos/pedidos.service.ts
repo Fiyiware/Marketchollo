@@ -39,7 +39,7 @@ import { avisoPendiente } from './avisos';
 import { CrearPedidoDto } from './dto/crear-pedido.dto';
 import { EstadoPedido, estadoDelPedido, EstadoSubPedido, TEXTO_ESTADO } from './estados';
 import { lineaDeTiempo } from './linea-tiempo';
-import { tokenPedidoValido, urlPedido } from './token-pedido';
+import { firmarTokenPedido, tokenPedidoValido, urlPedido } from './token-pedido';
 
 export const MAX_INTENTOS = 5;
 const ABIERTOS: EstadoSubPedido[] = ['enviado_a_proveedor', 'confirmado', 'en_transito'];
@@ -83,8 +83,16 @@ export class PedidosService {
     private readonly ajustes: AjustesService,
   ) {}
 
-  async crear(usuarioId: string, dto: CrearPedidoDto) {
-    const usuario = await this.prisma.usuario.findUniqueOrThrow({ where: { id: usuarioId } });
+  /**
+   * Crea el pedido. Con cuenta (`usuarioId`), el correo es el de la cuenta.
+   * Sin cuenta (`usuarioId` null), el que escribió en el checkout: le llega
+   * el resumen con el enlace firmado al pedido, que es todo lo que necesita.
+   */
+  async crear(usuarioId: string | null, dto: CrearPedidoDto, emailInvitado?: string) {
+    const email = usuarioId
+      ? (await this.prisma.usuario.findUniqueOrThrow({ where: { id: usuarioId } })).email
+      : emailInvitado?.trim().toLowerCase();
+    if (!email) throw new BadRequestException('Falta el correo.');
     const { resumen, ivaDeducible } = await this.carrito.calcular(dto.lineas);
     if (!resumen.lineas.length) {
       throw new BadRequestException(resumen.avisos[0] ?? 'Tu carrito está vacío.');
@@ -116,7 +124,7 @@ export class PedidosService {
     const pedido = await this.prisma.pedido.create({
       data: {
         usuarioId,
-        email: usuario.email,
+        email,
         subtotalCent: resumen.subtotalCent,
         envioCent: resumen.envioCent,
         metodoPago: pago.metodo,
@@ -162,6 +170,8 @@ export class PedidosService {
       totalCent: pedido.totalCent,
       metodoPago: pago.metodo,
       avisos: resumen.avisos,
+      // Sin cuenta: la llave del pedido (el mismo token que va en los correos)
+      ...(usuarioId ? {} : { token: firmarTokenPedido(pedido.id, pedido.tokenVersion) }),
     };
   }
 
@@ -524,8 +534,9 @@ export class PedidosService {
 
   /**
    * El pedido por su número y el token del enlace de los correos, sin sesión.
-   * Número que no existe, token que no vale o pedido sin pagar: el MISMO 404,
-   * para no revelar qué números existen.
+   * Número que no existe o token que no vale: el MISMO 404, para no revelar
+   * qué números existen. Con token válido se ve también sin pagar: quien
+   * compra sin cuenta vuelve de Stripe antes de que llegue su aviso.
    */
   async publico(numeroTexto: string, token: unknown) {
     const noEncontrado = new NotFoundException('No encontramos ese pedido.');
@@ -535,8 +546,18 @@ export class PedidosService {
       where: { numero },
       include: { subpedidos: { include: { lineas: true }, orderBy: ORDEN_PAQUETES } },
     });
-    if (!p || !tokenPedidoValido(p.id, p.tokenVersion, token) || p.estado === 'pendiente_pago') throw noEncontrado;
+    if (!p || !tokenPedidoValido(p.id, p.tokenVersion, token)) throw noEncontrado;
     return this.vista(p);
+  }
+
+  /** El id del pedido si el número y el token del enlace casan (pagar sin cuenta). */
+  async idConToken(numeroTexto: string, token: unknown): Promise<string> {
+    const noEncontrado = new NotFoundException('No encontramos ese pedido.');
+    const numero = numeroDesdeTexto(numeroTexto);
+    if (numero === null) throw noEncontrado;
+    const p = await this.prisma.pedido.findUnique({ where: { numero }, select: { id: true, tokenVersion: true } });
+    if (!p || !tokenPedidoValido(p.id, p.tokenVersion, token)) throw noEncontrado;
+    return p.id;
   }
 
   private vista(

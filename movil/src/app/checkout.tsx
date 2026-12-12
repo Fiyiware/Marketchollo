@@ -1,5 +1,9 @@
 // Tramitar pedido: dirección de envío, método de pago y resumen.
 //
+// SIN CUENTA (12/12/2026): basta con el correo y el teléfono. El pedido se
+// sigue con el enlace firmado que le llega por correo (/pedido/MC-…?t=…), el
+// mismo al que vuelve tras pagar. Entrar en la cuenta es opcional.
+//
 // Métodos: "Paga al recibir" (contra reembolso: el pedido sale ya y se paga al
 // repartidor) y tarjeta (Stripe). Sin Stripe configurado, solo al recibir: el
 // pago simulado no existe en producción.
@@ -30,6 +34,8 @@ import { titulos } from '../lib/seo';
 
 const VACIA: Direccion = { nombre: '', apellidos: '', telefono: '', direccion: '', ciudad: '', provincia: '', codigoPostal: '' };
 const CLAVE_DIRECCION = 'mc-direccion';
+const CLAVE_CORREO = 'mc-correo';
+const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function Checkout() {
   const { sesion } = useSesion();
@@ -40,13 +46,23 @@ export default function Checkout() {
   const [r, setR] = useState<ResumenCarrito | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pagando, setPagando] = useState(false);
+  const [correo, setCorreo] = useState('');
+  const [verAcceso, setVerAcceso] = useState(false);
   const { pagos } = useTienda();
   // Por defecto: tarjeta si la hay; si no, pago al recibir
   const [metodo, setMetodo] = useState<MetodoPago>(pagos.tarjeta ? 'tarjeta' : 'contra_reembolso');
 
+  // Paso del embudo: carrito → checkout (con o sin cuenta)
+  useEffect(() => {
+    if (lineas.length) capturar('ver_checkout', { sin_cuenta: !sesion });
+    // Solo al entrar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     // La provincia guardada no se reutiliza: se vuelve a sacar del código
     // postal (una dirección guardada antes podía traer un valor basura).
+    void leer<string>(CLAVE_CORREO).then((c) => c && setCorreo(c));
     void leer<Direccion>(CLAVE_DIRECCION).then((g) => g && setD({ ...VACIA, ...g, provincia: provinciaDeCodigoPostal(g.codigoPostal ?? '') ?? '' }));
   }, []);
   // La provincia sale SIEMPRE del código postal (no hay campo para escribirla)
@@ -66,8 +82,44 @@ export default function Checkout() {
 
   const campo = (k: keyof Direccion) => ({ value: d[k], onChangeText: (v: string) => setD((x) => ({ ...x, [k]: v })) });
 
+  /** Sin cuenta: se crea con el correo y se sigue con el enlace firmado. */
+  const pagarSinCuenta = async (email: string, envio: Direccion) => {
+    await guardar(CLAVE_CORREO, email);
+    const pedido = await api.crearPedidoInvitado(email, lineas, envio, metodo);
+    const enlace = { pathname: '/pedido/[id]' as const, params: { id: pedido.numero, t: pedido.token } };
+    if (pedido.metodoPago === 'contra_reembolso') {
+      capturar('pedido_contra_reembolso', { total: pedido.totalCent / 100, sin_cuenta: true });
+      vaciar();
+      router.replace({ ...enlace, params: { ...enlace.params, pago: 'recibir' } });
+      return;
+    }
+    capturar('iniciar_pago', { total: pedido.totalCent / 100, sin_cuenta: true });
+    const pago = await api.pagarInvitado(pedido.numero, pedido.token, Platform.OS === 'web' ? 'web' : 'app');
+    if ('pagado' in pago) {
+      vaciar();
+      router.replace({ ...enlace, params: { ...enlace.params, pago: 'ok' } });
+      return;
+    }
+    if (Platform.OS === 'web') {
+      vaciar();
+      window.location.href = pago.url;
+      return;
+    }
+    const vuelta = await WebBrowser.openAuthSessionAsync(pago.url, 'marketchollo://');
+    if (vuelta.type === 'success' && vuelta.url.includes('pago=ok')) {
+      vaciar();
+      router.replace({ ...enlace, params: { ...enlace.params, pago: 'ok' } });
+    } else {
+      setError('No se ha completado el pago. No se ha cobrado nada.');
+    }
+  };
+
   const pagar = async () => {
-    if (!sesion) return;
+    const email = correo.trim().toLowerCase();
+    if (!sesion && !CORREO_VALIDO.test(email)) {
+      setError('Pon un correo válido: ahí te mandamos el resumen y el enlace para seguir tu pedido.');
+      return;
+    }
     if ((['nombre', 'apellidos', 'telefono', 'direccion', 'ciudad', 'codigoPostal'] as const).some((k) => !d[k].trim())) {
       setError('Rellena todos los datos de envío.');
       return;
@@ -85,6 +137,10 @@ export default function Checkout() {
     try {
       const envio = { ...d, provincia, codigoPostal: d.codigoPostal.trim(), telefono: d.telefono.trim() };
       await guardar(CLAVE_DIRECCION, envio);
+      if (!sesion) {
+        await pagarSinCuenta(email, envio);
+        return;
+      }
       const pedido = await api.crearPedido(sesion.accessToken, lineas, envio, metodo);
       if (pedido.metodoPago === 'contra_reembolso') {
         capturar('pedido_contra_reembolso', { total: pedido.totalCent / 100 });
@@ -136,14 +192,40 @@ export default function Checkout() {
     <Pantalla atras titulo={titulos.checkout} noIndexar>
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20 }}>
         <Titulo>Tramitar pedido</Titulo>
-        {!sesion ? (
-          <View style={{ gap: 12 }}>
-            <Texto apagado>Entra o crea tu cuenta para seguir tu pedido y poder devolverlo.</Texto>
+        {!sesion && verAcceso ? (
+          <View style={{ gap: 12, maxWidth: 520 }}>
+            <Texto apagado>Entra en tu cuenta y tus pedidos quedarán en «Mis pedidos». Es opcional.</Texto>
             <FormularioAcceso />
+            <Pressable accessibilityRole="button" onPress={() => setVerAcceso(false)}>
+              <Text style={{ fontFamily: font.medio, fontSize: 15, color: colors.tinta, textDecorationLine: 'underline' }}>
+                Seguir sin cuenta
+              </Text>
+            </Pressable>
           </View>
         ) : (
           <View style={{ flexDirection: ancha ? 'row' : 'column', gap: 24, alignItems: 'flex-start' }}>
             <View style={{ flex: 1, width: '100%', gap: 12 }}>
+              {!sesion ? (
+                <View style={{ gap: 8 }}>
+                  <Titulo nivel={3}>Tu correo</Titulo>
+                  <Campo
+                    etiqueta="Correo electrónico"
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    value={correo}
+                    onChangeText={setCorreo}
+                  />
+                  <Texto apagado estilo={{ fontSize: 13 }}>
+                    No hace falta crear una cuenta: te mandamos el resumen y un enlace para seguir tu pedido y devolverlo.
+                  </Texto>
+                  <Pressable accessibilityRole="button" onPress={() => setVerAcceso(true)}>
+                    <Text style={{ fontFamily: font.medio, fontSize: 14, color: colors.tinta, textDecorationLine: 'underline' }}>
+                      ¿Tienes cuenta? Entra (opcional)
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
               <Titulo nivel={3}>Dirección de envío</Titulo>
               <Texto apagado estilo={{ fontSize: 13 }}>
                 De momento enviamos solo a la península.

@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsIn, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { IsEmail, IsIn, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { CarritoDto } from '../../carrito/dto/carrito.dto';
 import { NOMBRES_PROVINCIA, provinciaValida } from '../../common/provincias';
 
@@ -27,4 +27,12 @@ export class CrearPedidoDto extends CarritoDto {
   @ValidateNested()
   @Type(() => DireccionDto)
   envio!: DireccionDto;
+}
+
+/** Compra sin cuenta: el correo para el resumen y el enlace al pedido. */
+export class CrearPedidoInvitadoDto extends CrearPedidoDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail({}, { message: 'Pon un correo válido: ahí te mandamos el resumen y el seguimiento.' })
+  @MaxLength(200)
+  email!: string;
 }

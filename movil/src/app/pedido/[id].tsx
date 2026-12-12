@@ -51,11 +51,21 @@ export default function PantallaPedido() {
       setEnlaceMalo(true);
       return;
     }
-    api.pedidoPublico(id, t).then(setP, (e: Error) => {
-      if (e instanceof ApiError && e.status === 404) setEnlaceMalo(true);
-      else setError(e.message);
-    });
-  }, [publico, id, t]);
+    const cargar = () =>
+      api.pedidoPublico(id, t).then(setP, (e: Error) => {
+        if (e instanceof ApiError && e.status === 404) setEnlaceMalo(true);
+        else setError(e.message);
+      });
+    void cargar();
+    // Compra sin cuenta que vuelve de pagar: el aviso de Stripe puede tardar
+    if (pago === 'ok') capturar('pedido_pagado', { sin_cuenta: true });
+    const i = pago === 'ok' ? setInterval(cargar, 4000) : undefined;
+    const fin = i ? setTimeout(() => clearInterval(i), 30_000) : undefined;
+    return () => {
+      if (i) clearInterval(i);
+      if (fin) clearTimeout(fin);
+    };
+  }, [publico, id, t, pago]);
 
   useEffect(() => {
     if (publico || !sesion) return;
