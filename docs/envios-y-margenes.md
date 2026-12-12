@@ -71,3 +71,21 @@ Solo se marca; nunca se oculta, retira ni borra (`curacion/envio-margen.ts`):
 - Precio desactualizado (el PVP no es el que sale de su coste) o coste sin
   comprobar desde hace 3 días o más.
 - Pierde dinero por unidad, o con 1 unidad y el envío cobrado.
+
+## Envío gratis honesto (12/12/2026)
+
+Con el margen general (35 %), un paquete de 49 € casi nunca deja 2 € y un 15 %
+pagando nosotros el envío: el umbral real ronda los 54–67 € según el producto.
+Por eso, desde este cambio:
+
+- La tienda **nunca** dice «gratis a partir de 49 €»: ni la ficha, ni la franja
+  de la portada, ni las descripciones para buscadores.
+- La ficha solo dice «Envío gratis» si ese producto ya lo tiene.
+- El carrito calcula, para lo que lleva cada paquete, desde qué importe sería
+  gratis de verdad (`umbralGratisReal` en `carrito/calculo.ts`): la misma mezcla
+  de productos, a escala, en pasos de 1 €, con las mismas reglas (≥ 49 €,
+  ≤ 5 kg, ≥ 2 € y ≥ 15 % pagando el envío). Dice «Con estos productos, este
+  paquete va gratis desde 54,00 €: te faltan 37,10 €». Si con esos productos no
+  puede ser gratis antes de 300 € o de 5 kg, no promete nada.
+- Las reglas no cambian (49 €, 5 kg, 2 €, 15 %). No se fija un umbral único
+  nuevo: queda abierto a meter el envío en el precio de algunos productos.

@@ -22,7 +22,7 @@ describe('plantillas SEO', () => {
     const t = textosPortada(TIENDA);
     expect(t.titulo).toBe('Marketchollo | Chollos online con envío en 24-72 h');
     expect(t.descripcion).toBe(
-      'Chollos online con envío en 24-72 h. Paga con tarjeta o contrarreembolso. Devolución en 14 días y envío gratis en pedidos desde 49 € (según condiciones).',
+      'Chollos de electrónica, hogar, moda y belleza con envío en 24-72 h. Paga con tarjeta o contrarreembolso. Devolución en 14 días.',
     );
     expect(t.descripcion.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
   });
@@ -32,7 +32,7 @@ describe('plantillas SEO', () => {
     expect(solo).not.toMatch(/tarjeta/);
     expect(solo).toMatch(/contrarreembolso/);
     expect(solo).toMatch(/30 días/);
-    expect(solo).toMatch(/envío gratis en pedidos desde 29 € \(según condiciones\)/);
+    expect(solo).not.toMatch(/gratis/);
     const sinReembolso = textosPortada({ ...TIENDA, contraReembolso: false }).descripcion;
     expect(sinReembolso).not.toMatch(/contrarreembolso/);
     expect(sinReembolso).toMatch(/Pago seguro con tarjeta/);
@@ -40,7 +40,7 @@ describe('plantillas SEO', () => {
 
   it('categoría y subcategoría', () => {
     expect(textosCategoria(TIENDA, 'Hogar y cocina').titulo).toBe('Hogar y cocina: chollos online | Marketchollo');
-    expect(textosCategoria(TIENDA, 'Hogar y cocina').descripcion).toMatch(/^Chollos de hogar y cocina con envío en 24-72 h\./);
+    expect(textosCategoria(TIENDA, 'Hogar y cocina').descripcion).toMatch(/^Chollos de hogar y cocina con envío en 24-72 h/);
     expect(textosCategoria(TIENDA, 'Cocina', 'Hogar').titulo).toBe('Cocina baratos y chollos | Marketchollo');
     const largo = textosCategoria(TIENDA, 'Accesorios de iluminación decorativa para exterior', 'Hogar');
     expect(largo.titulo.length).toBeLessThanOrEqual(MAX_TITULO);
@@ -79,18 +79,15 @@ describe('plantillas SEO', () => {
     expect(t.descripcion.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
   });
 
-  it('el envío gratis siempre "en pedidos desde X € (según condiciones)", sin perder la devolución y en ≤ 155', () => {
+  it('nunca anuncia envío gratis (solo el carrito, con el umbral real), sin perder la devolución y en ≤ 155', () => {
     const nombres = ['Hogar y cocina', 'Belleza y cuidado personal', 'Papelería y manualidades', 'Electrónica', 'Accesorios de iluminación decorativa para exterior'];
     const textos = [textosPortada(TIENDA).descripcion, ...nombres.map((n) => textosCategoria(TIENDA, n).descripcion)];
-    for (const d of textos) {
-      expect(d.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
-      expect(d).toMatch(/Devolución en 14 días/);
-      expect(d).not.toMatch(/gratis desde/);
-    }
-    expect(textosCategoria(TIENDA, 'Hogar y cocina').descripcion).toMatch(/envío gratis en pedidos desde 49 € \(según condiciones\)\.$/);
     const prod = textosProducto(TIENDA, { nombre: 'Lámpara', precioCent: 990, plazoMin: 1, plazoMax: 3, pagoAlRecibir: false, envioGratisDesdeCent: 4900 }).descripcion;
-    expect(prod).toMatch(/Envío gratis en pedidos desde 49 € \(según condiciones\)\.$/);
-    expect(prod.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
+    for (const d of [...textos, prod]) {
+      expect(d.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
+      expect(d).toMatch(/[Dd]evolución en 14 días/);
+      expect(d).not.toMatch(/gratis/i);
+    }
   });
 
   it('ningún texto lleva nombres de proveedor ni urgencia', () => {

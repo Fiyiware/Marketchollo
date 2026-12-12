@@ -29,8 +29,8 @@ export function ResumenTotales({ r, sinFaltas }: { r: ResumenCarrito; sinFaltas?
         <View key={e.nombre} style={{ gap: 6, marginTop: 6 }}>
           <Texto apagado estilo={{ fontSize: 13 }}>
             {r.envios.length > 1
-              ? `${e.nombre}: te faltan ${euros(e.faltaParaEnvioGratisCent)} para que sea gratis`
-              : `Te faltan ${euros(e.faltaParaEnvioGratisCent)} para el envío gratis`}
+              ? `${e.nombre}: con estos productos va gratis desde ${euros(e.envioGratisDesdeCent)} (te faltan ${euros(e.faltaParaEnvioGratisCent)})`
+              : `Con estos productos, el envío es gratis desde ${euros(e.envioGratisDesdeCent)} (te faltan ${euros(e.faltaParaEnvioGratisCent)})`}
           </Texto>
           <View style={{ height: 8, backgroundColor: colors.linea, borderRadius: 99, overflow: 'hidden' }}>
             <View
@@ -46,8 +46,7 @@ export function ResumenTotales({ r, sinFaltas }: { r: ResumenCarrito; sinFaltas?
       ) : null}
       {r.envios.length > 1 ? (
         <Texto apagado estilo={{ fontSize: 13 }}>
-          Tu pedido llega en {r.envios.length} paquetes. Cada paquete paga su envío según su peso y puede salir gratis
-          desde {euros(r.envios[0].envioGratisDesdeCent)}.
+          Tu pedido llega en {r.envios.length} paquetes. Cada paquete paga su envío según su peso.
         </Texto>
       ) : null}
     </View>

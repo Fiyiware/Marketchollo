@@ -66,12 +66,11 @@ function pagosCorto(t: { tarjeta: boolean; contraReembolso: boolean }): string |
   return null;
 }
 
-// El envío gratis tiene condiciones (por paquete, peso y margen): siempre se dice
-// así, nunca como promesa absoluta (decisión de Luiggi, 11/12/2026).
-function gratis(t: DatosTienda): string | null {
-  return t.envioGratisDesdeCent
-    ? `envío gratis en pedidos desde ${euros(t.envioGratisDesdeCent).replace(',00 €', ' €')} (según condiciones)`
-    : null;
+// Envío gratis honesto (12/12/2026): en buscadores no se anuncia ningún
+// "desde 49 €", porque con el margen general ese mínimo casi nunca se
+// cumple. Solo lo dice el carrito, con el umbral real de cada paquete.
+function gratis(_t: DatosTienda): string | null {
+  return null;
 }
 
 /**
@@ -99,7 +98,7 @@ function ajustar(variantes: (string | null)[][]): string {
   return probarCon(sinQuitar) ?? probarCon(opciones) ?? unir(opciones.map((v) => v[0]));
 }
 
-/** "Devolución en 14 días y envío gratis en pedidos desde 49 € (según condiciones)." */
+/** "Devolución en 14 días." */
 function cierre(t: DatosTienda): string {
   const g = gratis(t);
   return `Devolución en ${t.plazoDevolucionDias} días${g ? ` y ${g}` : ''}.`;

@@ -66,8 +66,7 @@ export default function Inicio() {
   const ventajas = [
     `🚚 Llega en 24–72 h`,
     ...(tienda.pagos.contraReembolso ? ['💶 Paga al recibir'] : []),
-    // El mínimo para envío gratis va por paquete: no se promete uno único
-    '📦 Envío gratis según pedido',
+    // Sin "envío gratis": solo se dice en el carrito, cuando de verdad lo es
     `↩️ Devolución en ${tienda.plazoDevolucionDias} días`,
     '🛡️ Te devolvemos el dinero si no llega',
   ];
