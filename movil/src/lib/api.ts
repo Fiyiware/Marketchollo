@@ -180,7 +180,7 @@ export interface EnvioProveedor {
 export interface Tienda {
   plazoDevolucionDias: number;
   envios: EnvioProveedor[];
-  pagos: { tarjeta: boolean; contraReembolso: boolean; recargoReembolsoCent: number; reembolsoMaxCent: number };
+  pagos: { tarjeta: boolean; contraReembolso: boolean; recargoReembolsoCent: number; reembolsoMaxCent: number; reembolsoMinCent?: number };
 }
 
 export type MetodoPago = 'tarjeta' | 'contra_reembolso';
@@ -366,6 +366,7 @@ export interface Umbrales {
   contraReembolso: boolean;
   recargoReembolsoCent: number;
   reembolsoMaxCent: number;
+  reembolsoMinCent: number;
 }
 
 export interface PedidoAdmin {

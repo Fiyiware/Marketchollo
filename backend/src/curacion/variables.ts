@@ -21,6 +21,7 @@ export const VARIABLES: Partial<Record<Clave, { env: string; tipo: 'entero' | 'd
   contraReembolso: { env: 'CONTRA_REEMBOLSO', tipo: 'si_no' },
   recargoReembolsoCent: { env: 'RECARGO_REEMBOLSO_CENT', tipo: 'entero' },
   reembolsoMaxCent: { env: 'REEMBOLSO_MAX_CENT', tipo: 'entero' },
+  reembolsoMinCent: { env: 'REEMBOLSO_MIN_CENT', tipo: 'entero' },
 };
 
 function leerValor(texto: string, tipo: 'entero' | 'decimal' | 'si_no'): number | boolean | undefined {

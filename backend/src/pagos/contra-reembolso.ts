@@ -20,6 +20,8 @@ export interface ReglasReembolso {
   activo: boolean;
   recargoCent: number;
   maxCent: number;
+  /** Pedido mínimo (total con envío y recargo). 0 o sin dato = sin mínimo */
+  minCent?: number;
   ivaDeducible: boolean;
 }
 
@@ -75,6 +77,12 @@ export function evaluarReembolso(r: ResumenCarrito, reglas: ReglasReembolso): Ev
       sinReembolso.length === 1
         ? `${sinReembolso[0]} no se puede pagar al recibir. Quítalo del carrito para pagar al recibir el resto.`
         : `${sinReembolso.join(', ')} no se pueden pagar al recibir. Quítalos del carrito para pagar al recibir el resto.`,
+    );
+  }
+  const minCent = reglas.minCent ?? 0;
+  if (minCent > 0 && totalCent < minCent) {
+    return no(
+      `Puedes pagar al recibir en pedidos desde ${euros(minCent)}. Te faltan ${euros(minCent - totalCent)}.`,
     );
   }
   if (totalCent > reglas.maxCent) {

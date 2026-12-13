@@ -115,6 +115,7 @@ export class CarritoService {
       activo: a.contraReembolso,
       recargoCent: a.recargoReembolsoCent,
       maxCent: a.reembolsoMaxCent,
+      minCent: a.reembolsoMinCent,
       ivaDeducible: a.ivaDeducible,
     });
     const tarjeta = tarjetaDisponible();

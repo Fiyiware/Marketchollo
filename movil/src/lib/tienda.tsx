@@ -7,7 +7,7 @@ import { api, Tienda } from './api';
 const POR_DEFECTO: Tienda = {
   plazoDevolucionDias: 14,
   envios: [{ envioCent: 599, envioGratisDesdeCent: 4900 }],
-  pagos: { tarjeta: false, contraReembolso: true, recargoReembolsoCent: 0, reembolsoMaxCent: 15000 },
+  pagos: { tarjeta: false, contraReembolso: true, recargoReembolsoCent: 0, reembolsoMaxCent: 15000, reembolsoMinCent: 2490 },
 };
 
 const Ctx = createContext<Tienda>(POR_DEFECTO);

@@ -13,7 +13,7 @@ import { api, Ficha, Producto, ResumenCarrito, urlImagen } from '../../lib/api';
 import { useCarrito } from '../../lib/carrito';
 import { useTienda } from '../../lib/tienda';
 import { medir, tomarTransicion, useVuelo } from '../../lib/vuelo';
-import { enDiasLaborables, euros, fechaCorta } from '../../lib/dinero';
+import { enDiasLaborables, euros, fechaCorta, minimoPagoAlRecibir } from '../../lib/dinero';
 import { ANCHO_ESCRITORIO, colors, font, radius } from '../../theme/tokens';
 import { Carrusel } from '../../ui/carrusel';
 import { Descripcion } from '../../ui/descripcion';
@@ -35,7 +35,8 @@ export default function PantallaProducto() {
   const barraFija = width < ANCHO_ESCRITORIO;
   const { anadir } = useCarrito();
   const { volar, expandir } = useVuelo();
-  const { plazoDevolucionDias } = useTienda();
+  const { plazoDevolucionDias, pagos } = useTienda();
+  const minimoReembolso = minimoPagoAlRecibir(pagos.reembolsoMinCent);
   const [p, setP] = useState<Ficha | null>(null);
   const [relacionados, setRelacionados] = useState<Producto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -185,7 +186,7 @@ export default function PantallaProducto() {
                       <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.negro }}>🏆 Top ventas en {p.subcategoria?.nombre ?? p.categoria.nombre}</Text>
                     </View>
                   ) : null}
-                  {p.pagoAlRecibir ? <PagaAlRecibir /> : null}
+                  {p.pagoAlRecibir ? <PagaAlRecibir texto={`Paga al recibir${minimoReembolso}`} /> : null}
                 </View>
               ) : null}
               <Titulo estilo={{ fontSize: 30, lineHeight: 33, letterSpacing: -0.8 }}>{p.nombre}</Titulo>
@@ -304,7 +305,7 @@ export default function PantallaProducto() {
                 <View style={{ height: 1, backgroundColor: colors.linea }} />
                 <View style={{ gap: 4 }}>
                   {[
-                    ...(p.pagoAlRecibir ? ['💶 Paga cuando lo recibas: en el checkout, elige «Paga al recibir».'] : []),
+                    ...(p.pagoAlRecibir ? [`💶 Paga cuando lo recibas${minimoReembolso}: en el checkout, elige «Paga al recibir».`] : []),
                     `↩️ Devolución durante ${plazoDevolucionDias} días.`,
                     '🧾 Garantía legal de 3 años si sale defectuoso.',
                     '🛡️ Te devolvemos el dinero si no llega.',

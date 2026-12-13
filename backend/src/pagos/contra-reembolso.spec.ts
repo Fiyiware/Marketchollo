@@ -67,6 +67,22 @@ describe('contra reembolso', () => {
     expect(e.motivo).toMatch(/hasta 150,00/);
   });
 
+  it('respeta el pedido mínimo (total con envío) y dice cuánto falta', () => {
+    // 13,90 € + 5,99 € de envío = 19,89 € < 24,90 €
+    const r = carrito([{ id: 'a', cantidad: 1 }], producto('a'));
+    const e = evaluarReembolso(r, { ...reglas, minCent: 2490 });
+    expect(e.disponible).toBe(false);
+    expect(e.motivo).toMatch(/^Puedes pagar al recibir en pedidos desde 24,90\s€\. Te faltan \d+,\d{2}\s€\.$/);
+    expect(e.motivo).not.toMatch(/dropea|bigbuy|proveedor/i);
+    // Dos unidades: 27,80 € + envío, ya llega
+    const r2 = carrito([{ id: 'a', cantidad: 2 }], producto('a'));
+    expect(evaluarReembolso(r2, { ...reglas, minCent: 2490 }).disponible).toBe(true);
+    // 0 = sin mínimo
+    expect(evaluarReembolso(r, { ...reglas, minCent: 0 }).disponible).toBe(true);
+    // Justo en el mínimo, sí
+    expect(evaluarReembolso(r, { ...reglas, minCent: r.totalCent }).disponible).toBe(true);
+  });
+
   it('no se ofrece con productos que no lo admiten, y lo explica sin nombrar al proveedor', () => {
     const r = carrito(
       [

@@ -4,7 +4,7 @@
 
 | Método | Cuándo se ofrece |
 |---|---|
-| Paga al recibir (contra reembolso) | Activado en `/admin → Pagos`, todos los productos del carrito lo admiten (hoy, los de Dropea) y el total no pasa del máximo. Es el método por defecto mientras no haya `STRIPE_SECRET_KEY`. |
+| Paga al recibir (contra reembolso) | Activado en `/admin → Pagos`, todos los productos del carrito lo admiten (hoy, los de Dropea) y el total está entre el mínimo y el máximo. Es el método por defecto mientras no haya `STRIPE_SECRET_KEY`. |
 | Tarjeta (Stripe) | Con `STRIPE_SECRET_KEY`. Sin ella, el pago simulado solo existe fuera de producción (`NODE_ENV !== 'production'`). |
 
 El teléfono es obligatorio: el repartidor lo necesita.
@@ -13,9 +13,18 @@ El teléfono es obligatorio: el repartidor lo necesita.
 
 - **Interruptor**: activa o desactiva el pago al recibir.
 - **Recargo**: por defecto 0 €. Se suma como línea aparte «Pago al recibir».
+- **Pedido mínimo**: por defecto 24,90 €, con envío y recargo incluidos (0 = sin mínimo).
+  Decidido por Luiggi el 13/12/2026, provisional hasta tener al menos 30 pedidos
+  contra reembolso reales y su tasa de entrega. Motivo: un pedido rechazado nos
+  cuesta unos 11 € (ida, vuelta y manipulación) pague lo que pague, y con un
+  70 % de entrega un pedido de 9,90 € + 5,99 € pierde de media unos 2,65 €
+  (simulación del 12/12/2026). Por debajo del mínimo el cliente ve «Puedes pagar
+  al recibir en pedidos desde 24,90 €. Te faltan X €.» y puede pagar con
+  tarjeta. La portada, la ficha y el pie dicen «(pedidos desde 24,90 €)» junto a
+  «Paga al recibir».
 - **Pedido máximo**: por defecto 150 €, con envío y recargo incluidos.
 
-Las variables `CONTRA_REEMBOLSO`, `RECARGO_REEMBOLSO_CENT` y `REEMBOLSO_MAX_CENT` son opcionales. Si se ponen, mandan sobre el panel.
+Las variables `CONTRA_REEMBOLSO`, `RECARGO_REEMBOLSO_CENT`, `REEMBOLSO_MIN_CENT` y `REEMBOLSO_MAX_CENT` son opcionales. Si se ponen, mandan sobre el panel.
 
 ## Cómo va un pedido contra reembolso
 
