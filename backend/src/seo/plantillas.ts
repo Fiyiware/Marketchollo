@@ -236,6 +236,23 @@ export function textosColeccion(t: DatosTienda, nombre: string, sub: string): Te
   };
 }
 
+/**
+ * «Enlace en la bio» (/redes): la página a la que lleva el enlace de
+ * Instagram y TikTok. Sin envío gratis, sin descuentos y sin prisas: qué es y
+ * qué se encuentra. El mismo título en movil/src/lib/seo.ts → titulos.redes.
+ */
+export const TITULO_REDES = `Los productos de nuestros vídeos | ${MARCA}`;
+
+export function textosRedes(t: DatosTienda): Textos {
+  return {
+    titulo: TITULO_REDES,
+    descripcion: recortar(
+      `Los productos que salen en nuestros vídeos de Instagram y TikTok, con su precio y el enlace a cada uno. Envío en 24-72 h a la península y devolución en ${t.plazoDevolucionDias} días.`,
+      MAX_DESCRIPCION,
+    ),
+  };
+}
+
 export function textosBuscar(t: DatosTienda): Textos {
   return { titulo: `Buscar chollos | ${MARCA}`, descripcion: textosPortada(t).descripcion };
 }

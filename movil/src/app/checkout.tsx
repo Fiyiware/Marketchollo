@@ -12,6 +12,7 @@
 // móvil se abre en el navegador seguro del sistema y Stripe vuelve a la app
 // por marketchollo://. El pedido solo se da por pagado cuando Stripe avisa al
 // servidor (webhook), no por haber vuelto.
+import { origenActual } from '../lib/origen';
 import { Link, router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
@@ -86,7 +87,7 @@ export default function Checkout() {
   /** Sin cuenta: se crea con el correo y se sigue con el enlace firmado. */
   const pagarSinCuenta = async (email: string, envio: Direccion) => {
     await guardar(CLAVE_CORREO, email);
-    const pedido = await api.crearPedidoInvitado(email, lineas, envio, metodo);
+    const pedido = await api.crearPedidoInvitado(email, lineas, envio, metodo, origenActual());
     const enlace = { pathname: '/pedido/[id]' as const, params: { id: pedido.numero, t: pedido.token } };
     if (pedido.metodoPago === 'contra_reembolso') {
       capturar('pedido_contra_reembolso', { total: pedido.totalCent / 100, sin_cuenta: true });
@@ -142,7 +143,7 @@ export default function Checkout() {
         await pagarSinCuenta(email, envio);
         return;
       }
-      const pedido = await api.crearPedido(sesion.accessToken, lineas, envio, metodo);
+      const pedido = await api.crearPedido(sesion.accessToken, lineas, envio, metodo, origenActual());
       if (pedido.metodoPago === 'contra_reembolso') {
         capturar('pedido_contra_reembolso', { total: pedido.totalCent / 100 });
         vaciar();

@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnalyticsProvider } from '../lib/analytics';
 import { CarritoProvider } from '../lib/carrito';
+import { RastreadorDeOrigen } from '../lib/origen';
 import { SesionProvider } from '../lib/sesion';
 import { TemaProvider } from '../lib/tema';
 import { VueloProvider } from '../lib/vuelo';
@@ -32,6 +33,8 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AnalyticsProvider>
+        {/* UTM de la visita (enlace de la bio, anuncios): se manda con el pedido */}
+        <RastreadorDeOrigen />
         <TiendaProvider>
           <SesionProvider>
             <CarritoProvider>

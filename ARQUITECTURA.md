@@ -36,6 +36,7 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
 | `notificaciones` | Correos de pedido con Resend. |
 | `admin` | Panel por API (`x-admin-token`): resumen, pedidos con margen, ajustes, sincronizar, reintentar. |
 | `curacion` | Filtro de rentabilidad, reseñas moderadas, «Más vendido», incidencias de Dropea y panel de rendimiento. Pantalla en `/admin` de la web. Ver [docs/curacion-catalogo.md](docs/curacion-catalogo.md). |
+| `origen` | Visitas con UTM y pedidos por origen (/admin → Rendimiento). Página «enlace en la bio» /redes en `catalogo/redes*.ts`. Ver [docs/redes.md](docs/redes.md). |
 | Pagos | Tarjeta (Stripe) y «Paga al recibir» (contra reembolso). Ver [docs/pagos.md](docs/pagos.md). |
 | Regla de marca | El cliente nunca ve a los proveedores. Ver [docs/marca.md](docs/marca.md). |
 

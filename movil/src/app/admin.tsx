@@ -5,21 +5,23 @@
 //  - Reseñas: aprobar o rechazar.
 //  - Umbrales: filtro de rentabilidad, "Más vendido" y "para revisar".
 //  - Fotos: la foto de cada categoría (automática o fijada a mano).
+//  - Redes: los productos de la página «enlace en la bio» (/redes).
 import { titulos } from '../lib/seo';
 import { TituloPagina } from '../ui/titulo-pagina';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { admin, ApiError, CategoriaArbol, FotosCategoriaAdmin, FilaRendimiento, OrdenRendimiento, PedidoAdmin, ResenaAdmin, Umbrales } from '../lib/api';
+import { admin, adminRedes, api, ApiError, OrigenesAdmin, RedesAdmin, CategoriaArbol, FotosCategoriaAdmin, FilaRendimiento, OrdenRendimiento, PedidoAdmin, ResenaAdmin, Umbrales } from '../lib/api';
 import { guardar, leer } from '../lib/almacen';
 import { euros } from '../lib/dinero';
 import { colors, font, radius } from '../theme/tokens';
+import { Arte } from '../ui/arte';
 import { Campo } from '../ui/campo';
 import { FotoCategoria } from '../ui/foto-categoria';
 import { Pantalla } from '../ui/pantalla';
 import { Aviso, Boton, Cargando, Chip, Envoltorio, Estrellas, MasVendido, Texto, Titulo } from '../ui/primitivos';
 
 const CLAVE = 'mc-admin-token';
-type Seccion = 'rendimiento' | 'pedidos' | 'resenas' | 'umbrales' | 'pagos' | 'fotos';
+type Seccion = 'rendimiento' | 'pedidos' | 'resenas' | 'umbrales' | 'pagos' | 'fotos' | 'redes';
 
 export default function PantallaAdmin() {
   const [token, setToken] = useState<string | null>(null);
@@ -73,6 +75,9 @@ export default function PantallaAdmin() {
               <Chip activo={seccion === 'fotos'} onPress={() => setSeccion('fotos')}>
                 Fotos de categorías
               </Chip>
+              <Chip activo={seccion === 'redes'} onPress={() => setSeccion('redes')}>
+                Redes
+              </Chip>
               <Pressable onPress={salir} accessibilityRole="button" style={{ marginLeft: 'auto', padding: 8 }}>
                 <Text style={{ color: colors.apagado, textDecorationLine: 'underline' }}>Salir</Text>
               </Pressable>
@@ -82,6 +87,7 @@ export default function PantallaAdmin() {
             {seccion === 'umbrales' ? <EditarUmbrales token={token} alFallar={salir} /> : null}
             {seccion === 'pedidos' ? <ListaPedidos token={token} alFallar={salir} /> : null}
             {seccion === 'fotos' ? <FotosCategorias token={token} alFallar={salir} /> : null}
+            {seccion === 'redes' ? <ListaRedes token={token} alFallar={salir} /> : null}
             {seccion === 'pagos' ? (
               <EditarUmbrales
                 token={token}
@@ -258,6 +264,7 @@ function ListaPedidos({ token, alFallar }: { token: string; alFallar: () => void
           </View>
           <Text style={{ color: colors.apagado, fontSize: 13 }}>
             {new Date(p.createdAt).toLocaleString('es-ES')} · {p.email}
+            {p.utmSource ? ` · origen: ${[p.utmSource, p.utmMedium, p.utmContent].filter(Boolean).join(' · ')}` : ''}
           </Text>
           {p.prueba ? (
             <Text style={{ fontSize: 13, color: colors.tinta }}>Pago de prueba: no se ha mandado a ningún proveedor.</Text>
@@ -387,6 +394,7 @@ function Rendimiento({ token, alFallar }: { token: string; alFallar: () => void 
 
   return (
     <View style={{ gap: 12 }}>
+      <PedidosPorOrigen token={token} alFallar={alFallar} />
       <Texto apagado>
         Ventas de los últimos 30 y 90 días, nota de las reseñas aprobadas, incidencias y devoluciones de los últimos 90 días (las
         avisa Dropea) y días sin vender. Marcar «para revisar» no cambia nada en la tienda: tú decides qué hacer con cada producto.
@@ -976,4 +984,200 @@ function filasCsv(texto: string): { filas: { id: string; categoria: string; subc
     else buenas.push({ id, categoria, subcategoria });
   });
   return { filas: buenas, descartadas };
+}
+
+// ---------- Rendimiento: pedidos por origen ----------
+
+const DIAS_ORIGEN = [7, 30, 90];
+const pct = (v: number | null) => (v == null ? '—' : `${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`);
+
+/**
+ * Visitas y pedidos por origen (utm_source / utm_medium): el enlace de la bio
+ * (instagram · bio, tiktok · bio), anuncios... Los pedidos sin UTM salen como
+ * «(directo)». Sin pedidos de prueba, sin pagar ni cancelados.
+ */
+function PedidosPorOrigen({ token, alFallar }: { token: string; alFallar: () => void }) {
+  const [dias, setDias] = useState(30);
+  const [datos, setDatos] = useState<OrigenesAdmin | null>(null);
+  const { error, manejar } = useFallo(alFallar);
+  useEffect(() => {
+    setDatos(null);
+    adminRedes.origenes(token, dias).then(setDatos, manejar);
+  }, [token, dias, manejar]);
+  return (
+    <View style={{ borderWidth: 1, borderColor: colors.linea, borderRadius: radius.sm, padding: 12, gap: 10, backgroundColor: colors.blanco }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <Text style={{ fontFamily: font.semi, fontSize: 16, color: colors.tinta, marginRight: 'auto' }}>Pedidos por origen</Text>
+        {DIAS_ORIGEN.map((d) => (
+          <Chip key={d} activo={dias === d} onPress={() => setDias(d)}>
+            {`${d} días`}
+          </Chip>
+        ))}
+      </View>
+      {error ? <Aviso tipo="error">{error}</Aviso> : null}
+      {!datos && !error ? <Cargando /> : null}
+      {datos && !datos.filas.length ? <Texto apagado>Aún no hay visitas con UTM ni pedidos en estos días.</Texto> : null}
+      {datos?.filas.map((f) => (
+        <View key={`${f.origen}-${f.medio}`} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.linea, paddingTop: 8 }}>
+          <Text style={{ fontFamily: font.semi, fontSize: 15, color: colors.tinta, minWidth: 150 }}>
+            {f.origen}
+            {f.medio ? <Text style={{ color: colors.apagado, fontFamily: font.texto }}> · {f.medio}</Text> : null}
+          </Text>
+          <Dato etiqueta="Visitas" valor={f.origen === '(directo)' ? '—' : String(f.visitas)} />
+          <Dato etiqueta="Pedidos" valor={String(f.pedidos)} />
+          <Dato etiqueta="Importe" valor={euros(f.importeCent)} />
+          <Dato etiqueta="Conversión" valor={pct(f.conversion)} />
+        </View>
+      ))}
+      {datos?.contenidos.length ? (
+        <View style={{ gap: 4, marginTop: 4 }}>
+          <Text style={{ fontFamily: font.semi, fontSize: 14, color: colors.tinta }}>Qué enlace trae los pedidos (utm_content)</Text>
+          {datos.contenidos.map((c) => (
+            <Text key={`${c.origen}-${c.contenido}`} style={{ fontSize: 13, color: colors.apagado }}>
+              {c.origen} · {c.contenido}: {c.pedidos} {c.pedidos === 1 ? 'pedido' : 'pedidos'} ({euros(c.importeCent)})
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      <Texto apagado estilo={{ fontSize: 13 }}>
+        Cuenta las visitas que entran con utm_source (el enlace de la bio lleva utm_source=instagram o tiktok y utm_medium=bio) y los pedidos que hacen después. Vale el último origen de la visita.
+      </Texto>
+    </View>
+  );
+}
+
+// ---------- Redes («enlace en la bio») ----------
+
+/**
+ * Productos de la página /redes, en el orden en que se ven. Lo normal: cada
+ * día se añade arriba el producto del post. Si no queda ninguno a la venta,
+ * la página enseña los de temporada o los más vendidos.
+ */
+function ListaRedes({ token, alFallar }: { token: string; alFallar: () => void }) {
+  const [datos, setDatos] = useState<RedesAdmin | null>(null);
+  const [nuevo, setNuevo] = useState('');
+  const [q, setQ] = useState('');
+  const [resultados, setResultados] = useState<{ id: string; slug?: string; nombre: string; precioCent: number }[] | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const { error, setError, manejar } = useFallo(alFallar);
+
+  useEffect(() => {
+    adminRedes.ver(token).then(setDatos, manejar);
+  }, [token, manejar]);
+
+  const hacer = async (f: () => Promise<RedesAdmin>, mensaje?: string): Promise<boolean> => {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      setDatos(await f());
+      if (mensaje) setAviso(mensaje);
+      return true;
+    } catch (e) {
+      manejar(e);
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const anadir = (producto: string) =>
+    void hacer(() => adminRedes.anadir(token, producto), 'Añadido arriba del todo.').then((ok) => ok && setNuevo(''));
+
+  const mover = (i: number, d: -1 | 1) => {
+    if (!datos) return;
+    const ids = datos.productos.map((p) => p.id);
+    const j = i + d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    void hacer(() => adminRedes.reemplazar(token, ids));
+  };
+
+  const buscar = async () => {
+    if (!q.trim()) return;
+    try {
+      const r = await api.productos({ q: q.trim() });
+      setResultados(r.productos.slice(0, 8));
+    } catch (e) {
+      manejar(e);
+    }
+  };
+
+  if (!datos) return error ? <Aviso tipo="error">{error}</Aviso> : <Cargando />;
+  const FUENTE: Record<RedesAdmin['fuente'], string> = {
+    elegidos: 'los de esta lista que están a la venta',
+    navidad: 'los de la colección de temporada (la lista está vacía o nada está a la venta)',
+    mas_vendidos: 'los más vendidos (la lista está vacía o nada está a la venta)',
+  };
+  return (
+    <View style={{ gap: 14 }}>
+      <Texto apagado>
+        Productos de marketchollo.com/redes, el enlace de la bio de Instagram y TikTok. El de hoy va arriba. Ahora la página enseña{' '}
+        {FUENTE[datos.fuente]}. Como mucho {datos.max}. En la bio pon marketchollo.com/redes?from=instagram o ?from=tiktok.
+      </Texto>
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end', maxWidth: 640, flexWrap: 'wrap' }}>
+        <View style={{ flexGrow: 1, minWidth: 240 }}>
+          <Campo etiqueta="Enlace de la ficha, slug o id" value={nuevo} onChangeText={setNuevo} autoCapitalize="none" onSubmitEditing={() => nuevo.trim() && anadir(nuevo.trim())} />
+        </View>
+        <Boton onPress={() => anadir(nuevo.trim())} desactivado={!nuevo.trim()} cargando={ocupado}>
+          Añadir arriba
+        </Boton>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end', maxWidth: 640, flexWrap: 'wrap' }}>
+        <View style={{ flexGrow: 1, minWidth: 240 }}>
+          <Campo etiqueta="O busca por nombre" value={q} onChangeText={setQ} onSubmitEditing={() => void buscar()} returnKeyType="search" />
+        </View>
+        <Boton variante="fantasma" onPress={() => void buscar()}>
+          Buscar
+        </Boton>
+      </View>
+      {resultados ? (
+        <View style={{ gap: 6 }}>
+          {!resultados.length ? <Texto apagado>Nada con esa búsqueda.</Texto> : null}
+          {resultados.map((r) => (
+            <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text numberOfLines={1} style={{ flex: 1, color: colors.tinta }}>
+                {r.nombre} · {euros(r.precioCent)}
+              </Text>
+              <Boton variante="fantasma" onPress={() => anadir(r.slug ?? r.id)} desactivado={ocupado}>
+                Añadir
+              </Boton>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {aviso ? <Aviso>{aviso}</Aviso> : null}
+      {error ? <Aviso tipo="error">{error}</Aviso> : null}
+      {!datos.productos.length ? <Aviso>La lista está vacía.</Aviso> : null}
+      {datos.productos.map((p, i) => (
+        <View
+          key={p.id}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.linea, borderRadius: radius.sm, padding: 8, backgroundColor: colors.blanco, opacity: p.aLaVenta ? 1 : 0.7 }}
+        >
+          <Text style={{ fontFamily: font.titulo, fontSize: 16, color: colors.apagado, width: 24, textAlign: 'center' }}>{i + 1}</Text>
+          <View style={{ width: 56 }}>
+            <Arte imagen={p.imagen} alternativas={p.alternativas} color={p.categoria.color} categoriaId={p.categoria.id} nombre={p.nombre} radio={6} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text numberOfLines={2} style={{ fontFamily: font.semi, fontSize: 14, color: colors.tinta }}>
+              {p.nombre}
+            </Text>
+            <Text style={{ fontSize: 13, color: p.aLaVenta ? colors.apagado : colors.rojo }}>
+              {euros(p.precioCent)} · {p.aLaVenta ? 'a la venta' : `no se ve: ${p.motivo}`} · desde {new Date(p.anadidoEn).toLocaleDateString('es-ES')}
+            </Text>
+          </View>
+          <Boton variante="fantasma" onPress={() => mover(i, -1)} desactivado={ocupado || i === 0}>
+            ↑
+          </Boton>
+          <Boton variante="fantasma" onPress={() => mover(i, 1)} desactivado={ocupado || i === datos.productos.length - 1}>
+            ↓
+          </Boton>
+          <Boton variante="fantasma" onPress={() => void hacer(() => adminRedes.quitar(token, p.id))} desactivado={ocupado}>
+            Quitar
+          </Boton>
+        </View>
+      ))}
+    </View>
+  );
 }

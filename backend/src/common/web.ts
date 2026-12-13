@@ -38,6 +38,8 @@ const FIJAS: Record<string, Pagina> = {
   '/categorias': { tipo: 'categorias' },
   '/devoluciones': { tipo: 'devoluciones' },
   '/buscar': { tipo: 'buscar' },
+  // «Enlace en la bio» de Instagram y TikTok (catalogo/redes.ts)
+  '/redes': { tipo: 'redes' },
   // Colección de temporada: fuera de temporada redirige a la portada (seo.service.ts)
   '/navidad': { tipo: 'coleccion', id: 'navidad' },
   '/carrito': { tipo: 'privada', clave: 'carrito', plantilla: 'carrito.html' },
@@ -70,7 +72,7 @@ export function clasificar(ruta: string): Pagina {
 
 // Secciones públicas donde una URL con mayúsculas se lleva a minúsculas
 // (en /pedido/ no: el enlace lleva un token)
-const MINUSCULAS = /^\/(producto|categoria|categorias|devoluciones|buscar|navidad)(\/|$)/i;
+const MINUSCULAS = /^\/(producto|categoria|categorias|devoluciones|buscar|navidad|redes)(\/|$)/i;
 
 /**
  * La redirección 301 que toca antes de servir una página, o null:
