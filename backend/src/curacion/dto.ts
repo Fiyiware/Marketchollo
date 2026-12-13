@@ -45,4 +45,6 @@ export class UmbralesDto {
   @IsOptional() @IsBoolean() contraReembolso?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(5000) recargoReembolsoCent?: number;
   @IsOptional() @IsInt() @Min(0) @Max(1000000) reembolsoMaxCent?: number;
+  // 0 = sin mínimo
+  @IsOptional() @IsInt() @Min(0) @Max(1000000) reembolsoMinCent?: number;
 }

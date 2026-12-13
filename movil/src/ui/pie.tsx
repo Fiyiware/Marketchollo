@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { api, Categoria } from '../lib/api';
 import { useTienda } from '../lib/tienda';
+import { minimoPagoAlRecibir } from '../lib/dinero';
 import { colors, font } from '../theme/tokens';
 import { Envoltorio } from './primitivos';
 
@@ -58,7 +59,7 @@ export function Pie() {
           <Link href="/devoluciones" style={estiloLinea}>
             Garantía legal de 3 años
           </Link>
-          {pagos.contraReembolso ? <Text style={estiloLinea}>Paga cuando lo recibas</Text> : null}
+          {pagos.contraReembolso ? <Text style={estiloLinea}>Paga cuando lo recibas{minimoPagoAlRecibir(pagos.reembolsoMinCent)}</Text> : null}
           {pagos.tarjeta ? <Text style={estiloLinea}>Pago seguro con tarjeta</Text> : null}
         </View>
         <View style={{ minWidth: 200, flex: 1, gap: 4 }}>

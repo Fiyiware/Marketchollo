@@ -681,6 +681,7 @@ type CampoUmbral = { clave: keyof Umbrales; etiqueta: string; tipo: 'euros' | 'p
 
 const CAMPOS_PAGOS: CampoUmbral[] = [
   { clave: 'recargoReembolsoCent', etiqueta: 'Recargo por pagar al recibir (€, 0 = sin recargo)', tipo: 'euros' },
+  { clave: 'reembolsoMinCent', etiqueta: 'Pedido mínimo para pagar al recibir (€, 0 = sin mínimo)', tipo: 'euros' },
   { clave: 'reembolsoMaxCent', etiqueta: 'Pedido máximo para pagar al recibir (€)', tipo: 'euros' },
 ];
 

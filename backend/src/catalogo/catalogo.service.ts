@@ -89,6 +89,7 @@ export class CatalogoService {
         contraReembolso: ajustes.contraReembolso,
         recargoReembolsoCent: ajustes.recargoReembolsoCent,
         reembolsoMaxCent: ajustes.reembolsoMaxCent,
+        reembolsoMinCent: ajustes.reembolsoMinCent,
       },
     };
   }

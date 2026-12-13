@@ -262,6 +262,10 @@ model Ajustes {
   recargoReembolsoCent Int      @default(0)
   // Pedido máximo (total con envío y recargo) que se puede pagar al recibir
   reembolsoMaxCent     Int      @default(15000)
+  // Pedido mínimo (total con envío y recargo) para pagar al recibir. Un
+  // rechazado cuesta ~11 € pague lo que pague: por debajo no compensa
+  // (simulación del 12/12/2026). 0 = sin mínimo
+  reembolsoMinCent     Int      @default(2490)
   updatedAt            DateTime @updatedAt
 }
 
