@@ -203,7 +203,7 @@ export class ColeccionesService {
   }
 
   /** La variante principal del grupo de un producto (por slug o UUID), o null. */
-  private async principalDe(slugOId: string): Promise<string | null> {
+  async principalDe(slugOId: string): Promise<string | null> {
     const id = await this.catalogo.resolverId(slugOId);
     if (!id) return null;
     const p = await this.prisma.producto.findUnique({ where: { id }, select: { id: true, grupo: true, principal: true } });

@@ -42,6 +42,8 @@ export const titulos = {
   recuperar: `Recuperar contraseña | ${MARCA}`,
   restablecer: `Nueva contraseña | ${MARCA}`,
   noEncontrada: `Página no encontrada | ${MARCA}`,
+  // «Enlace en la bio» de Instagram y TikTok (/redes)
+  redes: `Los productos de nuestros vídeos | ${MARCA}`,
   devoluciones: (dias: number) => `Devoluciones en ${dias} días y garantía de 3 años | ${MARCA}`,
   categoria(nombre: string, padre?: string | null) {
     if (!padre) return conSufijo(nombre, `: chollos online | ${MARCA}`);

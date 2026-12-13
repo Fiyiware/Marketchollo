@@ -30,6 +30,7 @@ import {
   textosDevoluciones,
   textosPortada,
   textosProducto,
+  textosRedes,
   TITULOS_PRIVADOS,
 } from './plantillas';
 import { DOMINIO_OFICIAL, sitemapXml, UrlSitemap } from './robots-sitemap';
@@ -54,6 +55,8 @@ export type Pagina =
   | { tipo: 'categorias' }
   | { tipo: 'devoluciones' }
   | { tipo: 'buscar' }
+  // «Enlace en la bio» de Instagram y TikTok
+  | { tipo: 'redes' }
   | { tipo: 'categoria'; id: string }
   | { tipo: 'coleccion'; id: string }
   | { tipo: 'producto'; valor: string }
@@ -65,6 +68,7 @@ const PLANTILLAS = {
   categorias: 'categorias.html',
   devoluciones: 'devoluciones.html',
   buscar: 'buscar.html',
+  redes: 'redes.html',
   categoria: 'categoria/[id].html',
   // Una por colección (Expo exporta app/navidad.tsx como navidad.html)
   coleccion: (id: string) => `${id}.html`,
@@ -200,6 +204,10 @@ export class SeoService implements OnApplicationBootstrap {
       case 'buscar': {
         const t = textosBuscar(await this.datosTienda());
         return this.html(PLANTILLAS.buscar, { ...t, ...ogDefecto, robots: 'noindex,follow', canonical: `${base}/buscar` });
+      }
+      case 'redes': {
+        const t = textosRedes(await this.datosTienda());
+        return this.html(PLANTILLAS.redes, { ...t, ...ogDefecto, robots: ROBOTS_INDEXAR, canonical: `${base}/redes` });
       }
       case 'categoria':
         return this.categoria(pagina.id, base, ogDefecto);
@@ -355,7 +363,7 @@ export class SeoService implements OnApplicationBootstrap {
         orderBy: { createdAt: 'asc' },
       }),
     ]);
-    const urls: UrlSitemap[] = [{ ruta: '/' }, { ruta: '/categorias' }, { ruta: '/devoluciones' }];
+    const urls: UrlSitemap[] = [{ ruta: '/' }, { ruta: '/categorias' }, { ruta: '/devoluciones' }, { ruta: '/redes' }];
     // Solo mientras está activa (la caché del sitemap dura una hora)
     if (temporada) urls.push({ ruta: temporada.ruta });
     for (const c of arbol) {

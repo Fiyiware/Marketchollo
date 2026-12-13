@@ -15,6 +15,7 @@
 //  5. Correos después de la compra: confirmación con el resumen (recibo),
 //     "va de camino" por paquete, "ya tienes el seguimiento" si el número llega
 //     tarde y "entregado". Cada uno una sola vez (columnas aviso*En).
+import { utmParaPedido } from '../origen/utm';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { Pedido, Prisma, SubPedido } from '@prisma/client';
@@ -142,6 +143,8 @@ export class PedidosService {
         totalCent: pago.totalCent,
         ...dto.envio,
         pais: 'ES',
+        // De dónde vino (enlace de la bio, anuncios...): para /admin → Rendimiento
+        ...utmParaPedido(dto.origen),
         subpedidos: {
           create: resumen.paquetes.map((g, i) => ({
             cobroReembolsoCent: contraReembolso ? pago.contraReembolso.cobros[i] : null,

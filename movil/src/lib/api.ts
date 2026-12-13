@@ -377,6 +377,10 @@ export interface PedidoAdmin {
   metodoPago: MetodoPago;
   prueba: boolean;
   createdAt: string;
+  // Origen de la visita (UTM); null: directo
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmContent?: string | null;
   subpedidos: { id: string; estado: string; error: string | null; refProveedor: string | null }[];
 }
 
@@ -417,6 +421,58 @@ export const admin = {
     pedir<{ umbrales: Umbrales; fijadosPorVariable: string[]; recalculados: number }>('/admin/curacion', { method: 'PUT', admin: t, body: u }),
 };
 
+// ---------- Origen (UTM) y página de redes ----------
+
+/** UTM de la visita (lib/origen.tsx): se manda con el pedido. */
+export interface Origen {
+  utmSource: string;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  utmContent: string | null;
+}
+
+export interface PaginaRedes {
+  origen: { utmSource: string; utmMedium: string; utmCampaign: string | null };
+  // elegidos: los de los posts; si no hay: navidad o mas_vendidos
+  fuente: 'elegidos' | 'navidad' | 'mas_vendidos';
+  // Cada uno con su enlace a la ficha, ya con los UTM
+  productos: (Producto & { enlace: string })[];
+  botones: { id: 'tienda' | 'navidad' | 'whatsapp'; texto: string; enlace: string }[];
+}
+
+export interface RedesAdmin {
+  max: number;
+  fuente: PaginaRedes['fuente'];
+  productos: {
+    id: string;
+    slug: string;
+    nombre: string;
+    imagen: string | null;
+    alternativas: string[];
+    categoria: { id: string; nombre: string; color: string };
+    precioCent: number;
+    anadidoEn: string;
+    aLaVenta: boolean;
+    motivo: string | null;
+  }[];
+  noEncontrados?: string[];
+}
+
+export interface OrigenesAdmin {
+  dias: number;
+  filas: { origen: string; medio: string | null; visitas: number; pedidos: number; importeCent: number; conversion: number | null }[];
+  contenidos: { origen: string | null; contenido: string | null; pedidos: number; importeCent: number }[];
+}
+
+export const adminRedes = {
+  ver: (t: string) => pedir<RedesAdmin>('/admin/redes', { admin: t }),
+  anadir: (t: string, producto: string, posicion: 'principio' | 'final' = 'principio') =>
+    pedir<RedesAdmin>('/admin/redes', { method: 'POST', admin: t, body: { producto, posicion } }),
+  quitar: (t: string, producto: string) => pedir<RedesAdmin>(`/admin/redes/${encodeURIComponent(producto)}`, { method: 'DELETE', admin: t }),
+  reemplazar: (t: string, productos: string[]) => pedir<RedesAdmin>('/admin/redes', { method: 'PUT', admin: t, body: { productos } }),
+  origenes: (t: string, dias = 30) => pedir<OrigenesAdmin>(`/admin/origenes?dias=${dias}`, { admin: t }),
+};
+
 // ---------- Llamadas ----------
 
 export const api = {
@@ -441,6 +497,15 @@ export const api = {
   miResena: (token: string, id: string) => pedir<MiResena>(`/productos/${id}/resenas/mia`, { token }),
   escribirResena: (token: string, id: string, d: { estrellas: number; comentario: string }) =>
     pedir<{ id: string; estado: string }>(`/productos/${id}/resenas`, { method: 'POST', token, body: d }),
+  redes: (f: { from?: string; ref?: string; campaign?: string }) => {
+    const p = new URLSearchParams();
+    if (f.from) p.set('from', f.from);
+    if (f.ref) p.set('ref', f.ref);
+    if (f.campaign) p.set('utm_campaign', f.campaign);
+    return pedir<PaginaRedes>(`/redes?${p}`);
+  },
+  // Entrada con UTM (lib/origen.tsx). Si falla no pasa nada: solo es para medir
+  visita: (ruta: string, o: Origen) => pedir<null>('/visitas', { method: 'POST', body: { ruta, ...o } }),
   carrito: (lineas: LineaCarrito[], metodoPago?: MetodoPago) =>
     pedir<ResumenCarrito>('/carrito/resumen', { method: 'POST', body: { lineas, metodoPago } }),
 
@@ -448,17 +513,17 @@ export const api = {
     pedir<Sesion>('/auth/registro', { method: 'POST', body: d }),
   login: (d: { email: string; password: string }) => pedir<Sesion>('/auth/login', { method: 'POST', body: d }),
 
-  crearPedido: (token: string, lineas: LineaCarrito[], envio: Direccion, metodoPago: MetodoPago) =>
+  crearPedido: (token: string, lineas: LineaCarrito[], envio: Direccion, metodoPago: MetodoPago, origen?: Origen | null) =>
     pedir<{ id: string; numero: string; totalCent: number; metodoPago: MetodoPago; avisos: string[] }>('/pedidos', {
       method: 'POST',
       token,
-      body: { lineas, envio, metodoPago },
+      body: { lineas, envio, metodoPago, ...(origen ? { origen } : {}) },
     }),
   // Sin cuenta: correo y teléfono bastan; devuelve el token del enlace al pedido
-  crearPedidoInvitado: (email: string, lineas: LineaCarrito[], envio: Direccion, metodoPago: MetodoPago) =>
+  crearPedidoInvitado: (email: string, lineas: LineaCarrito[], envio: Direccion, metodoPago: MetodoPago, origen?: Origen | null) =>
     pedir<{ id: string; numero: string; token: string; totalCent: number; metodoPago: MetodoPago; avisos: string[] }>('/pedidos/invitado', {
       method: 'POST',
-      body: { email, lineas, envio, metodoPago },
+      body: { email, lineas, envio, metodoPago, ...(origen ? { origen } : {}) },
     }),
   pagarInvitado: (numero: string, t: string, origen: 'web' | 'app') =>
     pedir<{ url: string } | { pagado: true; simulado?: boolean }>(`/pagos/pedido-invitado/${encodeURIComponent(numero)}`, {

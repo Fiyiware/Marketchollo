@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEmail, IsIn, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { CarritoDto } from '../../carrito/dto/carrito.dto';
 import { NOMBRES_PROVINCIA, provinciaValida } from '../../common/provincias';
 
@@ -23,10 +23,23 @@ export class DireccionDto {
   codigoPostal!: string;
 }
 
+/** UTM de la visita que acabó en el pedido (origen/utm.ts). Opcional. */
+export class OrigenDto {
+  @IsOptional() @IsString() @MaxLength(200) utmSource?: string;
+  @IsOptional() @IsString() @MaxLength(200) utmMedium?: string;
+  @IsOptional() @IsString() @MaxLength(200) utmCampaign?: string;
+  @IsOptional() @IsString() @MaxLength(200) utmContent?: string;
+}
+
 export class CrearPedidoDto extends CarritoDto {
   @ValidateNested()
   @Type(() => DireccionDto)
   envio!: DireccionDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OrigenDto)
+  origen?: OrigenDto;
 }
 
 /** Compra sin cuenta: el correo para el resumen y el enlace al pedido. */

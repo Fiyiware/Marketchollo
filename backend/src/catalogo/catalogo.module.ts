@@ -4,10 +4,12 @@ import { AdminFotosCategoriaController } from './fotos-categoria-admin.controlle
 import { CatalogoController } from './catalogo.controller';
 import { CatalogoService } from './catalogo.service';
 import { ColeccionesService } from './colecciones.service';
+import { AdminRedesController, RedesController } from './redes.controller';
+import { RedesService } from './redes.service';
 
 @Module({
-  controllers: [CatalogoController, AdminColeccionesController, AdminFotosCategoriaController],
-  providers: [CatalogoService, ColeccionesService],
+  controllers: [CatalogoController, AdminColeccionesController, AdminFotosCategoriaController, RedesController, AdminRedesController],
+  providers: [CatalogoService, ColeccionesService, RedesService],
   exports: [CatalogoService, ColeccionesService],
 })
 export class CatalogoModule {}

@@ -186,6 +186,7 @@ model Producto {
   incidencias      Incidencia[]
   colecciones      ColeccionProducto[]
   historialPrecios PrecioHistorial[]
+  redes            ProductoRedes?
 
   @@unique([proveedorId, refProveedor])
   @@index([subcategoriaId])
@@ -207,6 +208,35 @@ model ColeccionProducto {
 
   @@id([coleccion, productoId])
   @@index([coleccion, seccion, orden])
+}
+
+// Productos de la página «enlace en la bio» (/redes): los de los últimos
+// posts de Instagram y TikTok, en el orden en que se ven (0 = arriba). Se
+// cambia desde /admin → Redes o con /api/admin/redes. Se guarda la variante
+// principal del grupo. La sincronización no toca esta tabla.
+model ProductoRedes {
+  productoId String   @id
+  producto   Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  orden      Int      @default(0)
+  anadidoEn  DateTime @default(now())
+
+  @@index([orden])
+}
+
+// Visitas que llegan con parámetros UTM (enlace de la bio, anuncios...). Solo
+// el origen: sin IP, sin cookies y sin nada que identifique a la persona.
+// Se apunta una por entrada a la web desde un origen (ver origen/utm.ts).
+model Visita {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  // La página en la que entró (/redes, /producto/...), sin la query
+  ruta        String
+  utmSource   String
+  utmMedium   String?
+  utmCampaign String?
+  utmContent  String?
+
+  @@index([createdAt])
 }
 
 // Historial de precios de venta (Directiva Omnibus), PREPARADO Y SIN ACTIVAR:
@@ -302,6 +332,12 @@ model Pedido {
   tokenVersion     Int       @default(0)
   // Correo "Tu pedido ha sido entregado" ya mandado (para no repetirlo)
   avisoEntregadoEn DateTime?
+  // De dónde vino el cliente (UTM de la visita que acabó en este pedido;
+  // null: entrada directa o sin UTM). Para /admin → Rendimiento por origen.
+  utmSource        String?
+  utmMedium        String?
+  utmCampaign      String?
+  utmContent       String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
