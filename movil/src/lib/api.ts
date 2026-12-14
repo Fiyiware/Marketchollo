@@ -232,6 +232,21 @@ export interface ResumenCarrito {
   avisos: string[];
 }
 
+/** «Ver todos los que combinan con este paquete» (POST /carrito/combinan). */
+export interface CombinanPaquete {
+  // Índice del paquete en `ResumenCarrito.envios`
+  paquete: number;
+  envio: Omit<ResumenCarrito['envios'][number], 'sugerencias'>;
+  // Por qué no hay ninguno, listo para enseñar
+  motivo: string | null;
+  // Ya ordenados: primero los que completan lo que falta
+  productos: (Producto & {
+    // Lo que faltaría para el envío gratis después de añadirlo (0: gratis)
+    faltaDespuesCent: number;
+    consigueEnvioGratis: boolean;
+  })[];
+}
+
 export interface Usuario {
   id: string;
   email: string;
@@ -500,6 +515,9 @@ export const api = {
   visita: (ruta: string, o: Origen) => pedir<null>('/visitas', { method: 'POST', body: { ruta, ...o } }),
   carrito: (lineas: LineaCarrito[], metodoPago?: MetodoPago) =>
     pedir<ResumenCarrito>('/carrito/resumen', { method: 'POST', body: { lineas, metodoPago } }),
+  // `ancla`: un producto del carrito que dice de qué paquete se trata
+  combinan: (lineas: LineaCarrito[], ancla: string) =>
+    pedir<CombinanPaquete>('/carrito/combinan', { method: 'POST', body: { lineas, ancla } }),
 
   registro: (d: { email: string; password: string; nombre: string }) =>
     pedir<Sesion>('/auth/registro', { method: 'POST', body: d }),

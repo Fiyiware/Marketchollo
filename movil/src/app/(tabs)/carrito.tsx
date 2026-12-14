@@ -202,7 +202,7 @@ export default function Carrito() {
                         </View>
                       </View>
                     ))}
-                    <EnvioDelPaquete e={e} />
+                    <EnvioDelPaquete e={e} ancla={suyas[0]?.productoId} />
                   </View>
                 );
               })}
@@ -237,9 +237,17 @@ export default function Carrito() {
 /**
  * Bajo cada paquete: la barra de envío gratis («Te faltan X € para el envío
  * gratis» o «¡Envío gratis en este paquete! 🎉») y productos que van en ese
- * mismo paquete (añadirlos no suma otro envío). Sin proveedores.
+ * mismo paquete (añadirlos no suma otro envío), con «Ver todos los que
+ * combinan con este paquete» (/combinar). Sin proveedores.
  */
-function EnvioDelPaquete({ e }: { e: ResumenCarrito["envios"][number] }) {
+function EnvioDelPaquete({
+  e,
+  ancla,
+}: {
+  e: ResumenCarrito["envios"][number];
+  // Un producto de este paquete: dice a /combinar de qué paquete se trata
+  ancla?: string;
+}) {
   const conBarra = estadoBarra(e) !== null;
   return (
     <View
@@ -273,6 +281,17 @@ function EnvioDelPaquete({ e }: { e: ResumenCarrito["envios"][number] }) {
             ))}
           </ScrollView>
         </View>
+      ) : null}
+      {conBarra && ancla ? (
+        // TODOS los que caben en este paquete y le ayudan a llegar al envío gratis
+        <Boton
+          variante="fantasma"
+          onPress={() =>
+            router.push({ pathname: "/combinar", params: { ancla } })
+          }
+        >
+          Ver todos los que combinan con este paquete
+        </Boton>
       ) : null}
     </View>
   );

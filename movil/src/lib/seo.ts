@@ -35,6 +35,7 @@ export const titulos = {
   categorias: `Todas las categorías | ${MARCA}`,
   buscar: `Buscar chollos | ${MARCA}`,
   carrito: `Carrito | ${MARCA}`,
+  combinar: `Completa tu paquete | ${MARCA}`,
   checkout: `Finalizar compra | ${MARCA}`,
   cuenta: `Mi cuenta | ${MARCA}`,
   admin: `Panel | ${MARCA}`,

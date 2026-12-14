@@ -20,6 +20,7 @@ describe('clasificar', () => {
     expect(clasificar('/categoria/hogar-cocina')).toEqual({ tipo: 'categoria', id: 'hogar-cocina' });
     expect(clasificar('/producto/lampara-led-07d0af2e')).toEqual({ tipo: 'producto', valor: 'lampara-led-07d0af2e' });
     expect(clasificar('/carrito')).toMatchObject({ tipo: 'privada', clave: 'carrito' });
+    expect(clasificar('/combinar')).toMatchObject({ tipo: 'privada', clave: 'combinar', plantilla: 'combinar.html' });
     expect(clasificar('/pedido/abc')).toMatchObject({ tipo: 'privada', clave: 'pedido', sinReferrer: true });
     expect(clasificar('/_sitemap')).toEqual({ tipo: 'no-encontrada' });
     expect(clasificar('/lo-que-sea')).toEqual({ tipo: 'no-encontrada' });
