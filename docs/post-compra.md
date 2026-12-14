@@ -29,7 +29,7 @@ Nunca se nombra a un proveedor ni se enlaza a su dominio (`common/marca.ts`).
 
 | Correo | Cuándo | Una vez gracias a |
 |---|---|---|
-| Pedido confirmado (resumen, no factura) | al pagar / aceptar contra reembolso | — |
+| Pedido confirmado (resumen, no factura) | al pagar (con tarjeta) | — |
 | Va de camino | paquete en tránsito, con nº de seguimiento, o entregado sin verlo en tránsito | `SubPedido.avisoEnviadoEn` |
 | Ya tienes el seguimiento | el número llega después del aviso anterior | `SubPedido.avisoSeguimientoEn` |
 | Entregado | todo el pedido entregado | `Pedido.avisoEntregadoEn` |

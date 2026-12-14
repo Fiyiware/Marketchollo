@@ -277,7 +277,7 @@ describe('ColeccionesService', () => {
 });
 
 describe('SEO de /navidad', () => {
-  const tienda = { plazoDevolucionDias: 14, envioGratisDesdeCent: 4900, tarjeta: true, contraReembolso: true };
+  const tienda = { plazoDevolucionDias: 14, envioGratisDesdeCent: 5900, tarjeta: true };
 
   it('clasifica /navidad y la lleva a minúsculas', () => {
     expect(clasificar('/navidad')).toEqual({ tipo: 'coleccion', id: 'navidad' });

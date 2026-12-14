@@ -167,11 +167,9 @@ export interface Ficha extends Producto {
   maxCantidad: number;
   opciones: { id: string; slug?: string; opcion: string | null; precioCent: number; antesCent: number | null; disponible: boolean; imagen: string | null }[];
   envio: EnvioProveedor;
-  // Se puede pagar al recibir (contra reembolso)
-  pagoAlRecibir: boolean;
 }
 
-/** Tarifa de envío: "5,99 €, gratis desde 29 €". Sin proveedor (regla de marca). */
+/** Tarifa de envío: "5,99 €, gratis desde 59 €". Sin proveedor (regla de marca). */
 export interface EnvioProveedor {
   envioCent: number;
   envioGratisDesdeCent: number;
@@ -180,10 +178,13 @@ export interface EnvioProveedor {
 export interface Tienda {
   plazoDevolucionDias: number;
   envios: EnvioProveedor[];
-  pagos: { tarjeta: boolean; contraReembolso: boolean; recargoReembolsoCent: number; reembolsoMaxCent: number; reembolsoMinCent?: number };
+  // Solo tarjeta (el pago al recibir se retiró el 14/12/2026)
+  pagos: { tarjeta: boolean };
 }
 
-export type MetodoPago = 'tarjeta' | 'contra_reembolso';
+export type MetodoPago = 'tarjeta';
+/** En pedidos ANTIGUOS también 'contra_reembolso' (se pagaban al repartidor). */
+export type MetodoPagoPedido = MetodoPago | 'contra_reembolso';
 
 export type Orden = 'relevancia' | 'precio_asc' | 'precio_desc' | 'descuento' | 'valoracion' | 'ventas';
 
@@ -209,14 +210,8 @@ export interface ResumenCarrito {
   }[];
   subtotalCent: number;
   envioCent: number;
-  // Recargo de "Pago al recibir" (ya incluido en totalCent)
-  recargoPagoCent: number;
   totalCent: number;
-  pago?: {
-    metodo: MetodoPago;
-    tarjeta: boolean;
-    contraReembolso: { disponible: boolean; motivo: string | null; recargoCent: number };
-  };
+  pago?: { metodo: MetodoPago; tarjeta: boolean };
   // Un envío por almacén, cada uno con su mínimo para envío gratis. `nombre`
   // es la etiqueta que se enseña tal cual: "Envío" o "Envío (paquete N)".
   // Uno por paquete; `sugerencias`: productos que van en ese mismo paquete
@@ -268,10 +263,10 @@ export interface Pedido {
   subtotalCent: number;
   envioCent: number;
   envios: { nombre: string; envioCent: number }[];
-  metodoPago: MetodoPago;
+  metodoPago: MetodoPagoPedido;
+  // Solo pedidos antiguos pagados al recibir (recargo y lo que se paga al repartidor)
   recargoPagoCent: number;
   totalCent: number;
-  // Contra reembolso pendiente: lo que se paga al repartidor
   pagoAlRecibirCent: number | null;
   direccion: string;
   // Pedido recibido → (Pagado) → En preparación → Enviado → Entregado
@@ -363,10 +358,6 @@ export interface Umbrales {
   revisarIncidenciasMin: number;
   revisarIncidenciasPct: number;
   revisarDiasSinVenta: number;
-  contraReembolso: boolean;
-  recargoReembolsoCent: number;
-  reembolsoMaxCent: number;
-  reembolsoMinCent: number;
 }
 
 export interface PedidoAdmin {

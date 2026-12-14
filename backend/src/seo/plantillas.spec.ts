@@ -15,14 +15,14 @@ import {
   textosProducto,
 } from './plantillas';
 
-const TIENDA: DatosTienda = { plazoDevolucionDias: 14, envioGratisDesdeCent: 4900, tarjeta: true, contraReembolso: true };
+const TIENDA: DatosTienda = { plazoDevolucionDias: 14, envioGratisDesdeCent: 5900, tarjeta: true };
 
 describe('plantillas SEO', () => {
   it('portada: la del brief, con la marca delante y dentro de los límites', () => {
     const t = textosPortada(TIENDA);
     expect(t.titulo).toBe('Marketchollo | Chollos online con envío en 24-72 h');
     expect(t.descripcion).toBe(
-      'Chollos de electrónica, hogar, moda y belleza con envío en 24-72 h. Paga con tarjeta o contrarreembolso. Devolución en 14 días.',
+      'Chollos de electrónica, hogar, moda y belleza con envío en 24-72 h. Pago seguro con tarjeta. Devolución en 14 días.',
     );
     expect(t.descripcion.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
   });
@@ -30,12 +30,11 @@ describe('plantillas SEO', () => {
   it('no anuncia formas de pago que no se pueden usar y usa los valores reales', () => {
     const solo = textosPortada({ ...TIENDA, tarjeta: false, plazoDevolucionDias: 30, envioGratisDesdeCent: 2900 }).descripcion;
     expect(solo).not.toMatch(/tarjeta/);
-    expect(solo).toMatch(/contrarreembolso/);
     expect(solo).toMatch(/30 días/);
     expect(solo).not.toMatch(/gratis/);
-    const sinReembolso = textosPortada({ ...TIENDA, contraReembolso: false }).descripcion;
-    expect(sinReembolso).not.toMatch(/contrarreembolso/);
-    expect(sinReembolso).toMatch(/Pago seguro con tarjeta/);
+    // El pago al recibir se retiró el 14/12/2026: nunca se anuncia
+    for (const d of [solo, textosPortada(TIENDA).descripcion]) expect(d).not.toMatch(/reembolso|al recibir/i);
+    expect(textosPortada(TIENDA).descripcion).toMatch(/Pago seguro con tarjeta/);
   });
 
   it('categoría y subcategoría', () => {
@@ -53,28 +52,26 @@ describe('plantillas SEO', () => {
       precioCent: 990,
       plazoMin: 1,
       plazoMax: 3,
-      pagoAlRecibir: true,
-      envioGratisDesdeCent: 4900,
+      envioGratisDesdeCent: 5900,
     });
     expect(t.titulo.length).toBeLessThanOrEqual(MAX_TITULO);
     expect(t.titulo).toBe("51 en 1 Juego de Destornillador por 9,90 € | Marketchollo");
     expect(t.titulo).not.toMatch(/…/);
     expect(t.descripcion.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
-    expect(t.descripcion).toMatch(/por 9,90 €\. Envío en 24-72 h a la península, pago con tarjeta o contrarreembolso y devolución en 14 días\./);
+    expect(t.descripcion).toMatch(/por 9,90 €\. Envío en 24-72 h a la península, pago con tarjeta y devolución en 14 días\./);
   });
 
-  it('producto sin pago al recibir: solo tarjeta; y con una frase real de la descripción si cabe', () => {
+  it('producto: solo tarjeta; y con una frase real de la descripción si cabe', () => {
     const t = textosProducto(TIENDA, {
       nombre: 'Lámpara LED',
       precioCent: 1290,
       plazoMin: 1,
       plazoMax: 3,
-      pagoAlRecibir: false,
       envioGratisDesdeCent: null,
       descripcionPlana: 'Luz cálida regulable para el salón. Tres modos de color.',
     });
     expect(t.descripcion).toMatch(/pago con tarjeta y devolución en 14 días\.$/);
-    expect(t.descripcion).not.toMatch(/contrarreembolso/);
+    expect(t.descripcion).not.toMatch(/reembolso/);
     expect(t.descripcion.startsWith('Luz cálida regulable para el salón.')).toBe(true);
     expect(t.descripcion.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
   });
@@ -82,7 +79,7 @@ describe('plantillas SEO', () => {
   it('nunca anuncia envío gratis (solo el carrito, con el umbral real), sin perder la devolución y en ≤ 155', () => {
     const nombres = ['Hogar y cocina', 'Belleza y cuidado personal', 'Papelería y manualidades', 'Electrónica', 'Accesorios de iluminación decorativa para exterior'];
     const textos = [textosPortada(TIENDA).descripcion, ...nombres.map((n) => textosCategoria(TIENDA, n).descripcion)];
-    const prod = textosProducto(TIENDA, { nombre: 'Lámpara', precioCent: 990, plazoMin: 1, plazoMax: 3, pagoAlRecibir: false, envioGratisDesdeCent: 4900 }).descripcion;
+    const prod = textosProducto(TIENDA, { nombre: 'Lámpara', precioCent: 990, plazoMin: 1, plazoMax: 3, envioGratisDesdeCent: 5900 }).descripcion;
     for (const d of [...textos, prod]) {
       expect(d.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
       expect(d).toMatch(/[Dd]evolución en 14 días/);

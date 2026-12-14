@@ -1,5 +1,5 @@
 import { sinProveedor } from '../common/marca';
-import { admiteReembolso, tarjetaDisponible } from '../pagos/contra-reembolso';
+import { tarjetaDisponible } from '../pagos/metodos';
 import { imagenesParaCliente, imagenParaCliente } from '../imagenes/rutas';
 import { imagenesVisibles, imagenPrincipal } from '../imagenes/elegir';
 import { Injectable, NotFoundException } from '@nestjs/common';
@@ -83,14 +83,8 @@ export class CatalogoService {
         envioCent: p.envioCent,
         envioGratisDesdeCent: p.envioGratisDesdeCent,
       })),
-      // Cómo se puede pagar (para el checkout y los distintivos "Paga al recibir")
-      pagos: {
-        tarjeta: tarjetaDisponible(),
-        contraReembolso: ajustes.contraReembolso,
-        recargoReembolsoCent: ajustes.recargoReembolsoCent,
-        reembolsoMaxCent: ajustes.reembolsoMaxCent,
-        reembolsoMinCent: ajustes.reembolsoMinCent,
-      },
+      // Cómo se puede pagar: solo tarjeta (el pago al recibir se retiró el 14/12/2026)
+      pagos: { tarjeta: tarjetaDisponible() },
     };
   }
 
@@ -268,7 +262,6 @@ export class CatalogoService {
       : [p];
     const bloques = descripcionParaMostrar(p.descripcion, p.nombre);
     const publico = productoPublico(p);
-    const ajustes = await this.ajustes.leer();
     return {
       ...publico,
       descripcion: descripcionPlana(bloques),
@@ -276,8 +269,6 @@ export class CatalogoService {
       // La galería sin las rotas (y en orden)
       imagenes: imagenesParaCliente(imagenesVisibles(p)),
       opcion: p.opcion && sinProveedor(p.opcion),
-      // Distintivo "Paga al recibir"
-      pagoAlRecibir: ajustes.contraReembolso && admiteReembolso(p.proveedorId) && p.pvpCent <= ajustes.reembolsoMaxCent,
       maxCantidad: publico.disponible ? Math.min(p.stock, MAX_UNIDADES_POR_LINEA) : 0,
       envio: {
         envioCent: p.proveedor.envioCent,

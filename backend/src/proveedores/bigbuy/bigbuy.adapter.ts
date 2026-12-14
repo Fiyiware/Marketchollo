@@ -13,7 +13,7 @@
 //    Por eso el catálogo se pide una vez al día y en pocas llamadas grandes.
 //  - Precios sin IVA; `taxRate` por producto.
 //  - Sin webhooks: el estado de los pedidos se consulta (polling).
-//  - Sin contra reembolso y sin cancelación por API (solo desde el panel, y
+//  - Sin cancelación por API (solo desde el panel, y
 //    solo si está activada la programación de pedidos).
 import { Injectable, Logger } from '@nestjs/common';
 import {
@@ -63,7 +63,7 @@ export class BigBuyAdapter implements AdaptadorProveedor {
   readonly id = 'bigbuy' as const;
   readonly nombre = 'BigBuy';
   // Su envío nos cuesta ~7 €: más caro y con un mínimo más alto que Dropea
-  readonly envioPorDefecto = { envioCent: 599, envioGratisDesdeCent: 4900 };
+  readonly envioPorDefecto = { envioCent: 599, envioGratisDesdeCent: 5900 };
   private readonly logger = new Logger(BigBuyAdapter.name);
 
   private get token() {
@@ -146,7 +146,7 @@ export class BigBuyAdapter implements AdaptadorProveedor {
   }
 
   async crearPedido(b: BorradorPedidoProveedor): Promise<ResultadoPedidoProveedor> {
-    // BigBuy no admite contra reembolso: el checkout no lo ofrece para sus productos.
+    // Pedidos antiguos contra reembolso: nunca (ya no se crean; BigBuy tampoco lo admitía).
     if (b.cobroReembolsoCent != null) throw new Error('BigBuy no admite pedidos contra reembolso.');
     if (this.modo === 'ejemplo') return crearPedidoSimulado('BIGBUY');
     const productos = b.lineas.map((l) => ({ reference: l.refProveedor, quantity: l.cantidad }));

@@ -157,7 +157,6 @@ export class SeoService implements OnApplicationBootstrap {
       plazoDevolucionDias: t.plazoDevolucionDias,
       envioGratisDesdeCent: t.envios.length ? Math.min(...t.envios.map((e) => e.envioGratisDesdeCent)) : null,
       tarjeta: t.pagos.tarjeta,
-      contraReembolso: t.pagos.contraReembolso,
     };
   }
 
@@ -306,7 +305,6 @@ export class SeoService implements OnApplicationBootstrap {
       precioCent: f.precioCent,
       plazoMin: f.plazo.min,
       plazoMax: f.plazo.max,
-      pagoAlRecibir: f.pagoAlRecibir,
       envioGratisDesdeCent: f.envio.envioGratisDesdeCent,
       descripcionPlana: descripcion,
     });

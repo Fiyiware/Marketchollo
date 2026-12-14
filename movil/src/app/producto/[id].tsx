@@ -13,7 +13,7 @@ import { api, Ficha, Producto, ResumenCarrito, urlImagen } from '../../lib/api';
 import { useCarrito } from '../../lib/carrito';
 import { useTienda } from '../../lib/tienda';
 import { medir, tomarTransicion, useVuelo } from '../../lib/vuelo';
-import { enDiasLaborables, euros, fechaCorta, minimoPagoAlRecibir } from '../../lib/dinero';
+import { enDiasLaborables, euros, fechaCorta } from '../../lib/dinero';
 import { ANCHO_ESCRITORIO, colors, font, radius } from '../../theme/tokens';
 import { Carrusel } from '../../ui/carrusel';
 import { Descripcion } from '../../ui/descripcion';
@@ -21,7 +21,7 @@ import { Galeria } from '../../ui/galeria';
 import { Pantalla } from '../../ui/pantalla';
 import { Paso } from '../../ui/paso';
 import { Esqueleto, Pulsable } from '../../ui/movimiento';
-import { Aviso, Boton, Envoltorio, Estrellas, PagaAlRecibir, Precio, Texto, Titulo } from '../../ui/primitivos';
+import { Aviso, Boton, Envoltorio, Estrellas, Precio, Texto, Titulo } from '../../ui/primitivos';
 import { SeccionResenas } from '../../ui/resenas';
 import { useTema } from '../../lib/tema';
 import { titulos } from '../../lib/seo';
@@ -36,7 +36,6 @@ export default function PantallaProducto() {
   const { anadir } = useCarrito();
   const { volar, expandir } = useVuelo();
   const { plazoDevolucionDias, pagos } = useTienda();
-  const minimoReembolso = minimoPagoAlRecibir(pagos.reembolsoMinCent);
   const [p, setP] = useState<Ficha | null>(null);
   const [relacionados, setRelacionados] = useState<Producto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -179,14 +178,13 @@ export default function PantallaProducto() {
           <View style={{ flexDirection: ancha ? 'row' : 'column', gap: ancha ? 40 : 22, alignItems: 'flex-start' }}>
             {fotoGrande}
             <Animated.View entering={FadeInDown.duration(380).delay(transicion ? 160 : 0)} style={{ flex: 1, width: '100%', gap: 14 }}>
-              {p.masVendido || p.pagoAlRecibir ? (
+              {p.masVendido ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {p.masVendido ? (
                     <View style={{ backgroundColor: colors.amarillo, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }} accessibilityLabel="Más vendido">
                       <Text style={{ fontFamily: font.semi, fontSize: 12, color: colors.negro }}>🏆 Top ventas en {p.subcategoria?.nombre ?? p.categoria.nombre}</Text>
                     </View>
                   ) : null}
-                  {p.pagoAlRecibir ? <PagaAlRecibir texto={`Paga al recibir${minimoReembolso}`} /> : null}
                 </View>
               ) : null}
               <Titulo estilo={{ fontSize: 30, lineHeight: 33, letterSpacing: -0.8 }}>{p.nombre}</Titulo>
@@ -305,7 +303,7 @@ export default function PantallaProducto() {
                 <View style={{ height: 1, backgroundColor: colors.linea }} />
                 <View style={{ gap: 4 }}>
                   {[
-                    ...(p.pagoAlRecibir ? [`💶 Paga cuando lo recibas${minimoReembolso}: en el checkout, elige «Paga al recibir».`] : []),
+                    ...(pagos.tarjeta ? ['💳 Pago seguro con tarjeta.'] : []),
                     `↩️ Devolución durante ${plazoDevolucionDias} días.`,
                     '🧾 Garantía legal de 3 años si sale defectuoso.',
                     '🛡️ Te devolvemos el dinero si no llega.',
@@ -416,7 +414,7 @@ function BarraCompra({ etiqueta, alAnadir, alComprar }: { etiqueta: string; alAn
 /**
  * Lo que se dice del envío en la ficha. Sale del mismo cálculo que el carrito
  * (`envio`): solo dice "gratis" si el carrito lo va a dar gratis. Mientras
- * llega, la tarifa base sin prometer nada. Nunca "gratis a partir de 49 €":
+ * llega, la tarifa base sin prometer nada. Nunca "gratis a partir de 59 €":
  * ese mínimo casi nunca se cumple con el margen (envío gratis honesto, 12/12).
  */
 function textoEnvio(

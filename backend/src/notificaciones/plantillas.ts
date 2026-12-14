@@ -57,16 +57,12 @@ export interface DatosCorreoPedido {
   nombre: string;
   lineas: { nombre: string; opcion: string | null; cantidad: number; totalCent: number }[];
   envios: { envioCent: number }[];
-  /** Recargo por pagar al recibir (línea "Pago al recibir") */
-  recargoPagoCent?: number;
   totalCent: number;
   paquetes: number;
-  /** Contra reembolso: total y lo que cobra el repartidor en cada paquete */
-  pagoAlRecibir?: { totalCent: number; porPaquete: number[] } | null;
   /** Enlace firmado a /pedido/MC-xxxxxx?t=... */
   urlPedido: string;
   fecha: Date;
-  metodoPago: 'tarjeta' | 'contra_reembolso' | string;
+  metodoPago: 'tarjeta' | string;
   direccion: {
     nombre: string;
     apellidos: string;
@@ -82,18 +78,7 @@ export interface DatosCorreoPedido {
 
 export const TEXTO_METODO_PAGO: Record<string, string> = {
   tarjeta: 'Tarjeta (pago seguro)',
-  contra_reembolso: 'Pago al recibir',
 };
-
-const ORDINAL = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto'];
-
-/** "Pagarás 19,89 € al repartidor…" (y cuánto en cada paquete si son varios). */
-export function textoPagoAlRecibir(p: { totalCent: number; porPaquete: number[] }): string {
-  const base = `Pagarás ${euros(p.totalCent)} al repartidor`;
-  if (p.porPaquete.length <= 1) return `${base} cuando recibas tu pedido.`;
-  const partes = p.porPaquete.map((c, i) => `${euros(c)} con el ${ORDINAL[i] ?? `${i + 1}.º`} paquete`);
-  return `${base} en total: ${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}.`;
-}
 
 export function correoPedidoConfirmado(d: DatosCorreoPedido) {
   const filas = d.lineas
@@ -110,7 +95,7 @@ export function correoPedidoConfirmado(d: DatosCorreoPedido) {
     asunto: `Pedido ${d.numero} confirmado`,
     html: marco(
       `¡Gracias, ${d.nombre}!`,
-      `<p>${d.pagoAlRecibir ? 'Hemos recibido tu pedido' : 'Hemos recibido el pago de tu pedido'} <b>${esc(d.numero)}</b> y ya lo estamos preparando.</p>
+      `<p>Hemos recibido el pago de tu pedido <b>${esc(d.numero)}</b> y ya lo estamos preparando.</p>
 <p>${boton(d.urlPedido, 'Ver el estado de mi pedido')}</p>
 <h2 style="font-size:17px;margin:20px 0 6px">Resumen de tu pedido</h2>
 <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:8px">
@@ -125,10 +110,8 @@ ${d.envios
       `<tr><td style="padding:6px 0;color:#5d5b55">${etiquetaEnvio(i, d.envios.length)}</td><td style="text-align:right">${e.envioCent ? euros(e.envioCent) : 'Gratis'}</td></tr>`,
   )
   .join('')}
-${d.recargoPagoCent ? `<tr><td style="padding:6px 0;color:#5d5b55">Pago al recibir</td><td style="text-align:right">${euros(d.recargoPagoCent)}</td></tr>` : ''}
 <tr><td style="padding:8px 0;font-weight:900;border-top:1px solid #e4e2d9">Total</td><td style="text-align:right;font-weight:900;border-top:1px solid #e4e2d9">${euros(d.totalCent)}</td></tr></table>
 <p style="font-size:13px;color:#5d5b55;margin:4px 0 0">Base imponible ${euros(iva.baseCent)} · IVA (21 %) ${euros(iva.ivaCent)} · Total ${euros(d.totalCent)}. Precios con IVA incluido.</p>
-${d.pagoAlRecibir ? `<p style="background:#ffd60a;padding:12px 14px;border-radius:8px;font-weight:700">${esc(textoPagoAlRecibir(d.pagoAlRecibir))} Tenlo preparado para cuando llegue.</p>` : ''}
 ${d.paquetes > 1 ? `<p style="color:#5d5b55">Tu pedido llegará en ${d.paquetes} paquetes, porque sale de almacenes distintos. Te avisaremos de cada uno.</p>` : ''}
 <h2 style="font-size:17px;margin:20px 0 6px">Dirección de envío</h2>
 <p style="margin:0;line-height:1.5">${esc(`${dir.nombre} ${dir.apellidos}`.trim())}<br>${esc(dir.direccion)}<br>${esc(dir.codigoPostal)} ${esc(dir.ciudad)} (${esc(dir.provincia)})</p>

@@ -18,7 +18,6 @@ import Animated, {
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { api, Portada, Temporada, urlImagen } from '../../lib/api';
 import { useTienda } from '../../lib/tienda';
-import { minimoPagoAlRecibir } from '../../lib/dinero';
 import { ANCHO_ESCRITORIO, ANCHO_MAX, colors, font } from '../../theme/tokens';
 import { Arte } from '../../ui/arte';
 import { Carrusel } from '../../ui/carrusel';
@@ -66,7 +65,7 @@ export default function Inicio() {
 
   const ventajas = [
     `🚚 Llega en 24–72 h`,
-    ...(tienda.pagos.contraReembolso ? [`💶 Paga al recibir${minimoPagoAlRecibir(tienda.pagos.reembolsoMinCent)}`] : []),
+    ...(tienda.pagos.tarjeta ? ['💳 Pago seguro con tarjeta'] : []),
     // Sin "envío gratis": solo se dice en el carrito, cuando de verdad lo es
     `↩️ Devolución en ${tienda.plazoDevolucionDias} días`,
     '🛡️ Te devolvemos el dinero si no llega',

@@ -67,9 +67,10 @@ model Proveedor {
   // pedido mixto paga "Envío Dropea" y "Envío BigBuy" por separado.
   // envioCent: lo mínimo que se cobra por paquete (la tarifa por peso de
   // proveedores/envios.ts → tarifaCliente manda si es mayor).
-  // envioGratisDesdeCent: 49 € desde el 11/12/2026 (antes 29 €).
+  // envioGratisDesdeCent: 59 € desde el 14/12/2026 (antes 49 €; y 29 €
+  // hasta el 11/12/2026).
   envioCent            Int       @default(599)
-  envioGratisDesdeCent Int       @default(4900)
+  envioGratisDesdeCent Int       @default(5900)
   ultimaSincronizacion DateTime?
 
   productos        Producto[]
@@ -287,6 +288,8 @@ model Ajustes {
   revisarDiasSinVenta    Int     @default(60)
 
   // --- Pagos: contra reembolso ("Paga al recibir") ---
+  // SIN USAR desde el 14/12/2026: el pago al recibir se retiró. Las columnas
+  // se quedan para no hacer una migración destructiva.
   contraReembolso      Boolean  @default(true)
   // Recargo que se suma como línea aparte "Pago al recibir" (0 = sin recargo)
   recargoReembolsoCent Int      @default(0)
@@ -322,7 +325,8 @@ model Pedido {
   provincia        String
   codigoPostal     String
   pais             String    @default("ES")
-  // 'tarjeta' (Stripe) | 'contra_reembolso' (paga al repartidor)
+  // 'tarjeta' (Stripe). 'contra_reembolso' (paga al repartidor) solo en
+  // pedidos antiguos: retirado el 14/12/2026.
   metodoPago       String    @default("tarjeta")
   // Recargo por pagar al recibir (incluido en totalCent)
   recargoPagoCent  Int       @default(0)

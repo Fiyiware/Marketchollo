@@ -27,6 +27,8 @@ const ESTADO_PAQUETE: Record<string, string> = {
   cancelado: 'Cancelado',
 };
 
+// 'contra_reembolso' solo en pedidos antiguos: el pago al recibir se retiró
+// el 14/12/2026, pero esos pedidos se siguen viendo como se hicieron.
 const METODO_PAGO: Record<string, string> = {
   tarjeta: 'Tarjeta (pago seguro)',
   contra_reembolso: 'Pago al recibir',
@@ -85,7 +87,7 @@ export default function PantallaPedido() {
     <Pantalla atras>
       <TituloPagina titulo={p ? `Pedido ${p.numero} | Marketchollo` : titulos.pedido} noIndexar sinReferrer />
       <Envoltorio estilo={{ paddingVertical: 24, gap: 20 }}>
-        {pago === 'ok' || pago === 'recibir' ? (
+        {pago === 'ok' ? (
           <View style={{ backgroundColor: colors.amarillo, borderRadius: radius.md, padding: 20, gap: 6 }}>
             <Titulo nivel={2} estilo={{ color: colors.negro }}>
               ¡Gracias por tu compra!
@@ -95,6 +97,7 @@ export default function PantallaPedido() {
             </Text>
           </View>
         ) : null}
+        {/* Solo pedidos antiguos pagados al recibir (el servidor no lo manda en los nuevos) */}
         {p?.pagoAlRecibirCent ? (
           <View style={{ backgroundColor: colors.negro, borderRadius: radius.md, padding: 16, gap: 4 }}>
             <Text style={{ fontFamily: font.tituloBold, fontSize: 19, color: colors.amarillo }}>

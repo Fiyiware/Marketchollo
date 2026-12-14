@@ -33,7 +33,7 @@ import {
 } from '../notificaciones/plantillas';
 import { CorreoService } from '../notificaciones/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { esTotalBajoCoste } from '../pagos/contra-reembolso';
+import { PAGO_AL_RECIBIR_ANTIGUO } from '../pagos/metodos';
 import { ErrorTransitorio } from '../proveedores/adaptador';
 import { ProveedoresService } from '../proveedores/proveedores.service';
 import { avisoPendiente } from './avisos';
@@ -98,13 +98,14 @@ export class PedidosService {
     if (!resumen.lineas.length) {
       throw new BadRequestException(resumen.avisos[0] ?? 'Tu carrito está vacío.');
     }
-    const pago = await this.carrito.pago(resumen, dto.metodoPago);
-    if (pago.metodo === 'tarjeta' && !pago.tarjeta) {
-      throw new BadRequestException('El pago con tarjeta no está disponible ahora mismo. Elige «Paga al recibir».');
+    // Solo tarjeta: el pago al recibir se retiró el 14/12/2026 (una app vieja
+    // aún podría pedirlo)
+    if (dto.metodoPago && dto.metodoPago !== 'tarjeta') {
+      throw new BadRequestException('El pago al recibir ya no está disponible. Puedes pagar con tarjeta.');
     }
-    const contraReembolso = pago.metodo === 'contra_reembolso';
-    if (contraReembolso && !pago.contraReembolso.disponible) {
-      throw new BadRequestException(pago.contraReembolso.motivo ?? 'El pago al recibir no está disponible para este pedido.');
+    const pago = this.carrito.pago(resumen);
+    if (!pago.tarjeta) {
+      throw new BadRequestException('El pago no está disponible ahora mismo. Inténtalo de nuevo más tarde.');
     }
     // Red de seguridad: el cálculo del carrito ya sube el envío para que el
     // margen no sea negativo. Si aun así lo fuera (un error de cálculo), el
@@ -129,9 +130,6 @@ export class PedidosService {
         subtotalCent: resumen.subtotalCent,
         envioCent: resumen.envioCent,
         metodoPago: pago.metodo,
-        recargoPagoCent: pago.recargoCent,
-        // Contra reembolso: no hay que esperar a ningún pago
-        ...(contraReembolso ? { estado: 'en_preparacion' } : {}),
         envios: resumen.envios.map((e) => ({
           proveedorId: e.proveedorId,
           nombre: e.nombre,
@@ -146,8 +144,7 @@ export class PedidosService {
         // De dónde vino (enlace de la bio, anuncios...): para /admin → Rendimiento
         ...utmParaPedido(dto.origen),
         subpedidos: {
-          create: resumen.paquetes.map((g, i) => ({
-            cobroReembolsoCent: contraReembolso ? pago.contraReembolso.cobros[i] : null,
+          create: resumen.paquetes.map((g) => ({
             proveedorId: g.proveedorId,
             subproveedor: g.subproveedor,
             costeProductosCent: g.lineas.reduce((s, l) => s + l.costeUnidadCent * l.cantidad, 0),
@@ -166,7 +163,6 @@ export class PedidosService {
         },
       },
     });
-    if (contraReembolso) await this.aceptarContraReembolso(pedido.id);
     return {
       id: pedido.id,
       numero: numeroPedido(pedido.numero),
@@ -176,28 +172,6 @@ export class PedidosService {
       // Sin cuenta: la llave del pedido (el mismo token que va en los correos)
       ...(usuarioId ? {} : { token: firmarTokenPedido(pedido.id, pedido.tokenVersion) }),
     };
-  }
-
-  /**
-   * Contra reembolso: el pedido va YA al proveedor (COD + confirmar). Si el
-   * proveedor dice que el total no cubre su coste, el pedido se anula y el
-   * cliente lo sabe al momento. Otros fallos se reintentan como siempre.
-   */
-  private async aceptarContraReembolso(pedidoId: string) {
-    await this.enviarAProveedores(pedidoId);
-    const subs = await this.prisma.subPedido.findMany({ where: { pedidoId } });
-    if (subs.some((s) => esTotalBajoCoste(s.error))) {
-      for (const s of subs.filter((x) => x.refProveedor)) {
-        await this.proveedores.de(s.proveedorId).cancelarPedido(s.refProveedor!).catch(() => undefined);
-      }
-      await this.prisma.subPedido.updateMany({ where: { pedidoId }, data: { estado: 'cancelado' } });
-      await this.prisma.pedido.update({ where: { id: pedidoId }, data: { estado: 'cancelado' } });
-      this.logger.warn(`Pedido ${pedidoId} contra reembolso anulado: ORDER_TOTAL_BELOW_COST`);
-      throw new BadRequestException(
-        'No podemos aceptar este pedido para pagar al recibir: su importe no llega al mínimo. Añade algún producto más y vuelve a intentarlo.',
-      );
-    }
-    await this.alAceptar(pedidoId);
   }
 
   /**
@@ -235,7 +209,7 @@ export class PedidosService {
     return true;
   }
 
-  /** Pedido en firme (pagado con tarjeta o aceptado contra reembolso): ventas, stock y correo. */
+  /** Pedido en firme (pagado con tarjeta): ventas, stock y correo. */
   private async alAceptar(pedidoId: string) {
     // Las ventas cuentan para "lo más vendido" y para el panel de rendimiento
     const lineas = await this.prisma.lineaPedido.findMany({ where: { subPedido: { pedidoId } } });
@@ -474,8 +448,9 @@ export class PedidosService {
       p.estado as EstadoPedido,
       p.subpedidos.map((s) => s.estado as EstadoSubPedido),
     );
-    const contraReembolso = p.metodoPago === 'contra_reembolso';
-    // Contra reembolso no hay "pagado" hasta que el repartidor cobra
+    // Pedidos ANTIGUOS pagados al recibir (ya no se crean): no hay "pagado"
+    // hasta que el repartidor cobra
+    const contraReembolso = p.metodoPago === PAGO_AL_RECIBIR_ANTIGUO;
     if (contraReembolso && nuevo === 'pagado') nuevo = 'en_preparacion';
     const cobrado = contraReembolso && nuevo === 'entregado' && !p.pagadoEn;
     if (nuevo !== p.estado || cobrado) {
@@ -503,13 +478,8 @@ export class PedidosService {
         s.lineas.map((l) => ({ ...l, totalCent: l.precioUnidadCent * l.cantidad })),
       ),
       envios: enviosDe(p.envios),
-      recargoPagoCent: p.recargoPagoCent,
       totalCent: p.totalCent,
       paquetes: p.subpedidos.length,
-      pagoAlRecibir:
-        p.metodoPago === 'contra_reembolso'
-          ? { totalCent: p.totalCent, porPaquete: p.subpedidos.map((s) => s.cobroReembolsoCent ?? 0) }
-          : null,
     });
     await this.correo.enviar(p.email, p.prueba ? `[PRUEBA] ${c.asunto}` : c.asunto, c.html);
   }
@@ -578,9 +548,10 @@ export class PedidosService {
       metodoPago: p.metodoPago,
       recargoPagoCent: p.recargoPagoCent,
       totalCent: p.totalCent,
-      // "Pagarás X € al repartidor" (mientras no se haya entregado ni anulado)
+      // Pedidos ANTIGUOS pagados al recibir: "Pagarás X € al repartidor"
+      // (mientras no se haya entregado ni anulado). Los nuevos son con tarjeta.
       pagoAlRecibirCent:
-        p.metodoPago === 'contra_reembolso' && !['entregado', 'cancelado'].includes(p.estado) ? p.totalCent : null,
+        p.metodoPago === PAGO_AL_RECIBIR_ANTIGUO && !['entregado', 'cancelado'].includes(p.estado) ? p.totalCent : null,
       direccion: `${p.direccion}, ${p.codigoPostal} ${p.ciudad} (${p.provincia})`,
       // Pedido recibido → Pagado → En preparación → Enviado → Entregado
       lineaTiempo: lineaDeTiempo(p),
@@ -591,6 +562,7 @@ export class PedidosService {
         estado: ['error', 'pendiente', 'enviado_a_proveedor', 'confirmado'].includes(s.estado) ? 'en_preparacion' : s.estado,
         seguimiento: s.seguimiento,
         urlSeguimiento: urlSeguimientoPublica(s.urlSeguimiento),
+        // Pedidos antiguos pagados al recibir: lo que cobra el repartidor en este paquete
         cobroCent: s.cobroReembolsoCent,
         lineas: s.lineas.map((l) => ({
           productoId: l.productoId,

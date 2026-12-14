@@ -49,10 +49,10 @@ describe('correo de confirmación (resumen del pedido)', () => {
     expect(html).toContain('no es una factura');
   });
 
-  it('pago al recibir', () => {
-    const { html } = correoPedidoConfirmado({ ...datos, metodoPago: 'contra_reembolso', pagoAlRecibir: { totalCent: 3579, porPaquete: [3579] } });
-    expect(html).toContain('Pago al recibir');
-    expect(html).toContain('Pagarás');
+  it('sin pago al recibir: solo tarjeta', () => {
+    const { html } = correoPedidoConfirmado(datos);
+    expect(html).toContain('Hemos recibido el pago de tu pedido');
+    expect(html).not.toMatch(/al recibir|repartidor|reembolso/i);
   });
 
   it('nunca nombra a un proveedor', () => {

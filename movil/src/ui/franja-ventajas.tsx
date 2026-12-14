@@ -1,4 +1,4 @@
-// Franja de ventajas de la portada («Llega en 24–72 h», «Paga al recibir»...)
+// Franja de ventajas de la portada («Llega en 24–72 h», «Devolución en 14 días»...)
 // que se desplaza sola, despacio y en bucle, como un cartel: así se leen
 // todas sin tener que deslizar.
 //

@@ -17,17 +17,18 @@
 // hasta 1 kg 5,99 €; 1–3 kg 6,99 €; 3–5 kg 7,49 €; 5–10 kg 9,49 €; más de
 // 10 kg, el último tramo más 0,80 €/kg y el paquete queda para revisar.
 //
-// ENVÍO GRATIS (reglasGratis): solo si el paquete llega al mínimo (49 €),
-// pesa 5 kg o menos y, pagando NOSOTROS el envío, el paquete sigue dejando
-// al menos 2 € de beneficio y un 15 % de margen neto, y todos sus productos
-// llegan al PVP mínimo (9,90 €). Son los mismos umbrales del filtro de
-// rentabilidad (Ajustes, /admin → Umbrales).
+// ENVÍO GRATIS (reglasGratis, 14/12/2026, aprobado por Luiggi): solo si el
+// paquete llega al mínimo (59 €; antes 49 €), pesa 5 kg o menos y, pagando
+// NOSOTROS el envío, el paquete sigue dejando al menos 2 € de beneficio y un
+// 10 % de margen neto (antes 15 %), y todos sus productos llegan al PVP
+// mínimo (9,90 €). El beneficio y el PVP mínimos son los del filtro de
+// rentabilidad (/admin → Umbrales); el 10 % es propio del envío gratis
+// (MARGEN_ENVIO_GRATIS_PCT): el filtro del catálogo sigue con el suyo.
 //
-// ENVÍO GRATIS HONESTO (12/12/2026): con el margen general, a 49 € casi
-// ningún paquete cumple esas condiciones (hace falta unos 63–67 €). Así que
-// al cliente nunca se le dice "gratis desde 49 €": se le dice desde cuánto lo
-// es DE VERDAD para lo que lleva en ese paquete (umbralGratisReal), y si con
-// esos productos no puede serlo, no se le promete nada.
+// ENVÍO GRATIS HONESTO (12/12/2026): si con lo que lleva un paquete el
+// mínimo de la tienda no basta, al cliente no se le dice "gratis desde 59 €":
+// se le dice desde cuánto lo es DE VERDAD para lo que lleva en ese paquete
+// (umbralGratisReal), y si con esos productos no puede serlo, nada.
 import { etiquetaEnvio, sinProveedor } from '../common/marca';
 import { sinIva } from '../common/dinero';
 import { costeConIvaProveedor } from '../catalogo/precios';
@@ -93,14 +94,19 @@ export interface EnvioProveedor {
 export interface ReglasEnvioGratis {
   pvpMinimoCent: number;
   beneficioMinimoCent: number;
-  margenNetoMinimoPct: number; // 0.15 = 15 %
+  margenNetoMinimoPct: number; // 0.10 = 10 %
   pesoMaxGramos: number;
 }
+
+/** Envío gratis desde 59 € por paquete (valor por defecto de Proveedor.envioGratisDesdeCent). */
+export const ENVIO_GRATIS_DESDE_CENT = 5900;
+/** Margen neto mínimo del paquete pagando nosotros el envío (14/12/2026; antes 15 %). */
+export const MARGEN_ENVIO_GRATIS_PCT = 0.1;
 
 export const REGLAS_GRATIS_POR_DEFECTO: ReglasEnvioGratis = {
   pvpMinimoCent: 990,
   beneficioMinimoCent: 200,
-  margenNetoMinimoPct: 0.15,
+  margenNetoMinimoPct: MARGEN_ENVIO_GRATIS_PCT,
   pesoMaxGramos: 5000,
 };
 
@@ -195,7 +201,7 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
   // Así que cada paquete tiene su envío y su mínimo para el envío gratis.
   const envios = paquetes.map((paquete, indice) => {
     const proveedorId = paquete.proveedorId;
-    const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 599, envioGratisDesdeCent: 4900 };
+    const regla = ctx.envios.get(proveedorId) ?? { nombre: proveedorId, envioCent: 599, envioGratisDesdeCent: ENVIO_GRATIS_DESDE_CENT };
     const subtotalCent = paquete.lineas.reduce((s, l) => s + l.totalCent, 0);
     const suyos = [paquete];
     // El envío lo paga siempre el cliente: la tarifa por peso, y nunca menos
@@ -234,7 +240,7 @@ export function calcularCarrito(pedidas: LineaPedida[], productos: Map<string, P
       gratis,
       envioGratisPosible,
       faltaParaEnvioGratisCent: gratis || umbral === null ? 0 : Math.max(0, umbral - subtotalCent),
-      // El umbral real para estos productos (nunca el mínimo teórico de 49 €)
+      // El umbral real para estos productos (nunca el mínimo teórico de 59 €)
       envioGratisDesdeCent: umbral ?? regla.envioGratisDesdeCent,
       nota,
       // Más de 10 kg: no hay tarifa fija; el pedido se mira a mano en /admin
@@ -279,7 +285,7 @@ export function margenPaquete(ventaCent: number, paquete: PaqueteParaMargen, iva
 
 /**
  * ¿Podemos regalar el envío de este paquete? Pagándolo nosotros, tiene que
- * seguir dejando el beneficio mínimo (2 €) y el margen neto mínimo (15 %), y
+ * seguir dejando el beneficio mínimo (2 €) y el margen neto mínimo (10 %), y
  * ningún producto puede estar por debajo del PVP mínimo (9,90 €). Antes solo
  * se pedía beneficio ≥ 0 y se regalaban paquetes que dejaban 0,05 €.
  */
@@ -300,7 +306,7 @@ export const UMBRAL_GRATIS_MAX_CENT = 30000;
 /**
  * Desde qué importe saldría gratis el envío de este paquete si se añade más
  * de lo mismo (misma mezcla de productos, a escala): en pasos de 1 €, desde el
- * mínimo de la tienda (49 €) o lo que ya lleva. null si no llega antes de
+ * mínimo de la tienda (59 €) o lo que ya lleva. null si no llega antes de
  * UMBRAL_GRATIS_MAX_CENT o si, al crecer, pasaría del peso máximo.
  */
 export function umbralGratisReal(
@@ -348,13 +354,7 @@ export function beneficioCarrito(r: ResumenCarrito, ivaDeducible: boolean): numb
  */
 export function carritoPublico(
   r: ResumenCarrito,
-  pago?: {
-    metodo: 'tarjeta' | 'contra_reembolso';
-    tarjeta: boolean;
-    recargoCent: number;
-    totalCent: number;
-    contraReembolso: { disponible: boolean; motivo: string | null; recargoCent: number };
-  },
+  pago?: { metodo: 'tarjeta'; tarjeta: boolean },
   /** Productos que van en el mismo paquete, para "Añade más a este envío" (por índice de paquete) */
   sugerencias: unknown[][] = [],
 ) {
@@ -377,9 +377,7 @@ export function carritoPublico(
     })),
     subtotalCent: r.subtotalCent,
     envioCent: r.envioCent,
-    // Con el recargo de "Pago al recibir" si es el método elegido
-    recargoPagoCent: pago?.recargoCent ?? 0,
-    totalCent: pago?.totalCent ?? r.totalCent,
+    totalCent: r.totalCent,
     // Un envío por paquete, en el mismo orden
     envios: r.envios.map((e, i) => ({
       nombre: etiquetaEnvio(i, r.envios.length),
@@ -396,14 +394,6 @@ export function carritoPublico(
     paquetes: r.paquetes.length,
     plazo: r.plazo,
     avisos: r.avisos,
-    pago: pago && {
-      metodo: pago.metodo,
-      tarjeta: pago.tarjeta,
-      contraReembolso: {
-        disponible: pago.contraReembolso.disponible,
-        motivo: pago.contraReembolso.motivo,
-        recargoCent: pago.contraReembolso.recargoCent,
-      },
-    },
+    pago: pago && { metodo: pago.metodo, tarjeta: pago.tarjeta },
   };
 }
