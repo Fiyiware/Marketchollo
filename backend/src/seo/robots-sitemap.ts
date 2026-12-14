@@ -4,7 +4,7 @@
 export const DOMINIO_OFICIAL = 'https://marketchollo.com';
 
 /** Páginas que no se indexan nunca (también llevan noindex en el HTML). */
-export const RUTAS_PRIVADAS = ['/admin', '/carrito', '/checkout', '/cuenta', '/pedido/', '/recuperar', '/restablecer', '/buscar', '/_sitemap'];
+export const RUTAS_PRIVADAS = ['/admin', '/carrito', '/combinar', '/checkout', '/cuenta', '/pedido/', '/recuperar', '/restablecer', '/buscar', '/_sitemap'];
 
 /** `indexar`: la petición llega por el dominio oficial (si no, se bloquea todo). */
 export function robotsTxt(base: string, indexar = base === DOMINIO_OFICIAL): string {

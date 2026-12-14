@@ -25,3 +25,15 @@ export class CarritoDto {
   @IsIn(['tarjeta', 'contra_reembolso'])
   metodoPago?: string;
 }
+
+/** El carrito y un producto suyo, que dice de qué paquete se habla. */
+export class CombinanDto {
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => LineaCarritoDto)
+  lineas!: LineaCarritoDto[];
+
+  @IsUUID()
+  ancla!: string;
+}

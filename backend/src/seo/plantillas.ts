@@ -250,6 +250,7 @@ export function textosBuscar(t: DatosTienda): Textos {
 /** Páginas privadas (sin indexar): título propio, sin descripción de chollos. */
 export const TITULOS_PRIVADOS: Record<string, string> = {
   carrito: `Carrito | ${MARCA}`,
+  combinar: `Completa tu paquete | ${MARCA}`,
   checkout: `Finalizar compra | ${MARCA}`,
   cuenta: `Mi cuenta | ${MARCA}`,
   admin: `Panel | ${MARCA}`,

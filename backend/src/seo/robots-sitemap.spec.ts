@@ -5,7 +5,7 @@ describe('robots.txt', () => {
     const r = robotsTxt('https://marketchollo.com');
     expect(r).toContain('Allow: /api/img/');
     expect(r).toContain('Disallow: /api/');
-    for (const p of ['/admin', '/carrito', '/checkout', '/cuenta', '/pedido/', '/recuperar', '/restablecer', '/buscar', '/_sitemap']) {
+    for (const p of ['/admin', '/carrito', '/combinar', '/checkout', '/cuenta', '/pedido/', '/recuperar', '/restablecer', '/buscar', '/_sitemap']) {
       expect(r).toContain(`Disallow: ${p}\n`);
     }
     expect(r).not.toContain('_expo');

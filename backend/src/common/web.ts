@@ -43,6 +43,8 @@ const FIJAS: Record<string, Pagina> = {
   // Colección de temporada: fuera de temporada redirige a la portada (seo.service.ts)
   '/navidad': { tipo: 'coleccion', id: 'navidad' },
   '/carrito': { tipo: 'privada', clave: 'carrito', plantilla: 'carrito.html' },
+  // «Ver todos los que combinan con este paquete» (desde el carrito)
+  '/combinar': { tipo: 'privada', clave: 'combinar', plantilla: 'combinar.html' },
   '/checkout': { tipo: 'privada', clave: 'checkout', plantilla: 'checkout.html' },
   '/cuenta': { tipo: 'privada', clave: 'cuenta', plantilla: 'cuenta.html' },
   '/admin': { tipo: 'privada', clave: 'admin', plantilla: 'admin.html' },
