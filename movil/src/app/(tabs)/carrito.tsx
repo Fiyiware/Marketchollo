@@ -1,6 +1,6 @@
-// Carrito: líneas con cantidad, resumen con envío y barra de "te faltan X €
-// para el envío gratis" (para subir el ticket medio: el envío se come el
-// margen de lo barato).
+// Carrito: líneas con cantidad, resumen con envío y, en cada paquete, la
+// barra de "Te faltan X € para el envío gratis" (ui/barra-envio-gratis.tsx;
+// para subir el ticket medio: el envío se come el margen de lo barato).
 import {
   Link,
   router,
@@ -24,12 +24,12 @@ import { Arte } from "../../ui/arte";
 import { Pantalla } from "../../ui/pantalla";
 import { Paso } from "../../ui/paso";
 import { ResumenTotales } from "../../ui/resumen-totales";
+import { BarraEnvioGratis, estadoBarra } from "../../ui/barra-envio-gratis";
 import {
   Aviso,
   Boton,
   Cargando,
   Envoltorio,
-  PagaAlRecibir,
   Texto,
   Titulo,
 } from "../../ui/primitivos";
@@ -217,13 +217,6 @@ export default function Carrito() {
               }}
             >
               <ResumenTotales r={r} sinFaltas />
-              {r.pago?.contraReembolso.disponible ? (
-                <PagaAlRecibir texto="Puedes pagarlo al recibir" />
-              ) : r.pago?.contraReembolso.motivo && r.lineas.length ? (
-                <Texto apagado estilo={{ fontSize: 13 }}>
-                  {r.pago.contraReembolso.motivo}
-                </Texto>
-              ) : null}
               <Boton
                 onPress={() => router.push("/checkout")}
                 desactivado={!r.lineas.length}
@@ -231,7 +224,7 @@ export default function Carrito() {
                 Tramitar pedido
               </Boton>
               <Texto apagado estilo={{ fontSize: 13 }}>
-                IVA incluido.
+                IVA incluido. Pago seguro con tarjeta.
               </Texto>
             </View>
           </View>
@@ -242,52 +235,27 @@ export default function Carrito() {
 }
 
 /**
- * Bajo cada paquete: lo que falta para su envío gratis y productos que van
- * en ese mismo paquete (añadirlos no suma otro envío). Sin proveedores.
+ * Bajo cada paquete: la barra de envío gratis («Te faltan X € para el envío
+ * gratis» o «¡Envío gratis en este paquete! 🎉») y productos que van en ese
+ * mismo paquete (añadirlos no suma otro envío). Sin proveedores.
  */
 function EnvioDelPaquete({ e }: { e: ResumenCarrito["envios"][number] }) {
+  const conBarra = estadoBarra(e) !== null;
   return (
     <View
       style={{
-        gap: 8,
+        gap: 10,
         backgroundColor: colors.suave,
         borderRadius: radius.md,
         padding: 12,
       }}
     >
-      {e.faltaParaEnvioGratisCent > 0 ? (
-        <>
-          <Texto estilo={{ fontSize: 14 }}>
-            Con estos productos, este paquete va gratis desde{" "}
-            {euros(e.envioGratisDesdeCent)}: te faltan{" "}
-            <Text style={{ fontFamily: font.semi }}>
-              {euros(e.faltaParaEnvioGratisCent)}
-            </Text>
-          </Texto>
-          <View
-            style={{
-              height: 8,
-              backgroundColor: colors.linea,
-              borderRadius: 99,
-              overflow: "hidden",
-            }}
-          >
-            <View
-              style={{
-                height: "100%",
-                width: `${Math.min(100, (e.subtotalCent / e.envioGratisDesdeCent) * 100)}%`,
-                backgroundColor: colors.amarillo,
-              }}
-            />
-          </View>
-        </>
-      ) : e.envioCent ? (
+      {conBarra ? (
+        <BarraEnvioGratis e={e} />
+      ) : (
+        // No puede ir gratis (más de 5 kg o productos que no lo permiten): sin promesas
         <Texto estilo={{ fontSize: 14 }}>
           {"Envío de este paquete: " + euros(e.envioCent) + (e.nota ? ". " + e.nota : "")}
-        </Texto>
-      ) : (
-        <Texto estilo={{ fontSize: 14, color: colors.verde }}>
-          Este paquete tiene envío gratis
         </Texto>
       )}
       {e.sugerencias.length ? (

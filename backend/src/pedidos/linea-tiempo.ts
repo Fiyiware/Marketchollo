@@ -1,6 +1,9 @@
 // Línea de tiempo del pedido para el cliente:
 //   tarjeta:          Pedido recibido → Pagado → En preparación → Enviado → Entregado
 //   pago al recibir:  Pedido recibido → En preparación → Enviado → Entregado
+//                     (solo pedidos antiguos: retirado el 14/12/2026)
+import { PAGO_AL_RECIBIR_ANTIGUO } from '../pagos/metodos';
+
 // Cada paso con su fecha cuando la sabemos (si no, null) y si ya se ha dado.
 
 export type ClavePaso = 'recibido' | 'pagado' | 'en_preparacion' | 'enviado' | 'entregado';
@@ -42,7 +45,7 @@ export interface DatosLineaTiempo {
 }
 
 export function lineaDeTiempo(p: DatosLineaTiempo): PasoLineaTiempo[] {
-  const alRecibir = p.metodoPago === 'contra_reembolso';
+  const alRecibir = p.metodoPago === PAGO_AL_RECIBIR_ANTIGUO;
   const nivel = NIVEL[p.estado] ?? 0;
   const enviadoEn =
     p.subpedidos

@@ -42,8 +42,6 @@ export interface FichaPublica extends ProductoPublico {
   descripcionBloques: Bloque[];
   imagenes: string[];
   opcion: string | null;
-  // Se puede pagar al recibir (contra reembolso)
-  pagoAlRecibir: boolean;
   // Cuántas se pueden pedir de esta variante (stock, con un tope por línea)
   maxCantidad: number;
   // Las otras variantes del mismo producto (color, talla...)
@@ -56,7 +54,7 @@ export interface FichaPublica extends ProductoPublico {
     disponible: boolean;
     imagen: string | null;
   }[];
-  // Su envío: "5,99 €, gratis desde 29 €". Sin nombre de proveedor (regla de marca)
+  // Su envío: "5,99 €, gratis desde 59 €". Sin nombre de proveedor (regla de marca)
   envio: { envioCent: number; envioGratisDesdeCent: number };
 }
 

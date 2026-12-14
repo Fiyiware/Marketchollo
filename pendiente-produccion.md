@@ -36,7 +36,7 @@ cuenta, curación, analítica) no depende del alta.
 
 - [x] **Margen con varios paquetes** (resuelto el 10/12/2026): envío y envío
       gratis por proveedor, y regla de margen nunca negativo. Ver ARQUITECTURA.md.
-- [ ] Revisar los envíos de BigBuy (puestos a 5,99 €, gratis desde 49 €) cuando
+- [ ] Revisar los envíos de BigBuy (puestos a 5,99 €, gratis desde 59 €) cuando
       tengamos su API y sus tarifas reales: `PUT /api/admin/proveedores/bigbuy`.
 - [x] Copiar las imágenes de Dropea a nuestro bucket (PR 6 y PR 14, bucket de Railway).
 - [ ] Devoluciones y cancelaciones desde la app (hoy solo desde el panel del proveedor).
@@ -48,7 +48,7 @@ cuenta, curación, analítica) no depende del alta.
 - [x] Reseñas propias, solo de quien recibió el producto (PR 5). Las del
       catálogo de ejemplo se quitan y sus productos se retiran (12/12/2026).
 - [ ] Política de seguridad de contenido (CSP) para la web.
-- [x] Contra reembolso («Paga al recibir», PR 11), solo productos de Dropea, hasta 150 €.
+- [x] ~~Contra reembolso («Paga al recibir», PR 11)~~: retirado el 14/12/2026. Solo tarjeta: **Stripe tiene que estar configurado en producción** o no se puede pagar.
 - [ ] Muestras de los productos antes de lanzar.
 
 ## Apps

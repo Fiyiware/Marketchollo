@@ -37,7 +37,7 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
 | `admin` | Panel por API (`x-admin-token`): resumen, pedidos con margen, ajustes, sincronizar, reintentar. |
 | `curacion` | Filtro de rentabilidad, reseñas moderadas, «Más vendido», incidencias de Dropea y panel de rendimiento. Pantalla en `/admin` de la web. Ver [docs/curacion-catalogo.md](docs/curacion-catalogo.md). |
 | `origen` | Visitas con UTM y pedidos por origen (/admin → Rendimiento). Página «enlace en la bio» /redes en `catalogo/redes*.ts`. Ver [docs/redes.md](docs/redes.md). |
-| Pagos | Tarjeta (Stripe) y «Paga al recibir» (contra reembolso). Ver [docs/pagos.md](docs/pagos.md). |
+| Pagos | Solo tarjeta (Stripe); el pago al recibir se retiró el 14/12/2026 (los pedidos antiguos se siguen viendo). Ver [docs/pagos.md](docs/pagos.md). |
 | Regla de marca | El cliente nunca ve a los proveedores. Ver [docs/marca.md](docs/marca.md). |
 
 ## El dinero
@@ -57,7 +57,7 @@ la web exportada de Expo en el mismo dominio, así que no hay CORS.
 ### Envío por proveedor y margen nunca negativo (decisión del 10/12/2026)
 
 - Cada proveedor tiene su envío y su mínimo para envío gratis (Dropea 5,99 €,
-  gratis desde 29 €; BigBuy 5,99 €, gratis desde 49 €). Si el carrito mezcla
+  gratis desde 29 €; BigBuy 5,99 €, gratis desde 49 €; hoy 59 € para todos, desde el 14/12/2026). Si el carrito mezcla
   los dos, el cliente ve "Envío Dropea" y "Envío BigBuy" por separado, y el
   envío gratis de cada uno solo cuenta su parte del carrito.
 - **El cliente paga siempre el envío; nosotros nunca.** Lo que se cobra de

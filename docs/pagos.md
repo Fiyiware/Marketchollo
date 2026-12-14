@@ -1,42 +1,37 @@
-# Pagos: tarjeta y «Paga al recibir» (contra reembolso)
+# Pagos: solo tarjeta
 
-## Métodos
+## Método
 
 | Método | Cuándo se ofrece |
 |---|---|
-| Paga al recibir (contra reembolso) | Activado en `/admin → Pagos`, todos los productos del carrito lo admiten (hoy, los de Dropea) y el total está entre el mínimo y el máximo. Es el método por defecto mientras no haya `STRIPE_SECRET_KEY`. |
-| Tarjeta (Stripe) | Con `STRIPE_SECRET_KEY`. Sin ella, el pago simulado solo existe fuera de producción (`NODE_ENV !== 'production'`). |
+| Tarjeta (Stripe) | Siempre que haya `STRIPE_SECRET_KEY`. Sin ella, el pago simulado solo existe fuera de producción (`NODE_ENV !== 'production'`): **en producción sin clave no se puede pagar**, y el checkout lo dice. |
 
-El teléfono es obligatorio: el repartidor lo necesita.
+El teléfono sigue siendo obligatorio: lo necesita el repartidor.
 
-## Ajustes (`/admin → Pagos`)
+## Pago al recibir (contra reembolso): retirado el 14/12/2026
 
-- **Interruptor**: activa o desactiva el pago al recibir.
-- **Recargo**: por defecto 0 €. Se suma como línea aparte «Pago al recibir».
-- **Pedido mínimo**: por defecto 24,90 €, con envío y recargo incluidos (0 = sin mínimo).
-  Decidido por Luiggi el 13/12/2026, provisional hasta tener al menos 30 pedidos
-  contra reembolso reales y su tasa de entrega. Motivo: un pedido rechazado nos
-  cuesta unos 11 € (ida, vuelta y manipulación) pague lo que pague, y con un
-  70 % de entrega un pedido de 9,90 € + 5,99 € pierde de media unos 2,65 €
-  (simulación del 12/12/2026). Por debajo del mínimo el cliente ve «Puedes pagar
-  al recibir en pedidos desde 24,90 €. Te faltan X €.» y puede pagar con
-  tarjeta. La portada, la ficha y el pie dicen «(pedidos desde 24,90 €)» junto a
-  «Paga al recibir».
-- **Pedido máximo**: por defecto 150 €, con envío y recargo incluidos.
+Decidido por Luiggi el 14/12/2026. Ya no se ofrece en ningún sitio (ficha,
+carrito, checkout, portada, pie, correos, buscadores) y el servidor no crea
+pedidos nuevos con `metodoPago = 'contra_reembolso'`: si una versión vieja de
+la app lo pide, `POST /api/pedidos` contesta «El pago al recibir ya no está
+disponible. Puedes pagar con tarjeta.». También se va el pedido mínimo de
+24,90 € para pagar al recibir (PR 33).
 
-Las variables `CONTRA_REEMBOLSO`, `RECARGO_REEMBOLSO_CENT`, `REEMBOLSO_MIN_CENT` y `REEMBOLSO_MAX_CENT` son opcionales. Si se ponen, mandan sobre el panel.
+Lo que queda, solo para los **pedidos antiguos** pagados al recibir:
 
-## Cómo va un pedido contra reembolso
-
-1. **Antes de aceptarlo** (`pagos/contra-reembolso.ts`), se calcula lo que cobra el repartidor en cada paquete: sus productos más su parte del envío y del recargo.
-   - Se comprueba que cubre el coste de sus productos y su envío, con IVA.
-   - Si no lo cubre, no se ofrece, para no recibir el `ORDER_TOTAL_BELOW_COST` de Dropea.
-2. **Al crearlo**, se manda ya a Dropea con `POST /dropshipper/orders`:
-   - `payment_method: "COD"` e `Idempotency-Key`. Después se llama a `POST /dropshipper/orders/{id}/confirm`.
-   - Dropea no tiene campo de envío, así que el envío y el recargo van repartidos en los `unit_price`. La suma de las líneas es exactamente lo que cobra el repartidor.
-3. **Si Dropea devuelve `ORDER_TOTAL_BELOW_COST`**, el pedido se anula y el cliente ve el motivo al momento. Otros fallos se reintentan como con tarjeta.
-4. **Correo y página del pedido**: dicen «Pagarás X € al repartidor». Si hay varios paquetes, también cuánto se paga con cada uno.
-5. **Cobro**: el pedido queda «En preparación» hasta que se entrega. Al entregarse, se apunta `pagadoEn`.
+- Se siguen viendo igual: «Pago al recibir», «Pagarás X € al repartidor» y lo
+  de cada paquete en la página del pedido, y «Al recibir» en /admin.
+- Su estado sigue igual: «En preparación» hasta que se entrega, y al
+  entregarse se apunta `pagadoEn` (`PedidosService.recalcularEstado`).
+- Si alguno no llegó a crearse en el proveedor, **no** se manda como prepagado
+  (lo pagaríamos nosotros): el adaptador da error y queda en /admin para
+  revisarlo a mano.
+- Las columnas de la base de datos se quedan sin usar (sin migración
+  destructiva): `Ajustes.contraReembolso`, `recargoReembolsoCent`,
+  `reembolsoMaxCent`, `reembolsoMinCent`, `Pedido.recargoPagoCent` y
+  `SubPedido.cobroReembolsoCent`. Las variables `CONTRA_REEMBOLSO`,
+  `RECARGO_REEMBOLSO_CENT`, `REEMBOLSO_MIN_CENT` y `REEMBOLSO_MAX_CENT` ya no
+  hacen nada: se pueden borrar de Railway.
 
 ## Pagos de prueba de Stripe
 
@@ -63,11 +58,8 @@ perder dinero. Al cliente solo se le dice «Envío (paquete N)».
 - Tarifa TIPSA 24 (`backend/src/proveedores/envios.ts`): 0–1 kg 3,68 €;
   1–2 kg 3,94 €; 2–3 kg 4,20 €; 3–5 kg 4,73 €; 5–10 kg 6,20 €; +5 % de
   combustible (temporal).
-- En el carrito: «Te faltan X € para envío gratis en este paquete» y
-  «Añade más a este envío: no pagas un envío extra», con productos del mismo
-  paquete.
-
-## Pendiente de verificar con Dropea
-
-- Si admite dos líneas de la misma variante con precios distintos. El reparto solo las crea si los céntimos no cuadran por unidades y no hay ninguna línea de 1 unidad.
-- La comisión de contra reembolso (`cod_commission`). Para cubrirla está el recargo.
+- En el carrito, por paquete, una barra de progreso (`movil/src/ui/barra-envio-gratis.tsx`):
+  «Te faltan X € para el envío gratis» y, al llegar, «¡Envío gratis en este
+  paquete! 🎉». Debajo, «Añade más a este envío: no pagas un envío extra», con
+  productos del mismo paquete. Reglas del envío gratis en
+  [envios-y-margenes.md](envios-y-margenes.md).

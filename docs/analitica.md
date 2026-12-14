@@ -14,7 +14,7 @@ El embudo de compra, por visita y sin identificar a nadie:
 | `anadir_carrito` | Se añade al carrito (desde la ficha o la tarjeta) |
 | `ver_checkout` | Se entra en «Tramitar pedido» (`sin_cuenta`: true/false) |
 | `iniciar_pago` | Se va a pagar con tarjeta |
-| `pedido_contra_reembolso` | Pedido confirmado para pagar al recibir |
+| `pedido_contra_reembolso` | Ya no se envía (el pago al recibir se retiró el 14/12/2026); solo queda en el histórico |
 | `pedido_pagado` | Vuelve de pagar con tarjeta |
 
 Privacidad: servidores de la UE (`eu.i.posthog.com`), sin grabación de
@@ -53,5 +53,5 @@ No hace falta tocar `EXPO_PUBLIC_POSTHOG_HOST`: por defecto ya es el de la UE.
 ## Después de activarla
 
 Crear en PostHog un embudo (*Product analytics* → *New insight* → *Funnel*) con
-`ver_producto` → `anadir_carrito` → `ver_checkout` → `pedido_contra_reembolso`
-o `pedido_pagado`. Es la base para cualquier prueba de precios.
+`ver_producto` → `anadir_carrito` → `ver_checkout` → `iniciar_pago` →
+`pedido_pagado`. Es la base para cualquier prueba de precios.

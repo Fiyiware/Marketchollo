@@ -142,14 +142,14 @@ describe('DropeaAdapter', () => {
   });
 });
 
-describe('DropeaAdapter: pedido contra reembolso', () => {
+describe('DropeaAdapter: crear pedido', () => {
   const antes = { ...process.env };
   afterEach(() => {
     process.env = { ...antes };
     jest.restoreAllMocks();
   });
 
-  it('manda COD con Idempotency-Key, precios que suman lo que cobra el repartidor, y luego confirma', async () => {
+  it('manda el pedido prepagado con Idempotency-Key y sus precios, y luego confirma', async () => {
     Object.assign(process.env, { DROPEA_API_KEY: 'tok', DROPEA_STORE_ID: '20694', DROPEA_API_URL: 'http://dropea.test' });
     const llamadas: { url: string; init: RequestInit }[] = [];
     jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
@@ -163,22 +163,37 @@ describe('DropeaAdapter: pedido contra reembolso', () => {
       claveIdempotencia: '5b1f0c1e-0000-4000-8000-000000000001',
       direccion: { nombre: 'Ana', apellidos: 'Pérez', email: 'a@b.es', telefono: '600000000', direccion: 'Mayor 1', ciudad: 'Madrid', provincia: 'Madrid', codigoPostal: '28001', pais: 'ES' },
       lineas: [{ refProveedor: '12', cantidad: 2, precioUnidadCent: 990, pesoGramos: 300 }],
-      cobroReembolsoCent: 2589,
     });
     await a.confirmarPedido(r.refProveedor);
     const cuerpo = JSON.parse(String(llamadas[0].init.body));
     expect(llamadas[0].url).toBe('http://dropea.test/dropshipper/orders');
     expect((llamadas[0].init.headers as Record<string, string>)['Idempotency-Key']).toBe('5b1f0c1e-0000-4000-8000-000000000001');
-    expect(cuerpo.payment_method).toBe('COD');
+    expect(cuerpo.payment_method).toBe('STRIPE');
     expect(cuerpo.customer_details.phone).toBe('600000000');
     const total = cuerpo.line_items.reduce((s: number, l: { unit_price: number; quantity: number }) => s + Math.round(l.unit_price * 100) * l.quantity, 0);
-    expect(total).toBe(2589);
+    expect(total).toBe(1980);
     expect(llamadas[1].url).toBe('http://dropea.test/dropshipper/orders/777/confirm');
     expect(llamadas[1].init.method).toBe('POST');
     // /confirm también exige Idempotency-Key, distinta de la de crear y fija por pedido.
     const claveConfirm = (llamadas[1].init.headers as Record<string, string>)['Idempotency-Key'];
     expect(claveConfirm).toBe(claveDeAccion('confirm', '777'));
     expect(claveConfirm).not.toBe('5b1f0c1e-0000-4000-8000-000000000001');
+  });
+
+  it('un sub-pedido antiguo contra reembolso no se manda (ni como prepagado)', async () => {
+    Object.assign(process.env, { DROPEA_API_KEY: 'tok', DROPEA_STORE_ID: '20694', DROPEA_API_URL: 'http://dropea.test' });
+    const fetch = jest.spyOn(global, 'fetch');
+    const a = new DropeaAdapter();
+    await expect(
+      a.crearPedido({
+        referenciaInterna: 'MC-000009-x',
+        claveIdempotencia: 'k',
+        direccion: { nombre: 'A', apellidos: 'B', email: 'a@b.es', telefono: '600000000', direccion: 'd', ciudad: 'c', provincia: 'p', codigoPostal: '28001', pais: 'ES' },
+        lineas: [{ refProveedor: '12', cantidad: 1, precioUnidadCent: 990, pesoGramos: 300 }],
+        cobroReembolsoCent: 1589,
+      }),
+    ).rejects.toThrow('contra reembolso');
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('sin id en la respuesta, falla en vez de guardar "undefined"; y no confirma sin referencia', async () => {

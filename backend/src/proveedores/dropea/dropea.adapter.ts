@@ -35,7 +35,6 @@ import { crearPedidoSimulado, estadoSimulado } from '../ejemplo/pedidos-ejemplo'
 import { costeEnvioDropea, pesoFacturable, pesoTotal } from '../envios';
 import { ivaDelProveedor } from './iva-proveedor';
 import { imagenesParaTienda } from '../../imagenes/rutas';
-import { lineasParaCobrar } from '../../pagos/contra-reembolso';
 import { ErrorTransitorio } from '../adaptador';
 import { ErrorProveedor, esperar, peticionJson } from '../http';
 
@@ -322,7 +321,7 @@ export function estadoDropeaUnificado(status = '', subStatus = ''): EstadoUnific
 export class DropeaAdapter implements AdaptadorProveedor {
   readonly id = 'dropea' as const;
   readonly nombre = 'Dropea';
-  readonly envioPorDefecto = { envioCent: 599, envioGratisDesdeCent: 2900 };
+  readonly envioPorDefecto = { envioCent: 599, envioGratisDesdeCent: 5900 };
   private readonly logger = new Logger(DropeaAdapter.name);
 
   private get token() {
@@ -515,6 +514,11 @@ export class DropeaAdapter implements AdaptadorProveedor {
   }
 
   async crearPedido(b: BorradorPedidoProveedor): Promise<ResultadoPedidoProveedor> {
+    // El pago al recibir (COD) se retiró el 14/12/2026: todo pedido nuevo va
+    // prepagado. Un sub-pedido antiguo contra reembolso que no llegó a crearse
+    // no se manda como prepagado (lo pagaríamos nosotros): queda en error
+    // para mirarlo a mano en /admin.
+    if (b.cobroReembolsoCent != null) throw new Error('Pedido antiguo contra reembolso: ya no se crean pedidos COD. Revísalo a mano.');
     if (this.modo === 'ejemplo') return crearPedidoSimulado('DROPEA');
     if (!this.tienda) {
       throw new Error('Falta DROPEA_STORE_ID: hace falta una tienda GENERIC verificada en Dropea.');
@@ -522,22 +526,13 @@ export class DropeaAdapter implements AdaptadorProveedor {
     if (b.lineas.length > 10) {
       throw new Error('Dropea no admite más de 10 productos por pedido: el reparto debía haberlo partido.');
     }
-    // Con tarjeta, el cliente ya ha pagado (Stripe): pedido prepagado; Dropea
-    // lo cobra del monedero al confirmar. Contra reembolso (COD): el
-    // repartidor cobra la suma de las líneas, así que el envío y el recargo
-    // van repartidos en los precios (Dropea no tiene campo de envío).
-    const contraReembolso = b.cobroReembolsoCent != null;
-    let lineas = b.lineas.map((l) => ({ refProveedor: l.refProveedor, cantidad: l.cantidad, precioUnidadCent: l.precioUnidadCent }));
-    if (contraReembolso) {
-      const r = lineasParaCobrar(lineas, b.cobroReembolsoCent!);
-      if (r.faltaCent) this.logger.warn(`${b.referenciaInterna}: el repartidor cobrará ${r.faltaCent} céntimos menos (reparto por unidades)`);
-      lineas = r.lineas;
-    }
+    // El cliente ya ha pagado con tarjeta (Stripe): pedido prepagado; Dropea
+    // lo cobra del monedero al confirmar.
     const cuerpo = {
       store_id: this.tienda,
-      payment_method: contraReembolso ? 'COD' : 'STRIPE',
+      payment_method: 'STRIPE',
       external_order_id: b.referenciaInterna,
-      line_items: lineas.map((l) => ({
+      line_items: b.lineas.map((l) => ({
         variant_id: l.refProveedor,
         quantity: l.cantidad,
         unit_price: l.precioUnidadCent / 100,

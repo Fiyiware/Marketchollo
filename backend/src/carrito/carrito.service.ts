@@ -9,16 +9,14 @@ import { Injectable } from '@nestjs/common';
 import { AjustesService } from '../common/ajustes.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProveedoresService } from '../proveedores/proveedores.service';
-import { evaluarReembolso, EvaluacionReembolso, MetodoPago, tarjetaDisponible } from '../pagos/contra-reembolso';
+import { MetodoPago, tarjetaDisponible } from '../pagos/metodos';
 import { calcularCarrito, ContextoCarrito, LineaPedida, ProductoParaCarrito, REGLAS_GRATIS_POR_DEFECTO, ResumenCarrito } from './calculo';
 
-/** Cómo se pagará el carrito: método elegido, si se puede y cuánto. */
+/** Cómo se pagará el carrito: con tarjeta (el único método desde el 14/12/2026). */
 export interface PagoCarrito {
   metodo: MetodoPago;
+  /** false: Stripe sin configurar en producción (no se puede pagar) */
   tarjeta: boolean;
-  contraReembolso: EvaluacionReembolso;
-  /** Recargo del método elegido (solo contra reembolso) */
-  recargoCent: number;
   totalCent: number;
 }
 
@@ -34,12 +32,12 @@ export class CarritoService {
     const [ajustes, proveedores] = await Promise.all([this.ajustes.leer(), this.prisma.proveedor.findMany()]);
     return {
       ivaDeducible: ajustes.ivaDeducible,
-      // Envío gratis: los mismos umbrales que el filtro de rentabilidad
+      // Envío gratis: PVP y beneficio mínimos del filtro de rentabilidad; el
+      // margen neto mínimo es el suyo (10 %, REGLAS_GRATIS_POR_DEFECTO)
       reglasGratis: {
         ...REGLAS_GRATIS_POR_DEFECTO,
         pvpMinimoCent: ajustes.pvpMinimoCent,
         beneficioMinimoCent: ajustes.beneficioMinimoCent,
-        margenNetoMinimoPct: ajustes.margenNetoMinimoPct,
       },
       envios: new Map(
         proveedores.map((p) => [p.id, { nombre: p.nombre, envioCent: p.envioCent, envioGratisDesdeCent: p.envioGratisDesdeCent }]),
@@ -108,19 +106,8 @@ export class CarritoService {
     );
   }
 
-  /** Métodos de pago para este carrito. Sin método pedido: tarjeta si la hay; si no, al recibir. */
-  async pago(r: ResumenCarrito, pedido?: MetodoPago): Promise<PagoCarrito> {
-    const a = await this.ajustes.leer();
-    const contraReembolso = evaluarReembolso(r, {
-      activo: a.contraReembolso,
-      recargoCent: a.recargoReembolsoCent,
-      maxCent: a.reembolsoMaxCent,
-      minCent: a.reembolsoMinCent,
-      ivaDeducible: a.ivaDeducible,
-    });
-    const tarjeta = tarjetaDisponible();
-    const metodo: MetodoPago = pedido ?? (tarjeta ? 'tarjeta' : 'contra_reembolso');
-    const recargoCent = metodo === 'contra_reembolso' && contraReembolso.disponible ? contraReembolso.recargoCent : 0;
-    return { metodo, tarjeta, contraReembolso, recargoCent, totalCent: r.totalCent + recargoCent };
+  /** Cómo se paga este carrito: con tarjeta, sin recargos. */
+  pago(r: ResumenCarrito): PagoCarrito {
+    return { metodo: 'tarjeta', tarjeta: tarjetaDisponible(), totalCent: r.totalCent };
   }
 }

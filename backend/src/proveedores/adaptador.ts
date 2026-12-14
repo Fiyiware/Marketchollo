@@ -71,8 +71,8 @@ export interface BorradorPedidoProveedor {
   direccion: DireccionEnvio;
   lineas: LineaEnvio[];
   /**
-   * Contra reembolso: lo que el repartidor cobra al cliente por este paquete
-   * (productos + su parte del envío y del recargo). null/undefined = prepagado.
+   * Solo pedidos ANTIGUOS contra reembolso (retirado el 14/12/2026): lo que
+   * cobraba el repartidor. Si viene, los adaptadores no crean el pedido.
    */
   cobroReembolsoCent?: number | null;
 }

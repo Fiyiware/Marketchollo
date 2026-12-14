@@ -21,7 +21,7 @@ import { Pantalla } from '../ui/pantalla';
 import { Aviso, Boton, Cargando, Chip, Envoltorio, Estrellas, MasVendido, Texto, Titulo } from '../ui/primitivos';
 
 const CLAVE = 'mc-admin-token';
-type Seccion = 'rendimiento' | 'pedidos' | 'resenas' | 'umbrales' | 'pagos' | 'fotos' | 'redes';
+type Seccion = 'rendimiento' | 'pedidos' | 'resenas' | 'umbrales' | 'fotos' | 'redes';
 
 export default function PantallaAdmin() {
   const [token, setToken] = useState<string | null>(null);
@@ -66,9 +66,6 @@ export default function PantallaAdmin() {
               <Chip activo={seccion === 'umbrales'} onPress={() => setSeccion('umbrales')}>
                 Umbrales
               </Chip>
-              <Chip activo={seccion === 'pagos'} onPress={() => setSeccion('pagos')}>
-                Pagos
-              </Chip>
               <Chip activo={seccion === 'pedidos'} onPress={() => setSeccion('pedidos')}>
                 Pedidos
               </Chip>
@@ -88,16 +85,6 @@ export default function PantallaAdmin() {
             {seccion === 'pedidos' ? <ListaPedidos token={token} alFallar={salir} /> : null}
             {seccion === 'fotos' ? <FotosCategorias token={token} alFallar={salir} /> : null}
             {seccion === 'redes' ? <ListaRedes token={token} alFallar={salir} /> : null}
-            {seccion === 'pagos' ? (
-              <EditarUmbrales
-                token={token}
-                alFallar={salir}
-                campos={CAMPOS_PAGOS}
-                interruptor={{ clave: 'contraReembolso', si: 'Pago al recibir activado', no: 'Desactivado' }}
-                nota="Contra reembolso («Paga al recibir»): el cliente paga al repartidor. El recargo se suma al pedido como línea aparte «Pago al recibir». Solo se ofrece para productos que lo admiten y hasta el importe máximo."
-                boton="Guardar pagos"
-              />
-            ) : null}
           </>
         )}
       </Envoltorio>
@@ -147,6 +134,7 @@ function useFallo(alFallar: () => void) {
 
 // ---------- Pedidos ----------
 
+// 'contra_reembolso': solo pedidos antiguos (el pago al recibir se retiró el 14/12/2026)
 const PAGO: Record<string, string> = { tarjeta: 'Tarjeta', contra_reembolso: 'Al recibir' };
 
 /** Últimos pedidos. Los de prueba (Stripe en modo test) llevan la etiqueta PRUEBA y no van a proveedores. */
@@ -687,12 +675,6 @@ function ModerarResenas({ token, alFallar }: { token: string; alFallar: () => vo
 // Cómo se edita cada umbral: en euros, en % o tal cual.
 type CampoUmbral = { clave: keyof Umbrales; etiqueta: string; tipo: 'euros' | 'pct' | 'numero' | 'decimal' };
 
-const CAMPOS_PAGOS: CampoUmbral[] = [
-  { clave: 'recargoReembolsoCent', etiqueta: 'Recargo por pagar al recibir (€, 0 = sin recargo)', tipo: 'euros' },
-  { clave: 'reembolsoMinCent', etiqueta: 'Pedido mínimo para pagar al recibir (€, 0 = sin mínimo)', tipo: 'euros' },
-  { clave: 'reembolsoMaxCent', etiqueta: 'Pedido máximo para pagar al recibir (€)', tipo: 'euros' },
-];
-
 const CAMPOS: CampoUmbral[] = [
   { clave: 'pvpMinimoCent', etiqueta: 'Precio de venta mínimo (€, IVA incl.)', tipo: 'euros' },
   { clave: 'beneficioMinimoCent', etiqueta: 'Beneficio neto mínimo por unidad (€)', tipo: 'euros' },
@@ -735,7 +717,7 @@ function EditarUmbrales({
   token: string;
   alFallar: () => void;
   campos?: CampoUmbral[];
-  interruptor?: { clave: 'filtroRentabilidad' | 'contraReembolso'; si: string; no: string };
+  interruptor?: { clave: 'filtroRentabilidad'; si: string; no: string };
   nota?: string;
   boton?: string;
 }) {

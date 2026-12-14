@@ -18,7 +18,6 @@ export interface DatosTienda {
   plazoDevolucionDias: number;
   envioGratisDesdeCent: number | null;
   tarjeta: boolean;
-  contraReembolso: boolean;
 }
 
 /** Corta por palabra sin pasar de `max` y sin dejar puntuación colgando. */
@@ -50,24 +49,18 @@ export function plazoTexto(min = 1, max = 3): string {
   return max <= 3 ? `${Math.max(1, min) * 24}-${max * 24} h` : `${min}-${max} días`;
 }
 
-/** "tarjeta o contrarreembolso", según lo que de verdad se puede usar. */
-function pagos(t: { tarjeta: boolean; contraReembolso: boolean }, inicio: boolean): string | null {
-  if (t.tarjeta && t.contraReembolso) return `${inicio ? 'Paga' : 'paga'} con tarjeta o contrarreembolso`;
-  if (t.tarjeta) return `${inicio ? 'Pago' : 'pago'} seguro con tarjeta`;
-  if (t.contraReembolso) return `${inicio ? 'Paga' : 'paga'} contrarreembolso al recibirlo`;
-  return null;
+/** "Pago seguro con tarjeta", si de verdad se puede pagar (solo tarjeta desde el 14/12/2026). */
+function pagos(t: { tarjeta: boolean }, inicio: boolean): string | null {
+  return t.tarjeta ? `${inicio ? 'Pago' : 'pago'} seguro con tarjeta` : null;
 }
 
-/** Pago en corto, para cuando la frase larga no cabe: "Tarjeta o contrarreembolso." */
-function pagosCorto(t: { tarjeta: boolean; contraReembolso: boolean }): string | null {
-  if (t.tarjeta && t.contraReembolso) return 'Tarjeta o contrarreembolso.';
-  if (t.tarjeta) return 'Pago con tarjeta.';
-  if (t.contraReembolso) return 'Pago contrarreembolso.';
-  return null;
+/** Pago en corto, para cuando la frase larga no cabe. */
+function pagosCorto(t: { tarjeta: boolean }): string | null {
+  return t.tarjeta ? 'Pago con tarjeta.' : null;
 }
 
 // Envío gratis honesto (12/12/2026): en buscadores no se anuncia ningún
-// "desde 49 €", porque con el margen general ese mínimo casi nunca se
+// "desde 59 €", porque con el margen de algunos productos ese mínimo no se
 // cumple. Solo lo dice el carrito, con el umbral real de cada paquete.
 function gratis(_t: DatosTienda): string | null {
   return null;
@@ -170,8 +163,6 @@ export interface DatosProductoSeo {
   precioCent: number;
   plazoMin: number;
   plazoMax: number;
-  // Se puede pagar al recibir ESTE producto
-  pagoAlRecibir: boolean;
   envioGratisDesdeCent: number | null;
   // Texto plano de la descripción (ya limpio), para empezar la meta con una frase real
   descripcionPlana?: string;
@@ -180,8 +171,7 @@ export interface DatosProductoSeo {
 export function textosProducto(t: DatosTienda, p: DatosProductoSeo): Textos {
   const precio = euros(p.precioCent);
   const titulo = conSufijo(p.nombre, ` por ${precio} | ${MARCA}`);
-  const pago =
-    t.tarjeta && p.pagoAlRecibir ? 'pago con tarjeta o contrarreembolso' : t.tarjeta ? 'pago con tarjeta' : p.pagoAlRecibir ? 'pago contrarreembolso' : null;
+  const pago = t.tarjeta ? 'pago con tarjeta' : null;
   const servicios = `Envío en ${plazoTexto(p.plazoMin, p.plazoMax)} a la península${pago ? `, ${pago}` : ''} y devolución en ${t.plazoDevolucionDias} días.`;
   const g = gratis({ ...t, envioGratisDesdeCent: p.envioGratisDesdeCent });
   // El nombre se recorta para que quepan el precio y lo que importa (envío, pago, devolución)

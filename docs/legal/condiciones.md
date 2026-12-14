@@ -15,16 +15,15 @@ precio que no hayamos aplicado antes (Directiva Omnibus).
 ## 3. Pedido
 1. Eliges los productos y vas a «Finalizar compra».
 2. Pones tu correo, tu teléfono y la dirección de entrega. No hace falta crear una cuenta.
-3. Eliges cómo pagar: tarjeta o pago al recibir (si el pedido lo admite).
+3. Pagas con tarjeta.
 4. Al confirmar, te enviamos un correo con el resumen y un enlace para seguir el pedido.
 
 El contrato queda celebrado cuando recibes ese correo. Guardamos el pedido y
 puedes pedirnos una copia.
 
 ## 4. Pago
-- **Tarjeta:** a través de Stripe. No guardamos los datos de tu tarjeta.
-- **Pago al recibir (contra reembolso):** pagas al repartidor. Hasta [importe máximo
-  configurado] €, con el recargo que se muestre en el checkout (hoy 0 €).
+- **Tarjeta:** a través de Stripe. No guardamos los datos de tu tarjeta. Es la
+  única forma de pago.
 
 ## 5. Envío y plazos
 Solo a la península. El plazo de cada producto se muestra en su ficha

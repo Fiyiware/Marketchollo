@@ -21,6 +21,7 @@ import { enviosDe, PedidosService, numeroPedido } from '../pedidos/pedidos.servi
 import { urlPublica } from '../common/url-publica';
 import { urlPedido } from '../pedidos/token-pedido';
 import { PrismaService } from '../prisma/prisma.service';
+import { PAGO_AL_RECIBIR_ANTIGUO } from './metodos';
 
 export type Origen = 'web' | 'app';
 
@@ -85,7 +86,8 @@ export class PagosService {
       include: { subpedidos: { include: { lineas: true } } },
     });
     if (!pedido) throw new NotFoundException('Pedido no encontrado.');
-    if (pedido.metodoPago === 'contra_reembolso') throw new BadRequestException('Este pedido se paga al recibir.');
+    // Pedidos antiguos pagados al recibir (ya no se crean): no se cobran con tarjeta
+    if (pedido.metodoPago === PAGO_AL_RECIBIR_ANTIGUO) throw new BadRequestException('Este pedido se paga al recibir.');
     if (pedido.estado !== 'pendiente_pago') throw new BadRequestException('Este pedido ya está pagado.');
 
     if (!this.configurado) {

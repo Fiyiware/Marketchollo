@@ -4,9 +4,9 @@
 // sigue con el enlace firmado que le llega por correo (/pedido/MC-…?t=…), el
 // mismo al que vuelve tras pagar. Entrar en la cuenta es opcional.
 //
-// Métodos: "Paga al recibir" (contra reembolso: el pedido sale ya y se paga al
-// repartidor) y tarjeta (Stripe). Sin Stripe configurado, solo al recibir: el
-// pago simulado no existe en producción.
+// Pago: solo con tarjeta (Stripe). El pago al recibir (contra reembolso) se
+// retiró el 14/12/2026. Sin Stripe configurado en producción no se puede
+// pagar: el pago simulado solo existe en desarrollo.
 //
 // En la web se va a la página de Stripe y se vuelve a /pedido/<id>. En el
 // móvil se abre en el navegador seguro del sistema y Stripe vuelve a la app
@@ -48,8 +48,7 @@ export default function Checkout() {
   const [error, setError] = useState<string | null>(null);
   const [pagando, setPagando] = useState(false);
   const { pagos, plazoDevolucionDias } = useTienda();
-  // Por defecto: tarjeta si la hay; si no, pago al recibir
-  const [metodo, setMetodo] = useState<MetodoPago>(pagos.tarjeta ? 'tarjeta' : 'contra_reembolso');
+  const metodo: MetodoPago = 'tarjeta';
   // Sin cuenta: el correo para el resumen y el enlace al pedido
   const [correo, setCorreo] = useState('');
   const [verAcceso, setVerAcceso] = useState(false);
@@ -74,13 +73,8 @@ export default function Checkout() {
     if (lineas.length) api.carrito(lineas, metodo).then(setR, (e: Error) => setError(e.message));
   }, [lineas, metodo]);
 
-  const cod = r?.pago?.contraReembolso;
   const tarjeta = r?.pago?.tarjeta ?? pagos.tarjeta;
-  // Si al recibir no se puede con este carrito y hay tarjeta, se pasa a tarjeta
-  useEffect(() => {
-    if (metodo === 'contra_reembolso' && cod && !cod.disponible && tarjeta) setMetodo('tarjeta');
-  }, [metodo, cod, tarjeta]);
-  const puedePagar = Boolean(r?.lineas.length) && (metodo === 'tarjeta' ? tarjeta : Boolean(cod?.disponible));
+  const puedePagar = Boolean(r?.lineas.length) && tarjeta;
 
   const campo = (k: keyof Direccion) => ({ value: d[k], onChangeText: (v: string) => setD((x) => ({ ...x, [k]: v })) });
 
@@ -89,12 +83,6 @@ export default function Checkout() {
     await guardar(CLAVE_CORREO, email);
     const pedido = await api.crearPedidoInvitado(email, lineas, envio, metodo, origenActual());
     const enlace = { pathname: '/pedido/[id]' as const, params: { id: pedido.numero, t: pedido.token } };
-    if (pedido.metodoPago === 'contra_reembolso') {
-      capturar('pedido_contra_reembolso', { total: pedido.totalCent / 100, sin_cuenta: true });
-      vaciar();
-      router.replace({ ...enlace, params: { ...enlace.params, pago: 'recibir' } });
-      return;
-    }
     capturar('iniciar_pago', { total: pedido.totalCent / 100, sin_cuenta: true });
     const pago = await api.pagarInvitado(pedido.numero, pedido.token, Platform.OS === 'web' ? 'web' : 'app');
     if ('pagado' in pago) {
@@ -144,12 +132,6 @@ export default function Checkout() {
         return;
       }
       const pedido = await api.crearPedido(sesion.accessToken, lineas, envio, metodo, origenActual());
-      if (pedido.metodoPago === 'contra_reembolso') {
-        capturar('pedido_contra_reembolso', { total: pedido.totalCent / 100 });
-        vaciar();
-        router.replace({ pathname: '/pedido/[id]', params: { id: pedido.id, pago: 'recibir' } });
-        return;
-      }
       capturar('iniciar_pago', { total: pedido.totalCent / 100 });
       const pago = await api.pagar(sesion.accessToken, pedido.id, Platform.OS === 'web' ? 'web' : 'app');
       if ('pagado' in pago) {
@@ -262,44 +244,20 @@ export default function Checkout() {
               <Titulo nivel={3} estilo={{ marginTop: 8 }}>
                 Cómo quieres pagar
               </Titulo>
-              <OpcionPago
-                elegida={metodo === 'contra_reembolso'}
-                desactivada={Boolean(cod && !cod.disponible)}
-                titulo="Paga al recibir (contra reembolso)"
-                detalle={
-                  cod && !cod.disponible
-                    ? cod.motivo ?? 'No disponible para este pedido.'
-                    : `Pagas al repartidor cuando te llegue el pedido. ${
-                        (cod?.recargoCent ?? pagos.recargoReembolsoCent) ? `Recargo de ${euros(cod?.recargoCent ?? pagos.recargoReembolsoCent)}.` : 'Sin recargo.'
-                      }`
-                }
-                alElegir={() => setMetodo('contra_reembolso')}
-              />
               {tarjeta ? (
-                <OpcionPago
-                  elegida={metodo === 'tarjeta'}
-                  titulo="Tarjeta"
-                  detalle="Pago seguro con Stripe."
-                  alElegir={() => setMetodo('tarjeta')}
-                />
-              ) : null}
+                <OpcionPago elegida titulo="Tarjeta" detalle="Pago seguro con Stripe. Al pulsar «Pagar» te llevamos a la página de pago." alElegir={() => undefined} />
+              ) : (
+                <Aviso tipo="error">El pago no está disponible ahora mismo. Vuelve a intentarlo en un rato.</Aviso>
+              )}
             </View>
             <View style={{ width: ancha ? 340 : '100%', backgroundColor: colors.suave, borderRadius: 14, padding: 20, gap: 16 }}>
               {r ? <ResumenTotales r={r} /> : <Cargando />}
               {error ? <Aviso tipo="error">{error}</Aviso> : null}
               <Boton onPress={pagar} cargando={pagando} desactivado={!puedePagar}>
-                {metodo === 'contra_reembolso'
-                  ? r
-                    ? `Confirmar pedido · ${euros(r.totalCent)}`
-                    : 'Confirmar pedido'
-                  : r
-                    ? `Pagar ${euros(r.totalCent)}`
-                    : 'Pagar'}
+                {r ? `Pagar ${euros(r.totalCent)}` : 'Pagar'}
               </Boton>
               <Texto apagado estilo={{ fontSize: 13 }}>
-                {metodo === 'contra_reembolso' && r
-                  ? `Pagarás ${euros(r.totalCent)} al repartidor. IVA incluido.`
-                  : 'Pago seguro con Stripe. IVA incluido.'}
+                Pago seguro con Stripe. IVA incluido.
               </Texto>
               <Texto apagado estilo={{ fontSize: 13 }}>
                 {`Tienes ${plazoDevolucionDias} días para devolverlo sin dar explicaciones y 3 años de garantía legal si sale defectuoso. `}

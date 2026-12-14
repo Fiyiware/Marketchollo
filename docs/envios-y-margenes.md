@@ -24,11 +24,20 @@ el IVA de los servicios y Stripe), ni menos que `Proveedor.envioCent`.
 
 Un paquete va gratis solo si se cumple todo:
 
-1. Llega al mínimo del proveedor (`Proveedor.envioGratisDesdeCent`, 49 €).
+1. Llega al mínimo del proveedor (`Proveedor.envioGratisDesdeCent`, **59 €** desde
+   el 14/12/2026; antes 49 €).
 2. Pesa 5 kg o menos.
 3. Pagando nosotros el envío, el paquete deja al menos el **beneficio mínimo**
-   (2 €) y el **margen neto mínimo** (15 %), y ningún producto está por debajo
-   del **PVP mínimo** (9,90 €). Son los umbrales de /admin → Umbrales.
+   (2 €) y un **margen neto del 10 %** (antes 15 %), y ningún producto está por
+   debajo del **PVP mínimo** (9,90 €). El beneficio y el PVP mínimos son los de
+   /admin → Umbrales; el 10 % es propio del envío gratis
+   (`MARGEN_ENVIO_GRATIS_PCT` en `carrito/calculo.ts`): el filtro de
+   rentabilidad del catálogo sigue con su 15 %.
+
+En el carrito, cada paquete enseña una barra: «Te faltan X € para el envío
+gratis» y, al llegar, «¡Envío gratis en este paquete! 🎉»
+(`movil/src/ui/barra-envio-gratis.tsx`). La X es lo que falta para el umbral
+real de ese paquete (abajo), nunca un número fijo.
 
 Si llega al mínimo y no se cumple 2 o 3, el cliente ve una nota neutra
 («Con estos productos, el envío de este paquete no es gratis.» o «Los paquetes
@@ -72,7 +81,11 @@ Solo se marca; nunca se oculta, retira ni borra (`curacion/envio-margen.ts`):
   comprobar desde hace 3 días o más.
 - Pierde dinero por unidad, o con 1 unidad y el envío cobrado.
 
-## Envío gratis honesto (12/12/2026)
+## Envío gratis honesto (12/12/2026; cifras actualizadas el 14/12/2026)
+
+> El 14/12/2026 el mínimo pasó a 59 € y el margen pedido al regalar el envío
+> al 10 %. El resto de esta sección se escribió con 49 € y 15 %: la lógica es la
+> misma.
 
 Con el margen general (35 %), un paquete de 49 € casi nunca deja 2 € y un 15 %
 pagando nosotros el envío: el umbral real ronda los 54–67 € según el producto.

@@ -18,8 +18,10 @@ export class CarritoDto {
   @Type(() => LineaCarritoDto)
   lineas!: LineaCarritoDto[];
 
-  // Sin indicar: tarjeta si la hay; si no, pago al recibir
+  // Solo tarjeta (el pago al recibir se retiró el 14/12/2026). Se sigue
+  // aceptando 'contra_reembolso' para que el carrito de una versión vieja de
+  // la app no falle; al crear el pedido se rechaza (PedidosService.crear).
   @IsOptional()
   @IsIn(['tarjeta', 'contra_reembolso'])
-  metodoPago?: 'tarjeta' | 'contra_reembolso';
+  metodoPago?: string;
 }

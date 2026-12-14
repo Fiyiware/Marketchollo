@@ -30,7 +30,7 @@ dudosos están marcados con `VERIFICAR` en `dropea/dropea.adapter.ts`.
    su secreto de firma (también se ve una sola vez).
 4. **Saldo en el monedero**: los pedidos prepagados (los nuestros, cobrados
    con Stripe) se pagan del monedero al confirmar. El margen de 300 € solo vale
-   para contra reembolso.
+   para contra reembolso (que ya no usamos desde el 14/12/2026).
 5. Poner en Railway `DROPEA_API_KEY`, `DROPEA_STORE_ID` y `DROPEA_WEBHOOK_SECRET`.
 6. Confirmar si en España el `price` ya trae IVA (`DROPEA_PRECIO_CON_IVA`).
 

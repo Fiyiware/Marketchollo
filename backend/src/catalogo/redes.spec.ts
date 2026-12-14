@@ -99,7 +99,7 @@ describe('SEO de /redes', () => {
   });
 
   it('título y descripción propios, sin envío gratis, descuentos, prisas ni proveedores', () => {
-    const t = textosRedes({ plazoDevolucionDias: 14, envioGratisDesdeCent: 4900, tarjeta: true, contraReembolso: true });
+    const t = textosRedes({ plazoDevolucionDias: 14, envioGratisDesdeCent: 5900, tarjeta: true });
     expect(t.titulo).toBe(TITULO_REDES);
     expect(t.titulo.length).toBeLessThanOrEqual(MAX_TITULO);
     expect(t.descripcion.length).toBeLessThanOrEqual(MAX_DESCRIPCION);
